@@ -338,7 +338,7 @@ export function NorthBay() {
           </mesh>
         ))}
       </group>
-      {[[-16, -412], [16, -412], [-28, -445], [28, -445], [-65, -475], [65, -475], [0, -520]].map(([x, z], idx) => (
+      {[[-16, -412], [16, -412], [-28, -445], [28, -445], [-65, -475], [65, -475]].map(([x, z], idx) => (
         <group key={`${x}_${z}_${idx}`} position={[x, getIslandTwoHeight(x, z), z]}>
           <Beam from={[0, 0, 0]} to={[0, 8, 0]} width={0.22} color="#555854" />
           <mesh position={[0, 7.8, 0.24]} rotation={[-0.42, 0, 0]}>

@@ -367,7 +367,7 @@ export function CoastRoad() {
         <meshStandardMaterial map={pavement} roughnessMap={pavementRoughness} roughness={0.9} side={THREE.DoubleSide} />
       </mesh>
       <mesh geometry={road.south} receiveShadow>
-        <meshStandardMaterial map={pavement} roughnessMap={pavementRoughness} roughness={0.9} side={THREE.DoubleSide} polygonOffset polygonOffsetFactor={2} polygonOffsetUnits={2} />
+        <meshStandardMaterial map={pavement} roughnessMap={pavementRoughness} roughness={0.9} side={THREE.DoubleSide} envMapIntensity={0.12} />
       </mesh>
       {road.lines.map((geometry, i) => (
         <mesh key={i} geometry={geometry} receiveShadow>
@@ -377,7 +377,7 @@ export function CoastRoad() {
       {road.connectors.map(({ surface, line }, i) => (
         <group key={i}>
           <mesh geometry={surface} receiveShadow>
-            <meshStandardMaterial map={pavement} roughnessMap={pavementRoughness} roughness={0.9} side={THREE.DoubleSide} polygonOffset polygonOffsetFactor={1} polygonOffsetUnits={1} />
+            <meshStandardMaterial map={pavement} roughnessMap={pavementRoughness} roughness={0.9} side={THREE.DoubleSide} envMapIntensity={0.12} />
           </mesh>
           <mesh geometry={line} receiveShadow>
             <meshStandardMaterial color="#c8af6f" roughness={0.8} side={THREE.DoubleSide} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-2} />

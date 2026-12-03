@@ -1,3 +1,4 @@
+import { SUNBURST_RELICS, ZIPLINES } from '../game/worldActivities';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowUpRight,
@@ -180,8 +181,15 @@ export function restoreChips() {
   try {
     const raw = localStorage.getItem('world-horizon-chips');
     if (raw === null) return;
-    const balance = Number(raw);
-    if (Number.isFinite(balance)) simState.chips = Math.max(0, Math.floor(balance));
+    const saved = JSON.parse(raw);
+    const balance = typeof saved === 'number' ? saved : saved?.balance;
+    if (typeof balance === 'number' && Number.isFinite(balance)) simState.chips = Math.max(0, Math.floor(balance));
+    if (Array.isArray(saved?.relics)) {
+      simState.coastal.relics = SUNBURST_RELICS.map(({ id }) => id).filter((id) => saved.relics.includes(id));
+    }
+    if (Array.isArray(saved?.ziplines)) {
+      for (const line of ZIPLINES) if (saved.ziplines.includes(line.id)) simState.coastal.completedZiplines.add(line.id);
+    }
   } catch {
     /* optional storage */
   }
@@ -189,7 +197,9 @@ export function restoreChips() {
 
 export function persistChips() {
   try {
-    localStorage.setItem('world-horizon-chips', String(simState.chips));
+    localStorage.setItem('world-horizon-chips', JSON.stringify({
+      balance: simState.chips, relics: simState.coastal.relics, ziplines: [...simState.coastal.completedZiplines],
+    }));
   } catch {
     /* optional storage */
   }

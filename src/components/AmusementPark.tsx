@@ -12,8 +12,125 @@ import {
 } from '../game/worldMath';
 import { simState } from '../game/store';
 import { coastalNow } from '../game/coastalPlay';
+import { finaleIsActive } from '../game/worldActivities';
 import { PRIZE_WHEEL } from '../game/quirky';
 import { createBoardwalkWoodPBR, createLimestonePBR } from './Textures';
+
+const deckBrass = new THREE.MeshStandardMaterial({ color: '#c2a16c', roughness: 0.41, metalness: 0.72 });
+const queueBelt = new THREE.MeshStandardMaterial({ color: '#243743', roughness: 0.9 });
+function RideBoardingDeck({ width, length, y, wood, stone, accent, round = false }: {
+  width: number; length: number; y: number; wood: THREE.Texture; stone: THREE.Texture; accent: string; round?: boolean;
+}) {
+  const radius = width / 2;
+  return <group position-y={y}>
+    <mesh receiveShadow castShadow>
+      {round ? <cylinderGeometry args={[radius, radius + 0.16, 0.16, 48]} /> : <boxGeometry args={[width, 0.16, length]} />}
+      <meshStandardMaterial map={wood} roughness={0.81} color="#d2bea7" />
+    </mesh>
+    {round ? <>
+      <mesh position-y={0.086} rotation-x={-Math.PI / 2} material={deckBrass}>
+        <ringGeometry args={[radius - 0.18, radius, 48]} />
+      </mesh>
+      <mesh position-y={0.088} rotation-x={-Math.PI / 2}>
+        <ringGeometry args={[radius - 0.135, radius - 0.085, 48]} />
+        <meshStandardMaterial color={accent} emissive={accent} emissiveIntensity={0.58} />
+      </mesh>
+      <mesh position-y={0.089} rotation-x={-Math.PI / 2} receiveShadow>
+        <ringGeometry args={[radius - 1.75, radius - 0.29, 48]} />
+        <meshStandardMaterial map={stone} color="#e5d6c0" roughness={0.78} />
+      </mesh>
+    </> : [-1, 1].map((side) => <group key={side}>
+      <mesh position={[side * (radius - 0.095), 0.081, 0]} material={deckBrass}>
+        <boxGeometry args={[0.18, 0.08, length]} />
+      </mesh>
+      <mesh position={[0, 0.081, side * (length / 2 - 0.095)]} material={deckBrass}>
+        <boxGeometry args={[width - 0.34, 0.08, 0.18]} />
+      </mesh>
+      <mesh position={[side * (radius - 0.095), 0.124, 0]}>
+        <boxGeometry args={[0.044, 0.012, length - 0.42]} />
+        <meshStandardMaterial color={accent} emissive={accent} emissiveIntensity={0.64} />
+      </mesh>
+      <mesh position={[side * (radius - 0.55), 0.092, 0]} receiveShadow>
+        <boxGeometry args={[0.68, 0.022, length - 0.38]} />
+        <meshStandardMaterial map={stone} color="#eadcc5" roughness={0.77} />
+      </mesh>
+    </group>)}
+    {[-1, 1].map((side) => <group key={side} position-x={side * radius * 0.66}>
+      {[-1.8, 0, 1.8].map((z) => <group key={z} position-z={z + length * 0.15}>
+        <mesh position-y={0.15} material={deckBrass} receiveShadow>
+          <cylinderGeometry args={[0.175, 0.2, 0.12, 12]} />
+        </mesh>
+        <mesh position-y={0.61} material={deckBrass} castShadow>
+          <cylinderGeometry args={[0.056, 0.074, 0.86, 10]} />
+        </mesh>
+        <mesh position-y={1.045} material={deckBrass}><sphereGeometry args={[0.099, 10, 8]} /></mesh>
+      </group>)}
+      <mesh position={[0, 0.887, length * 0.15]} material={queueBelt}>
+        <boxGeometry args={[0.045, 0.08, 3.58]} />
+      </mesh>
+    </group>)}
+  </group>;
+}
+
+function createCompassMosaic() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 768;
+  const ctx = canvas.getContext('2d')!;
+  const mid = 384;
+  ctx.fillStyle = '#daccb4';
+  ctx.fillRect(0, 0, 768, 768);
+  for (let row = 0; row < 32; row++) for (let col = 0; col < 32; col++) {
+    const variation = 218 + Math.round(14 * Math.sin(row * 1.93 + col * 2.71) + 8 * Math.cos(row * 0.43 + col * 3.19));
+    ctx.fillStyle = `rgb(${variation},${variation - 11},${variation - 32})`;
+    ctx.fillRect(col * 24 + 0.55, row * 24 + 0.55, 22.9, 22.9);
+  }
+  for (const [r, width, color] of [[308, 4, '#ad8750'], [285, 2, '#745e3f'], [267, 7, '#b58e58'], [242, 1.5, '#745e3f']] as const) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.arc(mid, mid, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.save();
+  ctx.translate(mid, mid);
+  for (let i = 0; i < 32; i++) {
+    const angle = i * Math.PI / 16;
+    ctx.save();
+    ctx.rotate(angle);
+    if (i % 4 === 0) {
+      const length = i % 8 === 0 ? 271 : 164;
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(0, -length);
+        ctx.lineTo(side * 47, -45);
+        ctx.lineTo(0, 0);
+        ctx.closePath();
+        ctx.fillStyle = side > 0 ? '#675d4b' : '#c49c60';
+        ctx.fill();
+        ctx.strokeStyle = '#b48b4c';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+    }
+    ctx.fillStyle = '#75654b';
+    ctx.fillRect(-1.5, -298, 3, i % 4 === 0 ? 12 : 7);
+    ctx.restore();
+  }
+  ctx.beginPath();
+  ctx.arc(0, 0, 26, 0, 2 * Math.PI);
+  ctx.fillStyle = '#b98d56';
+  ctx.fill();
+  ctx.fillStyle = '#65523a';
+  ctx.font = 'bold 29px Georgia, serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const [letter, x, y] of [['N', 0, -330], ['E', 330, 0], ['S', 0, 330], ['W', -330, 0]] as const) ctx.fillText(letter, x, y);
+  ctx.restore();
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  return texture;
+}
 
 function samplePierApronY(x: number, z: number, pierY: number): number {
   const absX = Math.abs(x);
@@ -206,7 +323,7 @@ function createSignTexture(title: string, subtitle?: string, bg = '#0f172a', fg 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = subtitle ? '900 56px Georgia, serif' : '900 64px Georgia, serif';
-  ctx.fillText(title, 256, subtitle ? 66 : 82);
+  ctx.fillText(title, 256, subtitle ? 66 : 82, 452);
 
   if (subtitle) {
     ctx.fillStyle = '#f8fafc';
@@ -322,6 +439,7 @@ export function AmusementPark() {
   const {
     woodTex,
     travertineTex,
+    mosaicTex,
     pierMarqueeTex,
     coasterSignTex,
     galleonSignTex,
@@ -377,6 +495,7 @@ export function AmusementPark() {
     return {
       woodTex: wt,
       travertineTex: trav,
+      mosaicTex: createCompassMosaic(),
       pierMarqueeTex: marquee,
       coasterSignTex: coasterSign,
       galleonSignTex: galleonSign,
@@ -386,8 +505,8 @@ export function AmusementPark() {
       catenaryWireGeo: wireGeo,
       bulbGeoSmall: new THREE.SphereGeometry(0.14, 7, 7),
       bulbGeoMed: new THREE.SphereGeometry(0.17, 8, 8),
-      spokeSleeveGeo: new THREE.CylinderGeometry(0.165, 0.165, 2.1, 8),
-      rimCollarGeo: new THREE.CylinderGeometry(0.43, 0.43, 0.36, 10),
+      spokeSleeveGeo: new THREE.CylinderGeometry(0.129, 0.129, 0.56, 8),
+      rimCollarGeo: new THREE.CylinderGeometry(0.387, 0.387, 0.19, 10),
       apronRampWoodGeo: createApronRampGeometry(16.2, -529.5, -546.5, pierY, 0.02),
       apronRampCurbGeo: createApronRampGeometry(31.0, -529.5, -546.5, pierY, 0),
       apronSouthBevelGeo: createApronRampGeometry(37.0, -509.0, -513.0, pierY, 0),
@@ -653,6 +772,7 @@ export function AmusementPark() {
       boothTextures.forEach((t) => t.dispose());
       pennantGeo.dispose();
       catenaryWireGeo.dispose();
+      mosaicTex.dispose();
       bulbGeoSmall.dispose();
       bulbGeoMed.dispose();
       spokeSleeveGeo.dispose();
@@ -678,6 +798,7 @@ export function AmusementPark() {
     prizeWheelTex,
     boothTextures,
     pennantGeo,
+    mosaicTex,
     catenaryWireGeo,
     bulbGeoSmall,
     bulbGeoMed,
@@ -697,6 +818,8 @@ export function AmusementPark() {
     if (simState.startMenuOpen) return;
     const t = state.clock.elapsedTime;
     const dt = Math.min(rawDelta, 0.05);
+    const finale = finaleIsActive(simState.coastal.finale, coastalNow());
+    const finalePulse = finale ? 1.9 * (0.5 + 0.5 * Math.sin(t * 14.8)) ** 3 : 0;
 
     // =========================================================================
     // 1. SOLARIS SKY WHEEL: Exact sync with sampleAmusementRidePose('FERRIS', t)
@@ -714,12 +837,12 @@ export function AmusementPark() {
     // Radial outward pulse wave along the 6 spoke rings
     for (let s = 0; s < 6; s++) {
       const wave = 0.5 + 0.5 * Math.sin(t * 5.2 - s * 1.05);
-      animMats.wheelSpokeChase[s].emissiveIntensity = 0.35 + wave * wave * 2.8;
+      animMats.wheelSpokeChase[s].emissiveIntensity = 0.18 + wave * wave * 1.95 + finalePulse * 0.65;
     }
     // Circular rainbow-gold-cyan chase wave around the 12 rim channels
     for (let r = 0; r < 12; r++) {
       const wave = 0.5 + 0.5 * Math.sin(t * 6.0 - r * 0.78);
-      animMats.wheelRimChase[r].emissiveIntensity = 0.4 + Math.pow(wave, 2.2) * 3.0;
+      animMats.wheelRimChase[r].emissiveIntensity = 0.26 + Math.pow(wave, 2.2) * 2.0 + finalePulse;
     }
     animMats.wheelHubGlow.emissiveIntensity = 1.2 + Math.sin(t * 2.4) * 0.55;
 
@@ -813,7 +936,7 @@ export function AmusementPark() {
       const distToRing = Math.abs(heightFrac - tierFrac);
       const nearBoost = Math.max(0, 1 - distToRing * 3.5);
       const pulse = 0.5 + 0.5 * Math.sin(t * 6.5 - tier * 1.1);
-      animMats.dropTowerChase[tier].emissiveIntensity = 0.45 + pulse * 0.9 + nearBoost * 2.6;
+      animMats.dropTowerChase[tier].emissiveIntensity = 0.45 + pulse * 0.9 + nearBoost * 2.6 + finalePulse;
     }
 
     // =========================================================================
@@ -840,7 +963,7 @@ export function AmusementPark() {
 
     const now = coastalNow();
     const { wheelStart, wheelFrom, wheelTo, neonUntil } = simState.coastal;
-    const celebrating = now < neonUntil;
+    const celebrating = now < neonUntil || finale;
     for (let i = 0; i < 6; i++) {
       const wave = 0.5 + 0.5 * Math.sin(t * 7.6 - i * 1.05);
       animMats.boothChase[i].emissiveIntensity = 0.4 + Math.pow(wave, 2.5) * (celebrating ? 7.2 : 3.3);
@@ -941,7 +1064,7 @@ export function AmusementPark() {
     }
   });
 
-  const catenaryZPositions = [72, 54, 36, 18, 0, -18, -36];
+  const catenaryZPositions = [72, 54, 36, 18];
 
   return (
     <group name="AzureaWonderOceanPier">
@@ -1030,17 +1153,10 @@ export function AmusementPark() {
             <boxGeometry args={[59, 1.1, 16.5]} />
             <meshStandardMaterial map={travertineTex} color="#f5efe6" roughness={0.58} metalness={0.08} />
           </mesh>
-          {/* Central Dark-Slate Promenade Carpet Inlay + Brass Borders on Terrace */}
-          <mesh position={[0, WONDER_PIER_TERRACE_Y + 0.015, -521.25]} receiveShadow>
-            <boxGeometry args={[16.2, 0.03, 16.5]} />
-            <meshStandardMaterial color="#1e293b" roughness={0.5} metalness={0.2} />
+          <mesh position={[0, WONDER_PIER_TERRACE_Y + 0.026, -521.25]} rotation-x={-Math.PI / 2} receiveShadow>
+            <planeGeometry args={[16, 16]} />
+            <meshStandardMaterial map={mosaicTex} roughness={0.63} metalness={0.04} />
           </mesh>
-          {[-8.25, 8.25].map((bx) => (
-            <mesh key={`apron_brass_${bx}`} position={[bx, WONDER_PIER_TERRACE_Y + 0.03, -521.25]}>
-              <boxGeometry args={[0.26, 0.05, 16.5]} />
-              <meshStandardMaterial color="#fbbf24" emissive="#d97706" emissiveIntensity={0.65} metalness={0.85} roughness={0.2} />
-            </mesh>
-          ))}
           {/* Decorative Travertine Curb Trim along Terrace North & South Edges */}
           <mesh position={[0, WONDER_PIER_TERRACE_Y + 0.03, -513.1]}>
             <boxGeometry args={[59.2, 0.08, 0.35]} />
@@ -1472,9 +1588,11 @@ export function AmusementPark() {
         {/* SWAYING WARM EDISON STRING-LIGHT CATENARIES + FLUTTERING FESTIVE PENNANT BUNTING */}
         {catenaryZPositions.map((pz, rowIdx) => {
           const worldZ = -600 + pz;
+          const flank = pz <= 36;
           const catBaseY = Math.max(pierY, samplePierApronY(15.5, worldZ, pierY));
+          const spanScale = flank ? 0.48 : 1;
           return (
-          <group key={`catenary_${pz}`} position={[0, catBaseY, pz]}>
+          <group key={`catenary_${pz}`} position={[flank ? -23 : 0, catBaseY, pz]} scale-x={spanScale}>
             {[-15.5, 15.5].map((px) => (
               <group key={px} position={[px, 0, 0]}>
                 <mesh position={[0, 3.4, 0]} castShadow>
@@ -1548,11 +1666,9 @@ export function AmusementPark() {
         {/* DIAGONAL FESTIVE PENNANT BUNTING GARLANDS LINKING MIDWAY BOOTHS TO PROMENADE POSTS */}
         {[
           { start: [-31.2, 5.1, 62], end: [-15.5, 6.6, 54], idx: 4 },
-          { start: [-31.2, 5.1, 42], end: [-15.5, 6.6, 36], idx: 5 },
-          { start: [-31.2, 5.1, 22], end: [-15.5, 6.6, 18], idx: 6 },
+          { start: [-31.2, 5.1, 42], end: [-30.44, 6.6, 36], idx: 5 },
+          { start: [-31.2, 5.1, 24], end: [-30.44, 6.6, 18], idx: 6 },
           { start: [31.2, 5.1, 62], end: [15.5, 6.6, 54], idx: 7 },
-          { start: [31.2, 5.1, 42], end: [15.5, 6.6, 36], idx: 8 },
-          { start: [31.2, 5.1, 22], end: [15.5, 6.6, 18], idx: 9 },
         ].map((span) => {
           const mx = (span.start[0] + span.end[0]) * 0.5;
           const my = (span.start[1] + span.end[1]) * 0.5;
@@ -1712,10 +1828,7 @@ export function AmusementPark() {
           <boxGeometry args={[14, 0.8, 46]} />
           <meshStandardMaterial color="#1e293b" roughness={0.45} metalness={0.35} />
         </mesh>
-        <mesh position={[0, 0.84, 0]}>
-          <boxGeometry args={[14.4, 0.12, 46.4]} />
-          <meshStandardMaterial color="#fbbf24" emissive="#f59e0b" emissiveIntensity={1.2} />
-        </mesh>
+        <RideBoardingDeck width={14.4} length={46.4} y={0.84} wood={woodTex} stone={travertineTex} accent="#edbe72" />
 
         {/* Heavy A-Frame Support Legs */}
         {[-3.4, 3.4].map((xSide) => (
@@ -1746,13 +1859,13 @@ export function AmusementPark() {
           {[-2.4, 2.4].map((xRim) => (
             <mesh key={xRim} position={[xRim, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
               <torusGeometry args={[20.5, 0.38, 10, 48]} />
-              <meshStandardMaterial color="#38bdf8" emissive="#0284c7" emissiveIntensity={1.55} metalness={0.5} roughness={0.2} />
+              <meshStandardMaterial color="#28518f" metalness={0.82} roughness={0.27} />
             </mesh>
           ))}
           {[-2.4, 2.4].map((xRim) => (
             <mesh key={'inner-' + xRim} position={[xRim, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
               <torusGeometry args={[13.5, 0.24, 8, 36]} />
-              <meshStandardMaterial color="#fbbf24" emissive="#f59e0b" emissiveIntensity={1.3} />
+              <meshStandardMaterial color="#c39850" metalness={0.76} roughness={0.26} />
             </mesh>
           ))}
 
@@ -1776,7 +1889,6 @@ export function AmusementPark() {
             const sz = Math.cos(ang) * 20.5;
             const spokeRotX = Math.PI / 2 - ang;
             const col = GONDOLA_COLORS[i % GONDOLA_COLORS.length];
-            const spokeGlow = i % 2 === 0 ? '#38bdf8' : '#ec4899';
             return (
               <React.Fragment key={i}>
                 {[-2.3, 2.3].map((sx) => (
@@ -1784,11 +1896,9 @@ export function AmusementPark() {
                     <mesh position={[sx, sy * 0.5, sz * 0.5]} rotation={[spokeRotX, 0, 0]}>
                       <cylinderGeometry args={[0.12, 0.12, 20.5, 6]} />
                       <meshStandardMaterial
-                        color="#f8fafc"
-                        emissive={spokeGlow}
-                        emissiveIntensity={0.5}
-                        metalness={0.7}
-                        roughness={0.22}
+                        color={i % 3 === 0 ? '#d1a654' : '#f3f4f4'}
+                        metalness={0.78}
+                        roughness={0.31}
                       />
                     </mesh>
                     {/* Flush Coaxial Radial Chasing LED Sleeves mounted directly ON Every Spoke */}
@@ -2159,10 +2269,7 @@ export function AmusementPark() {
             <boxGeometry args={[14, 4.4, 18]} />
             <meshStandardMaterial color="#0f172a" roughness={0.45} metalness={0.35} />
           </mesh>
-          <mesh position={[0, 4.5, 0]}>
-            <boxGeometry args={[14.6, 0.25, 18.6]} />
-            <meshStandardMaterial color="#fbbf24" emissive="#d97706" emissiveIntensity={1.1} />
-          </mesh>
+          <RideBoardingDeck width={14.6} length={18.6} y={4.51} wood={woodTex} stone={travertineTex} accent="#fbba72" />
           {/* Steel Station Canopy Support Columns */}
           {[-6.5, 6.5].flatMap((sx) =>
             [-8.2, 0, 8.2].map((sz) => (
@@ -2336,10 +2443,7 @@ export function AmusementPark() {
           <cylinderGeometry args={[9.5, 10.8, 0.9, 24]} />
           <meshStandardMaterial color="#0f172a" roughness={0.42} metalness={0.4} />
         </mesh>
-        <mesh position={[0, 0.95, 0]}>
-          <cylinderGeometry args={[8.6, 9.0, 0.16, 24]} />
-          <meshStandardMaterial color="#a855f7" emissive="#9333ea" emissiveIntensity={1.2} />
-        </mesh>
+        <RideBoardingDeck width={17.6} length={17.6} y={0.95} wood={woodTex} stone={travertineTex} accent="#c89afa" round />
 
         <mesh position={[0, 31.0, 0]} castShadow>
           <cylinderGeometry args={[1.75, 2.25, 62.0, 16]} />

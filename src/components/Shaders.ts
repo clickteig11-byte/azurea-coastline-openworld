@@ -1,5 +1,36 @@
 import { COASTAL_ATOLLS } from '../game/worldMath';
 
+// Keep the terrain and swash fields in the same world-space coordinates as atollHeight.
+const atollSurfaceGLSL = /* glsl */ `
+  float smoothSlope(float lo, float hi, float x) {
+    float t = clamp((x - lo) / (hi - lo), 0.0, 1.0);
+    return 6.0 * t * (1.0 - t) / (hi - lo);
+  }
+
+  vec3 atollSurface(vec2 delta, float radius, float phase, float summit, float lagoon) {
+    float r = max(length(delta), 0.0001);
+    float a = atan(delta.x, delta.y + 0.000001);
+    float lobe = 1.0 + 0.075 * sin(a * 3.0 + phase) + 0.044 * cos(a * 5.0);
+    float lobeSlope = 0.225 * cos(a * 3.0 + phase) - 0.22 * sin(a * 5.0);
+    float d = r / (radius * lobe);
+    vec2 gradD = (delta / r - (lobeSlope / lobe) * vec2(delta.y, -delta.x) / r) / (radius * lobe);
+    float y = 2.8 * (1.0 - smoothstep(0.52, 1.07, d)) - 6.5 * smoothstep(0.84, 1.31, d)
+      + summit * (1.0 - smoothstep(0.02, 0.61, d));
+    vec2 gradY = gradD * (-2.8 * smoothSlope(0.52, 1.07, d) - 6.5 * smoothSlope(0.84, 1.31, d)
+      - summit * smoothSlope(0.02, 0.61, d));
+    vec2 basin = delta - vec2(21.0, -10.0);
+    float b = length(basin) / radius;
+    y -= 6.7 * lagoon * (1.0 - smoothstep(0.17, 0.55, b));
+    gradY += 6.7 * lagoon * smoothSlope(0.17, 0.55, b) * basin / max(0.0001, b * radius * radius);
+    return vec3(y, gradY);
+  }
+`;
+
+const solisSurface = `atollSurface(p - vec2(${COASTAL_ATOLLS.solis.x}.0, ${COASTAL_ATOLLS.solis.z}.0),
+  ${COASTAL_ATOLLS.solis.radius}.0, ${COASTAL_ATOLLS.solis.phase}, ${COASTAL_ATOLLS.solis.height}, 0.0)`;
+const azureaSurface = `atollSurface(p - vec2(${COASTAL_ATOLLS.azurea.x}.0, ${COASTAL_ATOLLS.azurea.z}.0),
+  ${COASTAL_ATOLLS.azurea.radius}.0, ${COASTAL_ATOLLS.azurea.phase}, ${COASTAL_ATOLLS.azurea.height.toFixed(1)}, 1.0)`;
+
 export const skyVertexShader = /* glsl */ `
   varying vec3 vWorldPos;
   void main() {
@@ -346,6 +377,8 @@ export const waterFragmentShader = /* glsl */ `
     return pow(clamp(ridge1 * 0.60 + ridge2 * 0.48, 0.0, 1.0), 4.8);
   }
 
+  ${atollSurfaceGLSL}
+
   float atollShore(vec2 delta, float radius, float phase) {
     float angle = atan(delta.x, delta.y);
     return length(delta) / (radius * (1.0 + 0.075 * sin(angle * 3.0 + phase) + 0.044 * cos(angle * 5.0)));
@@ -501,18 +534,28 @@ export const waterFragmentShader = /* glsl */ `
     float shoreDist = shore + tideSwash;
     float headlandBand = abs(shoreDist) / 15.0;
     float islandTwoBand = abs(site - 0.965) / 0.15;
-    float satelliteBand = abs(satellite - 0.918 + tideSwash * 0.004) / 0.14;
-    float tideLine = min(min(headlandBand, islandTwoBand), satelliteBand);
-
-    float breakCoord = satelliteBand == tideLine ? satellite * 34.0 : headlandBand < islandTwoBand ? shore * 0.58 : site * 52.0;
+    float tideLine = min(headlandBand, islandTwoBand);
+    float breakCoord = headlandBand < islandTwoBand ? shore * 0.58 : site * 52.0;
     float surfWaveA = sin(breakCoord + wind * 4.8 + 1.80 * uTime);
     float surfWaveB = sin(breakCoord * 1.62 - windFine * 3.4 + 2.45 * uTime);
     float foamWeb = smoothstep(0.30, 0.78, windFine * 0.58 + windMicro * 0.42);
-
     float primaryBreaker = (1.0 - smoothstep(0.18, 1.05, tideLine)) * smoothstep(0.48, 0.92, surfWaveA) * (0.58 + 0.42 * foamWeb);
     float secondarySwash = (1.0 - smoothstep(0.05, 0.50, tideLine)) * smoothstep(0.38, 0.88, surfWaveB) * (0.48 + 0.52 * foamWeb) * 0.64;
-    float waterEdgeKiss = (1.0 - smoothstep(0.0, 0.18, abs(shore + 1.2 * sin(uTime * 0.9 + wind * 4.0)) / 7.5)) * (0.45 + 0.55 * foamWeb) * 0.52;
-    float shoreFoam = clamp(primaryBreaker + secondarySwash + waterEdgeKiss, 0.0, 0.88);
+    float waterEdgeKiss = (1.0 - smoothstep(0.0, 1.35, abs(shore + 1.2 * sin(uTime * 0.9 + wind * 4.0))))
+      * (0.45 + 0.55 * foamWeb) * 0.52;
+    if (satellite < 1.25) {
+      vec3 profile = solis < azurea ? ${solisSurface} : ${azureaSurface};
+      // Convert height difference to metres along the slope, including the interior reef shoreline.
+      float wetDistance = (vWorldPos.y - profile.x) / max(0.08, length(profile.yz));
+      float wash = sin(uTime * 1.6 + wind * 4.7) * 0.48 + (windFine - 0.5) * 0.54;
+      float satelliteBand = wetDistance + wash;
+      float edge = 1.0 - smoothstep(0.18, 0.98, abs(satelliteBand - 0.56));
+      float crest = (1.0 - smoothstep(0.18, 0.92, abs(satelliteBand - 2.2))) * (0.22 + 0.78 * foamWeb);
+      float ebb = (1.0 - smoothstep(0.32, 1.33, abs(satelliteBand - 4.5 - 0.74 * sin(uTime + wind * 6.0))))
+        * smoothstep(0.31, 0.75, windFine + windMicro * 0.25);
+      waterEdgeKiss += edge * (0.38 + 0.56 * foamWeb) + crest * 0.54 + ebb * 0.34;
+    }
+    float shoreFoam = clamp(primaryBreaker + secondarySwash + waterEdgeKiss, 0.0, 0.9);
     if (canal) shoreFoam *= 0.22;
 
     float whitecap = smoothstep(0.56, 0.88, vFoamCrest + (wind - 0.48) * 0.34) * (0.42 + 0.58 * foamWeb) * detail * 0.24;
@@ -676,6 +719,37 @@ export const terrainFragmentShader = /* glsl */ `
     return v;
   }
 
+  ${atollSurfaceGLSL}
+
+  vec3 noiseSlope(vec2 p) {
+    vec2 cell = floor(p);
+    vec2 t = fract(p);
+    vec2 w = t * t * (3.0 - 2.0 * t);
+    vec2 dw = 6.0 * t * (1.0 - t);
+    float a = hash(cell);
+    float b = hash(cell + vec2(1.0, 0.0));
+    float c = hash(cell + vec2(0.0, 1.0));
+    float d = hash(cell + vec2(1.0, 1.0));
+    return vec3(mix(mix(a, b, w.x), mix(c, d, w.x), w.y),
+      dw.x * mix(b - a, d - c, w.y),
+      dw.y * mix(c - a, d - b, w.x));
+  }
+
+  vec3 sandDetail(vec2 p) {
+    vec3 sum = vec3(0.0);
+    float amp = 0.5;
+    mat2 rotateScale = mat2(0.83, 0.56, -0.56, 0.83) * 2.03;
+    mat2 basis = mat2(1.0);
+    for (int i = 0; i < 4; i++) {
+      vec3 layer = noiseSlope(p);
+      sum += amp * vec3(layer.x, dot(basis[0], layer.yz), dot(basis[1], layer.yz));
+      basis = rotateScale * basis;
+      p = rotateScale * p + vec2(21.6, 29.2);
+      amp *= 0.48;
+    }
+    return sum;
+  }
+
   void main() {
     vec2 p = vWorldPos.xz;
     vec3 n = normalize(vNormal);
@@ -706,7 +780,40 @@ export const terrainFragmentShader = /* glsl */ `
     float windGustVal = 0.0;
 
     bool satelliteSand = length(p - vec2(430.0, 340.0)) < 105.0 || length(p - vec2(-430.0, -290.0)) < 93.0;
-    if (p.y < -330.0 || satelliteSand) {
+    if (satelliteSand) {
+      bool onSolis = p.x > 0.0;
+      vec3 profile = onSolis ? ${solisSurface} : ${azureaSurface};
+      float h = profile.x;
+      float slope = length(profile.yz);
+      float detail = 1.0 - smoothstep(27.0, 170.0, distance(uCameraPos, vWorldPos));
+      vec3 dunes = sandDetail(p * 0.27);
+      vec3 grain = sandDetail(p * 1.42);
+      vec2 rippleAxis = onSolis ? vec2(2.2, 1.61) : vec2(-1.95, 2.04);
+      float phase = dot(p, rippleAxis) + dunes.x * 7.2;
+      float ripple = sin(phase);
+      vec2 rippleSlope = cos(phase) * (rippleAxis + dunes.yz * (7.2 * 0.27));
+      vec2 relief = dunes.yz * (0.073 * 0.27) + rippleSlope * (0.025 * detail) + grain.yz * (0.012 * 1.42 * detail);
+      float vegetationNoise = fbm(p * 0.086);
+      float wet = (1.0 - smoothstep(0.07, 0.95, h + sin(uTime * 1.75 + dunes.x * 6.0) * 0.11));
+      float scrub = smoothstep(1.96, 3.8, h + (vegetationNoise - 0.48) * 2.1);
+      float rock = smoothstep(0.23, 0.39, slope + (vegetationNoise - 0.47) * 0.09) * smoothstep(1.35, 2.9, h);
+      float strata = sin(h * 8.0 + dunes.x * 3.1 + p.x * 0.055 + p.y * 0.035);
+      vec2 stoneSlope = grain.yz * (0.05 * 1.42) + cos(h * 8.0 + dunes.x * 3.1 + p.x * 0.055 + p.y * 0.035)
+        * (profile.yz * 8.0 + dunes.yz * (3.1 * 0.27) + vec2(0.055, 0.035)) * 0.016;
+      vec2 gradient = profile.yz + mix(relief * mix(1.0, 0.28, wet), stoneSlope * detail, rock);
+      n = normalize(vec3(-gradient.x, 1.0, -gradient.y));
+
+      vec3 dry = vec3(0.93, 0.83, 0.66) + (dunes.x - 0.45) * 0.16 + (ripple * 0.019 + (grain.x - 0.45) * 0.115) * detail;
+      vec3 wash = vec3(0.64, 0.53, 0.38) + (grain.x - 0.46) * 0.055;
+      vec3 grass = mix(vec3(0.25, 0.37, 0.16), vec3(0.56, 0.61, 0.31), smoothstep(0.19, 0.78, vegetationNoise));
+      grass += (grain.x - 0.45) * 0.12;
+      vec3 limestone = mix(vec3(0.47, 0.46, 0.39), vec3(0.79, 0.75, 0.62), smoothstep(-0.75, 0.82, strata * 0.62 + vegetationNoise * 0.5));
+      albedo = mix(mix(mix(dry, wash, wet), grass, scrub), limestone, rock);
+      specStrength = mix(mix(0.085, 0.64, wet), 0.09, max(scrub, rock));
+      specPower = mix(21.0, 83.0, wet);
+      grassSheenMask = scrub * (1.0 - rock);
+      windGustVal = 0.5 + 0.5 * sin(dot(p, vec2(0.16, 0.11)) - uTime * 2.1 + vegetationNoise * 4.0);
+    } else if (p.y < -330.0) {
       float grain = fbm(p * 1.8);
       float macroN = fbm(p * 0.05);
       float bladeN1 = noise(p * 18.0);
@@ -722,16 +829,12 @@ export const terrainFragmentShader = /* glsl */ `
       vec3 parkGrass = mix(vec3(0.09, 0.27, 0.07), vec3(0.19, 0.41, 0.13), smoothstep(0.2, 0.8, macroN));
       parkGrass = mix(parkGrass, vec3(0.32, 0.50, 0.17), windWave * 0.30);
       parkGrass *= 0.86 + 0.24 * bladeN1;
-      if (satelliteSand) {
-        parkGrass = mix(parkGrass, vec3(0.29, 0.46, 0.16), 0.34);
-        n = normalize(mix(n, vec3(0.0, 1.0, 0.0), 0.30));
-      }
-      float grassBlend = smoothstep(1.35, satelliteSand ? 5.8 : 2.35, vWorldPos.y);
+      float grassBlend = smoothstep(1.35, 2.35, vWorldPos.y);
       albedo = mix(beach, parkGrass, grassBlend);
       grassSheenMask = grassBlend;
       specStrength = mix(0.44 * (1.0 - smoothstep(0.25, 1.05, vWorldPos.y)), 0.10, grassBlend);
       specPower = mix(64.0, 18.0, grassBlend);
-      n = normalize(n + vec3((bladeN2 - 0.5) * 0.22 + windWave * 0.07, 0.0, (bladeN1 - 0.5) * 0.22) * grassBlend * (satelliteSand ? 0.45 : 1.0));
+      n = normalize(n + vec3((bladeN2 - 0.5) * 0.22 + windWave * 0.07, 0.0, (bladeN1 - 0.5) * 0.22) * grassBlend);
 
       // Paved Promenade Boulevard from North Bay Bridge (z = -402) to Wonder Ocean Pier Entrance (z = -520)
       float roadDist = abs(p.x);

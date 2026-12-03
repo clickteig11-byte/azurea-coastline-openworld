@@ -955,3 +955,103 @@ test('prize wheel resolves each reward at the exact random roll thresholds', () 
     assert.equal(calls, 1);
   }
 });
+
+const {
+  ZIPLINES, ZIPLINE_HANG_HEIGHT, ziplineProgress, sampleZipline, SUNBURST_RELICS, collectRelic, SKY_HOOPS, crossesSkyHoop,
+  advanceSkyCombo, SKY_COMBO_SECONDS, TURBO_PADS, crossesTurboPad, applyTurboPad, TURBO_COOLDOWN,
+  FINALE_SHELLS, FINALE_DURATION, FINALE_COOLDOWN, launchFinale, finaleIsActive,
+} = await import('../src/game/worldActivities.ts');
+
+test('all three catenary ziplines sample exact endpoints and clamp ride progress', () => {
+  assert.equal(ZIPLINES.length, 3);
+  for (const line of ZIPLINES) {
+    assert.equal(ziplineProgress(-8, line.seconds), 0);
+    assert.equal(ziplineProgress(line.seconds / 2, line.seconds), 0.5);
+    assert.equal(ziplineProgress(line.seconds * 2, line.seconds), 1);
+    assert.deepEqual(sampleZipline(line, -1), line.start);
+    assert.deepEqual(sampleZipline(line, 2), line.end);
+    const middle = sampleZipline(line, 0.5);
+    assert.ok(Math.abs(middle.y - ((line.start.y + line.end.y) / 2 - line.sag)) < 1e-9);
+    assert.ok(sampleZipline(line, 0.25).y < line.start.y * 0.75 + line.end.y * 0.25);
+    for (let i = 1; i <= 20; i++) {
+      const point = sampleZipline(line, i / 20);
+      assert.ok(point.y < sampleZipline(line, (i - 1) / 20).y);
+      assert.ok(point.y - ZIPLINE_HANG_HEIGHT - getTravelHeight(point.x, point.z) > 0.1);
+    }
+  }
+});
+
+test('ten sunbursts award each pickup once and pay the grand bonus exactly once', () => {
+  assert.equal(SUNBURST_RELICS.length, 10);
+  assert.equal(new Set(SUNBURST_RELICS.map(({ id }) => id)).size, 10);
+  let collected = [];
+  let chips = 0;
+  for (const [i, relic] of SUNBURST_RELICS.entries()) {
+    const result = collectRelic(collected, relic.id);
+    assert.equal(result.pickedUp, true);
+    assert.equal(result.complete, i === 9);
+    assert.equal(result.bonus, i === 9 ? 5000 : 0);
+    assert.equal(result.chips, i === 9 ? 5500 : 500);
+    assert.equal(collected.length, i);
+    collected = result.collected;
+    chips += result.chips;
+    const duplicate = collectRelic(collected, relic.id);
+    assert.equal(duplicate.collected, collected);
+    assert.equal(duplicate.pickedUp, false);
+    assert.equal(duplicate.chips, 0);
+  }
+  assert.equal(chips, 10000);
+});
+
+test('sky hoops detect swept crossings and reward distinct gates from ×1 through ×6', () => {
+  assert.equal(SKY_HOOPS.length, 6);
+  let combo = { visited: [], until: 0 };
+  for (const [i, hoop] of SKY_HOOPS.entries()) {
+    const longitudinal = (distance, altitude = 0) =>
+      ({ x: hoop.x + Math.sin(hoop.yaw) * distance, y: hoop.y + altitude, z: hoop.z + Math.cos(hoop.yaw) * distance });
+    const enter = longitudinal(-48), leave = longitudinal(48);
+    assert.equal(crossesSkyHoop(hoop, enter, leave), true);
+    assert.equal(crossesSkyHoop(hoop, leave, enter), true);
+    assert.equal(crossesSkyHoop(hoop, enter, longitudinal(0)), true);
+    assert.equal(crossesSkyHoop(hoop, longitudinal(0), leave), false);
+    assert.equal(crossesSkyHoop(hoop, enter, longitudinal(-15)), false);
+    assert.equal(crossesSkyHoop(hoop, longitudinal(-48, hoop.radius + 1), longitudinal(48, hoop.radius + 1)), false);
+    const result = advanceSkyCombo(combo, i, 1 + i * 12);
+    combo = result.state;
+    assert.equal(result.multiplier, i + 1);
+    assert.equal(result.chips, 300 * (i + 1));
+    assert.equal(advanceSkyCombo(combo, i, 2 + i * 12).chips, 0);
+    if (i > 0 && i < 5) assert.equal(advanceSkyCombo(combo, 0, 2 + i * 12).chips, 0);
+  }
+  assert.equal(advanceSkyCombo(combo, 4, 61 + SKY_COMBO_SECONDS).multiplier, 1);
+});
+
+test('turbo pads reject reverse, wide and airborne sweeps and grant a cooldown-limited 16 m/s surge', () => {
+  const pad = TURBO_PADS.find(({ id }) => id === 'airport');
+  const approach = { x: pad.x + 10, y: pad.y, z: pad.z };
+  const exit = { x: pad.x - 10, y: pad.y, z: pad.z };
+  assert.equal(crossesTurboPad(pad, approach, exit), true);
+  assert.equal(crossesTurboPad(pad, exit, approach), false);
+  assert.equal(crossesTurboPad(pad, { ...approach, z: pad.z + 10 }, { ...exit, z: pad.z + 10 }), false);
+  assert.equal(crossesTurboPad(pad, { ...approach, y: pad.y + 8 }, { ...exit, y: pad.y + 8 }), false);
+  assert.equal(applyTurboPad(0, 5, 0).triggered, false);
+  const boost = applyTurboPad(0, 5, 22);
+  assert.deepEqual(boost, { triggered: true, readyAt: 5 + TURBO_COOLDOWN, speed: 38 });
+  assert.equal(applyTurboPad(boost.readyAt, boost.readyAt - 0.01, 38).speed, 38);
+  assert.equal(applyTurboPad(boost.readyAt, boost.readyAt, 38).speed, 54);
+});
+
+test('Grand Finale has eighteen scheduled shells, a twelve-second active window and a separate console cooldown', () => {
+  assert.equal(FINALE_SHELLS.length, 18);
+  assert.equal(FINALE_DURATION, 12);
+  assert.ok(FINALE_SHELLS.every((at, i) => at >= 0 && at < FINALE_DURATION && (!i || at > FINALE_SHELLS[i - 1])));
+  const idle = { startedAt: 0, activeUntil: 0, readyAt: 0 };
+  assert.equal(finaleIsActive(idle, 0), false);
+  const finale = launchFinale(idle, 40);
+  assert.equal(finaleIsActive(finale, 39.99), false);
+  assert.equal(finaleIsActive(finale, 40), true);
+  assert.equal(finaleIsActive(finale, 51.999), true);
+  assert.equal(finaleIsActive(finale, 52), false);
+  assert.equal(launchFinale(finale, 40 + FINALE_COOLDOWN - 0.001), finale);
+  assert.equal(launchFinale(finale, 40 + FINALE_COOLDOWN).activeUntil, 52 + FINALE_COOLDOWN);
+});

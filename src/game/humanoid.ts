@@ -50,7 +50,7 @@ export interface Pose {
   harvest?: number;
   emote?: number;
   emoteStyle?: 'WAVE' | 'DANCE' | 'SPIN' | 'FLEX' | 'SHUFFLE' | 'APPLAUSE';
-  ridePose?: AmusementRideId;
+  ridePose?: AmusementRideId | 'ZIPLINE';
   lookPitch?: number;
   lookYaw?: number;
   ground?: GroundMotion;
@@ -419,7 +419,7 @@ function groundLegs(rig: HumanoidRig, ground: GroundMotion, phase: number, speed
   }
 }
 
-function animateRide(rig: HumanoidRig, ride: AmusementRideId, time: number, lookPitch: number, lookYaw: number) {
+function animateRide(rig: HumanoidRig, ride: AmusementRideId | 'ZIPLINE', time: number, lookPitch: number, lookYaw: number) {
   const { joints, wrapper } = rig;
   let seatY = -0.36;
   let thigh = -1.35, knee = 1.35, splay = 0.08, foot = -0.04;
@@ -428,6 +428,20 @@ function animateRide(rig: HumanoidRig, ride: AmusementRideId, time: number, look
   let kick = 0;
 
   switch (ride) {
+    case 'ZIPLINE': {
+      seatY = 0;
+      lean = -0.13 + Math.sin(time * 3.2) * 0.045;
+      bank = Math.sin(time * 2.6) * 0.08;
+      thigh = -0.39;
+      knee = 0.64;
+      foot = 0.2;
+      kick = Math.sin(time * 4.8) * 0.1;
+      arm = -2.92;
+      elbow = -0.24;
+      armOut = 0.12;
+      elbowOut = -0.02;
+      break;
+    }
     case 'FERRIS':
       seatY = -0.18;
       break;

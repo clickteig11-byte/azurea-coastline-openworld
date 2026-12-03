@@ -1,9 +1,12 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
+import { coastalNow } from '../game/coastalPlay';
+import { soundEngine } from '../game/soundEngine';
+import { FINALE_SHELLS, finaleIsActive } from '../game/worldActivities';
 import { simState } from '../game/store';
 import { environmentEffects, worldImpacts, type WorldSection } from '../game/worldDamage';
-import { getTerrainHeight, getTravelHeight } from '../game/worldMath';
+import { WONDER_PIER_TERRACE_Y, getTerrainHeight, getTravelHeight } from '../game/worldMath';
 import { LOBBY_THEMES, resolveActiveThemeId } from '../game/lobbyThemes';
 
 const poolSize = 900;
@@ -116,8 +119,9 @@ const fireworkFragmentShader = /* glsl */ `
     float core = exp(-r * r * 6.5);
     float flare = exp(-abs(p.x) * 7.0) * exp(-abs(p.y) * 2.4) + exp(-abs(p.y) * 7.0) * exp(-abs(p.x) * 2.4);
     float glow = core + flare * 0.35 * (1.0 - r);
-    vec3 col = mix(vColor, vec3(1.0, 0.99, 0.94), core * 0.68);
-    gl_FragColor = vec4(col, clamp(glow * vAlpha, 0.0, 1.0));
+    vec3 col = mix(vColor * 1.12, vec3(1.0, 0.99, 0.94), core * 0.26);
+    gl_FragColor = vec4(col, clamp(glow * vAlpha * 1.18, 0.0, 1.0));
+    #include <colorspace_fragment>
   }
 `;
 
@@ -220,7 +224,7 @@ const seabirdFragmentShader = /* glsl */ `
 
 // ==================== WORLD FANFARE COMPONENT ====================
 
-const FIREWORK_POOL = 640;
+const FIREWORK_POOL = 1180;
 const FIREWORK_PALETTES: [string, string][] = [
   ['#fbbf24', '#38bdf8'], // Riviera Gold & Azure
   ['#f43f5e', '#fde047'], // Premiere Magenta & Champagne
@@ -245,7 +249,8 @@ const SEARCHLIGHT_SITES: { x: number; z: number; colorA: string; colorB: string;
   { x: -52, z: -28, colorA: '#fde68a', colorB: '#93c5fd', phase: 2.6 },
   { x: 95, z: 35, colorA: '#fbcfe8', colorB: '#fef08a', phase: 3.9 },
   { x: 0, z: -206, colorA: '#7dd3fc', colorB: '#fde68a', phase: 5.1 },
-  { x: 0, z: -518, colorA: '#f9a8d4', colorB: '#67e8f9', phase: 0.8 },
+  { x: -16, z: -518, colorA: '#f9a8d4', colorB: '#67e8f9', phase: 0.8 },
+  { x: 16, z: -518, colorA: '#f9a8d4', colorB: '#67e8f9', phase: 2.24 },
 ];
 
 interface FireworkRocket {
@@ -254,6 +259,7 @@ interface FireworkRocket {
   burstY: number;
   paletteIdx: number;
   trailTimer: number;
+  finale?: boolean;
 }
 
 interface FireworkSpark {
@@ -375,6 +381,8 @@ function WorldFanfare() {
       rockets: [] as FireworkRocket[],
       launchTimer: 0.25,
       siteIdx: 0,
+      finaleStart: -1,
+      finaleShell: 0,
       initialized: false,
     };
   }, []);
@@ -397,7 +405,11 @@ function WorldFanfare() {
     []
   );
   const searchlightBases = useMemo(
-    () => SEARCHLIGHT_SITES.map((s) => ({ ...s, y: Math.max(getTerrainHeight(s.x, s.z), 3.2) + 0.15 })),
+    () => SEARCHLIGHT_SITES.map((site) => ({
+      ...site,
+      pierTerrace: site.z === -518,
+      y: site.z === -518 ? WONDER_PIER_TERRACE_Y : Math.max(getTerrainHeight(site.x, site.z), 3.2) + 0.15,
+    })),
     []
   );
 
@@ -681,8 +693,27 @@ function WorldFanfare() {
 
     // 1. Update Harbor Fireworks
     fwUniforms.uTime.value = t;
+    const now = coastalNow();
+    const finale = simState.coastal.finale;
+    const celebrating = finaleIsActive(finale, now);
+    if (celebrating) {
+      if (fw.finaleStart !== finale.startedAt) {
+        fw.finaleStart = finale.startedAt;
+        fw.finaleShell = 0;
+      }
+      while (fw.finaleShell < FINALE_SHELLS.length && now - fw.finaleStart >= FINALE_SHELLS[fw.finaleShell]) {
+        const i = fw.finaleShell++;
+        const fan = i >= 15 ? (i - 16) * 52 : (i % 5 - 2) * 22;
+        fw.rockets.push({
+          pos: new THREE.Vector3(fan * 0.68, 6.3, -808 - (i % 3) * 16),
+          vel: new THREE.Vector3(fan * 0.23, 47 + i % 4 * 4, -3 - i % 4),
+          burstY: i >= 15 ? 96 - Math.abs(fan) * 0.19 : 57 + (i % 4) * 8,
+          paletteIdx: i % FIREWORK_PALETTES.length, trailTimer: 0, finale: true,
+        });
+      }
+    }
     fw.launchTimer -= dt;
-    if (fw.launchTimer <= 0 && fw.rockets.length < 4) {
+    if (!celebrating && fw.launchTimer <= 0 && fw.rockets.length < 4) {
       fw.launchTimer = 1.65 + ((fw.siteIdx * 37) % 10) * 0.11;
       const site = FIREWORK_SITES[fw.siteIdx % FIREWORK_SITES.length];
       const jitterX = Math.sin(t * 2.1 + fw.siteIdx) * 14;
@@ -720,6 +751,12 @@ function WorldFanfare() {
       }
       if (rocket.pos.y >= rocket.burstY || rocket.vel.y <= 4) {
         detonateFirework(rocket.pos, rocket.paletteIdx);
+        if (rocket.finale && !simState.startMenuOpen) {
+          const actor = simState.playerPos;
+          if (Math.hypot(actor.x - rocket.pos.x, actor.z - rocket.pos.z) < 245) {
+            soundEngine.playActivity('firework', 1 + rocket.paletteIdx * 0.18);
+          }
+        }
         fw.rockets.splice(r, 1);
       }
     }
@@ -759,7 +796,8 @@ function WorldFanfare() {
         const uni = searchlightUniforms[idx];
         if (uni) {
           uni.uTime.value = t;
-          uni.uIntensity.value = beamIntensity;
+          uni.uIntensity.value = beamIntensity + (celebrating && SEARCHLIGHT_SITES[s].z === -518 ?
+            (0.28 + 0.17 * Math.sin(t * 16 + ph + b * 2)) : 0);
         }
         if (mesh) {
           const dirSign = b === 0 ? 1 : -1;
@@ -879,13 +917,34 @@ function WorldFanfare() {
           uniforms={fwUniforms}
           transparent
           depthWrite={false}
-          blending={THREE.AdditiveBlending}
         />
       </points>
 
       {/* 2. Sweeping Art-Deco Premiere Searchlight Beams */}
       {searchlightBases.map((site, sIdx) => (
         <group key={`searchlight-site-${sIdx}`} position={[site.x, site.y, site.z]}>
+          {site.pierTerrace && <>
+            <mesh position-y={0.15} castShadow receiveShadow>
+              <boxGeometry args={[2.18, 0.3, 1.04]} />
+              <meshStandardMaterial color="#c9b898" roughness={0.79} />
+            </mesh>
+            <mesh position-y={0.54} castShadow receiveShadow>
+              <boxGeometry args={[1.79, 0.52, 0.77]} />
+              <meshStandardMaterial color="#263841" metalness={0.58} roughness={0.4} />
+            </mesh>
+            {[-0.8, 0.8].map((x) => (
+              <group key={x} position={[x, 0.91, 0]}>
+                <mesh castShadow>
+                  <cylinderGeometry args={[0.33, 0.27, 0.31, 12]} />
+                  <meshStandardMaterial color="#ab8653" metalness={0.76} roughness={0.33} />
+                </mesh>
+                <mesh position-y={0.16}>
+                  <cylinderGeometry args={[0.255, 0.25, 0.04, 12]} />
+                  <meshStandardMaterial color="#edf3db" emissive="#fff0c5" emissiveIntensity={0.7} />
+                </mesh>
+              </group>
+            ))}
+          </>}
           {[0, 1].map((beamIdx) => {
             const uIdx = sIdx * 2 + beamIdx;
             return (
@@ -895,7 +954,7 @@ function WorldFanfare() {
                   searchlightRefs.current[uIdx] = el;
                 }}
                 geometry={searchlightGeo}
-                position={[beamIdx === 0 ? -0.8 : 0.8, 0.2, 0]}
+                position={[beamIdx === 0 ? -0.8 : 0.8, site.pierTerrace ? 1.095 : 0.2, 0]}
                 frustumCulled={false}
                 renderOrder={3}
               >

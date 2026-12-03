@@ -553,7 +553,7 @@ export function createShadowTexture(): THREE.CanvasTexture {
  * Fast ImageData multi-scale basalt/quartz mineral aggregate, polished tire-wear lanes,
  * subtle paver seams, and ultra-crisp retro-reflective lane striping.
  */
-export function createAsphaltRoadTexture(): THREE.CanvasTexture {
+export function createAsphaltRoadTexture(markings = true): THREE.CanvasTexture {
   const w = 512;
   const h = 1024;
   const canvas = document.createElement('canvas');
@@ -616,6 +616,8 @@ export function createAsphaltRoadTexture(): THREE.CanvasTexture {
   ctx.moveTo(410, 640);
   ctx.quadraticCurveTo(372, 820, 424, 980);
   ctx.stroke();
+
+  if (!markings) return configureTexture(canvas);
 
   // Crisp outer white shoulder lines with subtle asphalt grit
   ctx.fillStyle = '#edf2f7';
@@ -1683,4 +1685,83 @@ export function createPavementTexture() {
 
 export function createPavementRoughnessTexture() {
   return buildPavementCanvasTexture(true);
+}
+
+export function createTerracottaBarrelTilePBR() {
+  const size = 256;
+  const makeCanvas = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    return canvas;
+  };
+  const color = makeCanvas();
+  const height = makeCanvas();
+  const roughness = makeCanvas();
+  const colorContext = color.getContext('2d')!;
+  const heightContext = height.getContext('2d')!;
+  const roughContext = roughness.getContext('2d')!;
+  const albedo = colorContext.createImageData(size, size);
+  const relief = heightContext.createImageData(size, size);
+  const rough = roughContext.createImageData(size, size);
+  const rand = makeSeededRand(65411);
+  const tones = Array.from({ length: 64 }, () => (rand() - 0.5) * 28);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const column = Math.floor(x / 32);
+    const across = (x % 32) / 32;
+    const pan = Math.cos(across * Math.PI * 2) * 0.5 + 0.5;
+    const rowCoord = (y / 32 + (column % 2) * 0.2 + 8) % 8;
+    const row = Math.floor(rowCoord);
+    const overlap = rowCoord - row;
+    const lip = Math.exp(-((overlap - 0.13) ** 2) / 0.004);
+    const seam = Math.exp(-((overlap - 0.035) ** 2) / 0.0006);
+    const grain = (rand() - 0.5) * 15 + Math.sin(y * 0.083 + x * 0.146) * 5;
+    const kiln = tones[column * 8 + row] + grain;
+    const light = 0.77 + 0.22 * pan + 0.13 * lip - 0.22 * seam;
+    const i = (y * size + x) * 4;
+    albedo.data.set([(190 + kiln) * light, (99 + kiln * 0.59) * light, (67 + kiln * 0.28) * light, 255], i);
+    const h = Math.round(48 + 149 * pan + 35 * lip - 28 * seam + grain * 0.27);
+    relief.data.set([h, h, h, 255], i);
+    const r = Math.round(201 - 31 * pan + grain * 0.94 + seam * 13);
+    rough.data.set([r, r, r, 255], i);
+  }
+  colorContext.putImageData(albedo, 0, 0);
+  heightContext.putImageData(relief, 0, 0);
+  roughContext.putImageData(rough, 0, 0);
+  return {
+    map: configureTexture(color, 4, 3),
+    normalMap: createNormalMapFromCanvas(height, 3.8, 4, 3),
+    roughnessMap: configureTexture(roughness, 4, 3, false),
+  };
+}
+
+export function createCedarShinglePBR() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+  const rand = makeSeededRand(131);
+  ctx.fillStyle = '#41382d';
+  ctx.fillRect(0, 0, 256, 256);
+  for (let row = 0; row < 8; row++) {
+    const y = row * 32;
+    for (let col = 0; col < 8; col++) {
+      const x = col * 32 + (row % 2) * 16;
+      const shade = 102 + Math.floor(rand() * 37);
+      for (const left of [x, x - 256]) {
+        const fade = ctx.createLinearGradient(left, y, left, y + 32);
+        fade.addColorStop(0, `rgb(${shade - 20},${shade - 29},${shade - 32})`);
+        fade.addColorStop(0.9, `rgb(${shade + 14},${shade - 2},${shade - 9})`);
+        fade.addColorStop(1, `rgb(${shade + 24},${shade + 7},${shade - 2})`);
+        ctx.fillStyle = fade;
+        ctx.fillRect(left, y + 1, 31, 30);
+        for (let grain = 0; grain < 7; grain++) {
+          const at = left + 2 + ((grain * 14.3 + col * 8.31) % 27);
+          ctx.fillStyle = grain % 2 ? 'rgba(37,28,21,0.27)' : 'rgba(227,200,168,0.20)';
+          ctx.fillRect(at, y + 3, 1, 24 - grain % 3 * 3);
+        }
+      }
+    }
+  }
+  const map = configureTexture(canvas, 2, 2);
+  const normalMap = createNormalMapFromCanvas(canvas, 3.2, 2, 2);
+  return { map, normalMap };
 }

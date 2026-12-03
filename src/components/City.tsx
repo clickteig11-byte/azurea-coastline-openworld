@@ -1,3 +1,4 @@
+import { CoastalPalm } from './BotanicalFoliage';
 import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
@@ -5,7 +6,7 @@ import {
   COAST_CONNECTORS, coastConnectorEnd, coastRoadOffset, coastRoadRadius,
   getTerrainHeight, LANDMARKS,
 } from '../game/worldMath';
-import { createLimestonePBR, createSidewalkCobblePBR, createRoofGravelHVACPBR } from './Textures';
+import { createLimestonePBR, createSidewalkCobblePBR, createRoofGravelHVACPBR, createTerracottaBarrelTilePBR } from './Textures';
 import { WorldSectionBatch, type Vec3, type WorldPart, type WorldFinish } from './WorldSections';
 import { LOBBY_THEMES, resolveActiveThemeId } from '../game/lobbyThemes';
 import { simState } from '../game/store';
@@ -343,6 +344,7 @@ function shopSign(name: string, color: string) {
 
 function makeCity() {
   const parts: WorldPart[] = [];
+  const palms: { position: Vec3; scale: number; yaw: number }[] = [];
   let owner = '';
   const add = (label: string, finish: string, color: string, position: Vec3, size: Vec3, durability = 115, yaw = 0, solid = true) =>
     parts.push({ owner, label, finish, color, position, size, durability, yaw, solid });
@@ -465,7 +467,11 @@ function makeCity() {
     const roofD = baseD * p.widths[p.widths.length - 1];
     if (villa || cafe) {
       const roofHeight = villa ? 3.3 : 1.55;
-      const roofColor = ['#b85537', '#a34932', '#c46a46'][index % 3];
+      const roofColor = ['#f3d4b6', '#e8c0a7', '#fae1cb'][index % 3];
+      add('Overhanging limestone cornice', 'concrete', '#ebd9bb', [roofX, levelY - 0.075, roofZ],
+        [roofW + 1.0, 0.24, roofD + 1.0], 138);
+      add('Roof eave fascia', 'concrete', '#d1a984', [roofX, levelY + 0.11, roofZ],
+        [roofW + 1.18, 0.12, roofD + 1.18], 102);
       add('Pitched clay roof', 'gable', roofColor, [roofX, levelY + roofHeight / 2, roofZ],
         [roofW + 1.06, roofHeight, roofD + 1.06], 150);
       add('Rounded clay ridge tiles', 'ridge', '#a74731', [roofX, levelY + roofHeight, roofZ],
@@ -551,15 +557,7 @@ function makeCity() {
         const tz = plaza.z + sz * (span * 0.42);
         add('Plaza palm planter', 'stone', '#c4b8a2', [tx, py + 0.42, tz], [2.4, 0.68, 2.4], 150);
         for (const [dx, dz, height] of [[-0.62, 0.38, 4.7], [0.58, -0.45, 6.15], [0.16, 0.63, 3.65]]) {
-          const palmX = tx + dx;
-          const palmZ = tz + dz;
-          add('Palm trunk', 'tank', '#997a54', [palmX, py + 0.68 + height / 2, palmZ], [0.25, height, 0.25], 65);
-          for (let leaf = 0; leaf < 6; leaf++) {
-            const angle = leaf * Math.PI / 3 + height;
-            add('Palm frond', 'frond', leaf % 2 === 0 ? '#4c7b46' : '#6c9249',
-              [palmX + 0.83 * Math.sin(angle), py + height + 0.77, palmZ + 0.83 * Math.cos(angle)],
-              [0.52, 0.48, 1.85], 35, angle, false);
-          }
+          palms.push({ position: [tx + dx, py + 0.72, tz + dz], scale: height / 5.1, yaw: height * 2.1 });
         }
         add('Plaza planter shrub', 'plant', '#5f844e', [tx, py + 0.96, tz], [1.9, 0.62, 1.9], 35, 0, false);
       }
@@ -599,8 +597,7 @@ function makeCity() {
           const by = getTerrainHeight(bx, bz);
           if (by < 2.2) continue;
           add('Boulevard planter', 'stone', '#c7bca8', [bx, by + 0.32, bz], [3.6, 0.54, 1.8], 130);
-          add('Boulevard palm trunk', 'wood', '#8a6a4b', [bx, by + 2.85, bz], [0.36, 4.6, 0.36], 85);
-          add('Boulevard palm crown', 'plant', '#4d7d43', [bx, by + 5.3, bz], [2.6, 1.3, 2.6], 40, 0, false);
+          palms.push({ position: [bx, by + 0.57, bz], scale: 0.79 + (s % 3) * 0.09, yaw: s * 2.39996 + side });
           add('Boulevard hedge', 'plant', '#61844e', [bx, by + 0.78, bz], [3.1, 0.52, 1.35], 36, 0, false);
         }
       }
@@ -634,11 +631,11 @@ function makeCity() {
     }
     for (const dz of [-4.5, 4.5]) add('Harbor bollard', 'metal', '#526361', [inland, y + 0.33, z + dz], [0.44, 0.76, 0.46], 70);
   }
-  return parts;
+  return { parts, palms };
 }
 
 export function CoastalCity() {
-  const parts = useMemo(makeCity, []);
+  const { parts, palms } = useMemo(makeCity, []);
   const cityGroupRef = useRef<THREE.Group>(null);
   const glowRef = useRef(LOBBY_THEMES.SUNLIT_RIVIERA.windowGlow);
   const litMaterialsRef = useRef<{ mat: THREE.MeshStandardMaterial; isShop: boolean }[]>([]);
@@ -647,6 +644,7 @@ export function CoastalCity() {
     const concrete = createLimestonePBR();
     const paving = createSidewalkCobblePBR();
     const roof = createRoofGravelHVACPBR();
+    const clay = createTerracottaBarrelTilePBR();
 
     const blue = facadeTexture('blue');
     const aqua = facadeTexture('aqua');
@@ -687,6 +685,14 @@ export function CoastalCity() {
     gableProfile.lineTo(0, 0.5);
     gableProfile.closePath();
     const gable = new THREE.ExtrudeGeometry(gableProfile, { depth: 1, bevelEnabled: false }).translate(0, 0, -0.5);
+    const roofPositions = gable.attributes.position;
+    const roofNormals = gable.attributes.normal;
+    const roofUVs = gable.attributes.uv;
+    for (let i = 0; i < roofPositions.count; i++) {
+      if (roofNormals.getY(i) > 0.1) {
+        roofUVs.setXY(i, roofPositions.getZ(i) + 0.5, 1 - 2 * Math.abs(roofPositions.getX(i)));
+      }
+    }
     const finishMap: Record<string, WorldFinish> = {
       ...buildVariants('blueGlass', blue, 'glass', 0.26, 0.35),
       ...buildVariants('aquaGlass', aqua, 'glass', 0.25, 0.33),
@@ -699,11 +705,10 @@ export function CoastalCity() {
       concrete: { material: 'masonry', roughness: 0.83, map: concrete },
       stone: { material: 'masonry', roughness: 0.89, map: paving },
       roof: { material: 'masonry', roughness: 0.85, map: roof },
-      gable: { material: 'masonry', geometry: gable, roughness: 0.91 },
+      gable: { material: 'masonry', geometry: gable, roughness: 0.9, ...clay },
       ridge: { material: 'masonry', geometry: new THREE.CylinderGeometry(0.5, 0.5, 1, 10).rotateX(Math.PI / 2), roughness: 0.86 },
       awning: { material: 'wood', geometry: new THREE.BoxGeometry(1, 0.18, 1).rotateX(0.39), roughness: 0.94 },
       umbrella: { material: 'wood', geometry: new THREE.ConeGeometry(0.5, 1, 10), roughness: 0.94 },
-      frond: { material: 'wood', geometry: new THREE.SphereGeometry(0.5, 6, 4).scale(1, 0.4, 1).rotateX(0.35), roughness: 0.94 },
       fabric: { material: 'wood', roughness: 0.94 },
       wood: { material: 'wood', roughness: 0.77 },
       tank: { material: 'wood', roughness: 0.79, geometry: new THREE.CylinderGeometry(0.5, 0.5, 1, 12) },
@@ -773,6 +778,7 @@ export function CoastalCity() {
 
   return (
     <group ref={cityGroupRef}>
+      {palms.map((palm, index) => <CoastalPalm key={index} {...palm} />)}
       {batches.map(({ id, parts: batchParts, finish }) => (
         <group key={id} name={id}>
           <WorldSectionBatch parts={batchParts} finish={finish} />

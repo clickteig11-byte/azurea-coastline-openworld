@@ -481,9 +481,28 @@ export function VegasLandmarks() {
         </mesh>
         {/* Fifth Avenue entrance */}
         <group position={[13.65, 0, 0]} rotation={[0, Math.PI / 2, 0]}>
-          <mesh position={[0, 2.92, 0]}>
+          <mesh position={[0, 2.92, -0.44]}>
             <boxGeometry args={[5.9, 5.84, 0.16]} />
-            <meshStandardMaterial color="#242426" metalness={0.48} roughness={0.4} />
+            <meshStandardMaterial color="#614832" map={artDecoPBR.map} roughness={0.63} />
+          </mesh>
+          <mesh position={[0, 2.44, -0.32]}>
+            <boxGeometry args={[5.31, 4.76, 0.046]} />
+            <meshStandardMaterial color="#b98144" emissive="#da923e" emissiveIntensity={0.32} roughness={0.73} />
+          </mesh>
+          {[-2.5, -1.66, -0.83, 0, 0.83, 1.66, 2.5].map((x) => (
+            <mesh key={x} position={[x, 2.38, -0.235]}>
+              <boxGeometry args={[0.09, 4.69, 0.13]} />
+              <meshStandardMaterial color="#8e6640" metalness={0.63} roughness={0.3} />
+            </mesh>
+          ))}
+          <mesh position={[0, 4.65, -0.08]}>
+            <boxGeometry args={[5.38, 0.075, 0.22]} />
+            <meshStandardMaterial color="#f3d2a0" emissive="#e9a457" emissiveIntensity={0.85} />
+          </mesh>
+          <mesh position={[0, 2.4, 0.035]}>
+            <boxGeometry args={[5.54, 4.72, 0.04]} />
+            <meshPhysicalMaterial color="#a4a594" roughness={0.19} metalness={0.15} clearcoat={0.83}
+              transparent opacity={0.21} depthWrite={false} />
           </mesh>
           {[-1.72, 0, 1.72].map((x) => (
             <group key={x} position={[x, 0, 0.47]}>

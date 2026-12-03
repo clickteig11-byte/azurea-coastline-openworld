@@ -1,6 +1,33 @@
 # World Horizon — Showcase & Feature Guide
 
-**World Horizon** (`azurea-coastline-openworld`) is a Three.js / React Three Fiber open-world coastal sandbox featuring an expanded Riviera island (+33.8% dry coastal footprint), two offshore satellite islands (**Solis Lighthouse Atoll** & **Azurea Stunt Atoll**), Island II **Boardwalk Surf Village**, a whimsical **Quirky Coastal World** (Sir Quacks-a-Lot giant golden duck buoy, retro bounce trampolines, 4 Azurea Postcard vintage photo frames, physics beach balls, leaping dolphin pod, offshore hydro-boost aqua rings, interactive Wonder Pier Prize Wheel, and mirroring Boardwalk Street Performer), sleek glassmorphism HUD & 5-island circular minimap, seated amusement ride poses, 2048px desktop shadows, **Tripo `v3.1-20260211` HD** rigged hero characters, 14 Fast-Travel Landmarks, and the animated **Wonder Ocean Pier Amusement Park**.
+**World Horizon** (`azurea-coastline-openworld`) is a Three.js / React Three Fiber open-world coastal sandbox featuring an expanded Riviera island (+33.8% dry coastal footprint), two offshore satellite islands (**Solis Lighthouse Atoll** & **Azurea Stunt Atoll**), Island II **Boardwalk Surf Village**, **3 Interactive Coastal Ziplines**, **10 Collectible Golden Sunburst Relics**, **6 Radiant Aerial Sky Hoops**, **Roadside & Atoll Turbo Boost Pads**, an **On-Demand 18-Shell Grand Finale Fireworks Console**, **6 Brass Panoramic Binocular Scopes**, **Anchored Mediterranean Luxury Yachts & Sidewalk Café Patios**, a whimsical **Quirky Coastal World**, multi-branch botanical street trees & Spanish terracotta barrel-tile roofs, analytical fragment-normal atoll terrain shaders, ultra-clean glassmorphism HUD & 5-island circular minimap, seated amusement ride poses, 2048px desktop shadows, **Tripo `v3.1-20260211` HD** rigged hero characters, 14 Fast-Travel Landmarks, and the animated **Wonder Ocean Pier Amusement Park**.
+
+---
+
+## Codex `gpt-6.2-sol` V2 — Graphics Cleanliness Overhaul & 6 New Playable Coastal Systems
+
+- **Smooth Analytical Atoll Shaders & Open-Truss Marine Architecture**: Replaced faceted vertex-normal clay terrain on Solis & Azurea with exact analytical fragment normals, multi-octave FBM sand-dune ripples, wet wave-washed shoreline speculars, stratified limestone slopes, organic multi-band surf foam, lush atoll meadow grass & sea-oats, Solis Hill timber-and-stone lighthouse footpath with rope lanterns, PBR Keeper Cabin, subdivided coastal boulders, and rebuilt Azurea Stunt Ramps as open-truss steel-and-timber marine stunt piers with glowing racing chevrons and scenic boardwalk arrivals.
+- **Wonder Pier, Botanical Foliage, Terracotta Roofs & Boulevard Polish**: Cleared all low catenary wires from the Cyclone Coaster track envelope; replaced giant emissive yellow/purple ride pads with weathered teak/travertine boarding decks and slim brass-LED trim; added a travertine-and-brass compass rose entrance plaza (flanking searchlights clear of center); fixed `"AZUREA GALLEON"` sign clipping; upgraded `StreetPerformer` to an articulated boardwalk guitarist with rising note particles; added procedural terracotta barrel-tile PBR roofs, multi-branch botanical street trees & curved coastal palms, brushed-bronze Lobby vitrine, and eliminated the cyan Grand Prix ground-ring bleed on Sydney Opera Boulevard.
+- **6 New Playable Coastal Additions (`worldActivities.ts`, `WorldActivities.tsx`)**:
+  1. **3 Interactive Coastal Ziplines** (Solis Summit -> Lagoon Pier, Wonder Pier -> Island II Bluff, Rio Ridge -> South Riviera Beach) with taut catenary cables, hanging rider pose, wind-rush SFX & `+250` first-ride chips.
+  2. **10 Collectible Golden Sunburst Relics** (2 across each of the 5 zones) on carved pedestals with gold radar pips, `+500` chips each, and a `+5,000` grand completion bonus.
+  3. **On-Demand Wonder Pier Grand Finale Fireworks Console** (`x: 16, z: -672`) firing a choreographed 12-second 18-shell multi-color salvo.
+  4. **6 Radiant Golden-Aqua Aerial Sky Hoops** (escalating `×1..×6` aerobatic combo) & **Turbo Boost Pads** (`+16 m/s` car surge).
+  5. **Anchored Cove Luxury Yachts** (Solis, Azurea, South Riviera) & **Midtown/Riviera Sidewalk Café Patios** with parasols and warm lanterns.
+  6. **6 Interactive Brass Coastal Binocular Scopes** (smooth `60° -> 24°` telephoto FOV zoom + brass viewfinder vignette).
+- **Ultra-Clean Free-Roam HUD**: Collapsed bottom-right Free-Roam weapon loadout bar into a single minimal chip (full loadout preserved in Battle Royale) and tucked the desktop `Touch` toggle inside the `Controls` drawer.
+
+| Sunset Pavilion Lobby & Bronze Vitrine | Midtown Botanical Trees & Clean HUD | Solis Lighthouse Atoll, Relic & Zipline | Azurea Open-Truss Marine Stunt Piers |
+| --- | --- | --- | --- |
+| ![V2 Lobby](./screenshots/sol-v2/sol-v2-01-lobby.png) | ![Midtown Botanical](./screenshots/sol-v2/sol-v2-02-midtown-botanical-hud.png) | ![Solis V2](./screenshots/sol-v2/sol-v2-03-solis-lighthouse-atoll.png) | ![Azurea V2](./screenshots/sol-v2/sol-v2-04-azurea-stunt-atoll.png) |
+
+| Wonder Pier Compass Plaza & Guitarist | Solaris Seated Cabin & Teak Decks | Wire-Free Cyclone Coaster FPV | Clean Sydney Boulevard & Café Patios |
+| --- | --- | --- | --- |
+| ![Wonder Pier V2](./screenshots/sol-v2/sol-v2-05-wonder-pier-entrance.png) | ![Ferris V2](./screenshots/sol-v2/sol-v2-06-ferris-seated-decks.png) | ![Coaster V2](./screenshots/sol-v2/sol-v2-07-coaster-fpv-wirefree.png) | ![Sydney Clean](./screenshots/sol-v2/sol-v2-08-sydney-seam-clean.png) |
+
+| Solis Summit Zipline & PBR Keeper Cabin | Aerial Sunset Panorama, Terracotta Villas & Radiant Sky Hoop |
+| --- | --- |
+| ![Solis Summit Zipline](./screenshots/sol-v2/sol-v2-03b-solis-summit-zipline-cabin.png) | ![Aerial Sky Hoops](./screenshots/sol-v2/sol-v2-09-aerial-sky-hoops-world.png) |
 
 ---
 

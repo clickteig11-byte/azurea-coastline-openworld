@@ -35,7 +35,7 @@ export const PRIZE_LABELS: Record<Prize, string> = {
 };
 export type Discovery = {
   id: number;
-  kind: 'duck' | 'postcard' | 'wheel' | 'hydro';
+  kind: 'duck' | 'postcard' | 'wheel' | 'hydro' | 'relic' | 'zipline' | 'sky' | 'finale';
   title: string;
   detail: string;
   chips?: number;

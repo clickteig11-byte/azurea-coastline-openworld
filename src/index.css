@@ -1652,3 +1652,74 @@ canvas {
   overscroll-behavior: contain;
   touch-action: pan-y;
 }
+
+.wh-weapon-chip {
+  pointer-events: auto;
+  align-self: flex-end;
+  display: grid;
+  place-items: center;
+  width: 2.14rem;
+  height: 2.14rem;
+  color: rgb(248 250 252 / 70%);
+  border-radius: 50%;
+}
+
+.wh-weapon-chip:hover,
+.wh-weapon-chip:focus-visible {
+  color: #fff2ca;
+}
+
+.wh-scope-view {
+  --lens-size: min(82dvh, 88vw);
+  position: absolute;
+  inset: 0;
+  z-index: 53;
+  display: grid;
+  place-items: center;
+  animation: wh-discovery-enter 240ms ease-out both;
+}
+
+.wh-scope-lens {
+  position: relative;
+  width: var(--lens-size);
+  aspect-ratio: 1;
+  border: 2px solid #bc9c6499;
+  border-radius: 50%;
+  box-shadow: 0 0 0 5px #1e1d1bd9, 0 0 0 8px #745e3ecc, 0 0 0 150vmax #101316e8,
+    inset 0 0 5rem #2c221176;
+}
+
+.wh-scope-lens span,
+.wh-scope-lens i {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 2.6rem;
+  height: 1px;
+  background: #fff1c59e;
+  transform: translate(-50%, -50%);
+}
+
+.wh-scope-lens i {
+  transform: translate(-50%, -50%) rotate(90deg);
+}
+
+.wh-scope-exit {
+  position: absolute;
+  bottom: max(0.9rem, calc((100dvh - var(--lens-size)) / 2 - 2.85rem));
+  display: grid;
+  gap: 0.14rem;
+  pointer-events: auto;
+  padding: 0.38rem 1rem;
+  border: 1px solid #d4b16d52;
+  border-radius: 0.46rem;
+  background: #151b21eb;
+  color: #f6e2b3;
+  font-size: 0.77rem;
+  text-align: center;
+}
+
+.wh-scope-exit span {
+  color: #c5b79d;
+  font-size: 0.67rem;
+}

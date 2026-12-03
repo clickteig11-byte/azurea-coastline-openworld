@@ -11,6 +11,7 @@ import { pedestrianContact } from '../game/vehicleContact';
 import { injureBot, injurePlayer } from '../game/combat';
 import { launchTumble, stepTumble, type Tumble } from '../game/motion';
 import { damageWorld, emitEnvironment, traceWorld } from '../game/worldDamage';
+import { FINALE_CONSOLE, finaleIsActive } from '../game/worldActivities';
 import { soundEngine } from '../game/soundEngine';
 import { createShadowTexture } from './Textures';
 import { COASTAL_PLAZAS } from './City';
@@ -290,6 +291,7 @@ function createPedestrians(): PedestrianAgent[] {
   };
 
   [-14, -7, 7, 14].forEach((x, i) => coastalRoute('STRIP', x, -635, -510, (i + 1) / 5));
+  [-22, -12, 13, 23].forEach((x, i) => coastalRoute('STRIP', x, -680, -653, (i + 1) / 5));
   for (const x of [SURF_VILLAGE.westX, SURF_VILLAGE.eastX]) {
     for (const fraction of [0.3, 0.7]) coastalRoute('STRIP', x, SURF_VILLAGE.minZ + 5, SURF_VILLAGE.maxZ - 5, fraction);
   }
@@ -1386,7 +1388,9 @@ export function LivingWorldNPCs() {
     // ------------------------------------------------------------------------
     civilianTargets.length = 0;
     const reaction = simState.coastal.reaction;
-    const reacting = performance.now() / 1000 < reaction.until;
+    const now = performance.now() / 1000;
+    const reacting = now < reaction.until;
+    const fireworks = finaleIsActive(simState.coastal.finale, now);
     for (let i = 0; i < (simState.startMenuOpen ? 0 : pedestrians.length); i++) {
       const p = pedestrians[i];
       const crossingClosed = (simState.startMenuOpen || simState.gameMode === 'GRAND_PRIX') && p.kind === 'CROSSWALK';
@@ -1427,7 +1431,8 @@ export function LivingWorldNPCs() {
         }
         continue;
       }
-      const cheering = reacting && Math.hypot(p.x - reaction.x, p.z - reaction.z) < 26;
+      const watchingFinale = fireworks && Math.hypot(p.x - FINALE_CONSOLE.x, p.z - FINALE_CONSOLE.z) < 120;
+      const cheering = watchingFinale || reacting && Math.hypot(p.x - reaction.x, p.z - reaction.z) < 26;
       const speedBoost = 1 + p.dodgeAlert * 0.85;
       const walkingSpeed = cheering ? 0 : p.speed * speedBoost;
       p.phase += dt * walkingSpeed * 4.4;
@@ -1473,7 +1478,7 @@ export function LivingWorldNPCs() {
       p.x = baseX + p.dodgeX;
       p.z = baseZ + p.dodgeZ;
 
-      if (cheering) p.yaw = Math.atan2(threatX - p.x, threatZ - p.z);
+      if (cheering) p.yaw = watchingFinale ? Math.atan2(-p.x, -827 - p.z) : Math.atan2(threatX - p.x, threatZ - p.z);
       const groundY = getTravelHeight(p.x, p.z);
       if (!simState.startMenuOpen) civilianTargets.push({
         x: p.x, y: groundY, z: p.z,
@@ -1500,7 +1505,7 @@ export function LivingWorldNPCs() {
         animateHumanoid(rig, {
           dt, time: elapsed + i * 0.57, phase: p.phase, speed: walkingSpeed,
           emote: cheering ? 1 : 0,
-          emoteStyle: 'WAVE',
+          emoteStyle: watchingFinale ? 'FLEX' : 'WAVE',
           lookYaw: p.dodgeAlert * 0.45, lateral: p.dodgeAlert * 0.35,
         });
       }

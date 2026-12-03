@@ -1,8 +1,12 @@
-import { memo, useMemo, useRef } from 'react';
+import { memo, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { simState } from '../game/store';
-import { AZUREA_RAMPS, COASTAL_ATOLLS, getTerrainHeight, getWaveHeight, marineRampHeight, SOLIS_JETTY, SURF_VILLAGE } from '../game/worldMath';
+import { AZUREA_RAMPS, COASTAL_ATOLLS, getTerrainHeight, getWaveHeight, marineRampHeight, registerTravelSurface, SOLIS_JETTY, SURF_VILLAGE } from '../game/worldMath';
+
+import { AZUREA_APPROACH_LENGTH, AZUREA_BOARDWALK, SOLIS_PATH } from '../game/worldActivities';
+import { CoastalPalm } from './BotanicalFoliage';
+import { createAsphaltRoadTexture, createBoardwalkWoodPBR, createCedarShinglePBR, createLimestonePBR, createPalazzoPBR } from './Textures';
 
 type XYZ = [number, number, number];
 const box = new THREE.BoxGeometry();
@@ -10,6 +14,28 @@ const sphere = new THREE.SphereGeometry(1, 18, 12);
 const cylinder = new THREE.CylinderGeometry(1, 1, 1, 20);
 const tapered = new THREE.CylinderGeometry(0.78, 1, 1, 40);
 const roof = new THREE.ConeGeometry(1, 1, 32);
+const timber = new THREE.MeshStandardMaterial({ color: '#dbbba1', roughness: 0.83 });
+const stone = new THREE.MeshStandardMaterial({ color: '#e0d0b7', roughness: 0.87 });
+const plaster = new THREE.MeshStandardMaterial({ color: '#f2dbc0', roughness: 0.8 });
+const road = new THREE.MeshStandardMaterial({ color: '#aeb3ac', roughness: 0.91 });
+const marineSteel = new THREE.MeshStandardMaterial({ color: '#324d54', roughness: 0.49, metalness: 0.67 });
+const roofTile = new THREE.MeshStandardMaterial({ color: '#e5cfc0', roughness: 0.84 });
+let finishesReady = false;
+function prepareFinishes() {
+  if (finishesReady) return;
+  finishesReady = true;
+  timber.map = createBoardwalkWoodPBR();
+  timber.bumpMap = timber.map;
+  timber.bumpScale = 0.055;
+  stone.map = createLimestonePBR();
+  stone.bumpMap = stone.map;
+  stone.bumpScale = 0.10;
+  plaster.map = createPalazzoPBR();
+  road.map = createAsphaltRoadTexture(false);
+  road.bumpMap = road.map;
+  road.bumpScale = 0.035;
+  Object.assign(roofTile, createCedarShinglePBR());
+}
 const dockWood = ['#956044', '#ad7652', '#ba8560', '#a47150', '#c39069'];
 const materials = new Map<string, THREE.MeshStandardMaterial>();
 function finish(color: string) {
@@ -26,11 +52,19 @@ const glass = new THREE.MeshPhysicalMaterial({ color: '#a9e4e6', metalness: 0.18
 const warm = new THREE.MeshStandardMaterial({ color: '#fff1bc', emissive: '#ffae46', emissiveIntensity: 1.35 });
 const cream = '#fff0d6';
 const red = '#bd3938';
-const teal = '#179b9f';
 const darkWood = '#573d35';
 
-function Block({ p, s, color, yaw = 0 }: { p: XYZ; s: XYZ; color: string; yaw?: number }) {
-  return <mesh geometry={box} material={finish(color)} position={p} scale={s} rotation-y={yaw} />;
+function Block({ p, s, color, material, yaw = 0 }: { p: XYZ; s: XYZ; color?: string; material?: THREE.Material; yaw?: number }) {
+  return <mesh geometry={box} material={material ?? finish(color ?? darkWood)} position={p} scale={s} rotation-y={yaw} castShadow receiveShadow />;
+}
+
+function Beam({ from, to, section, material }: { from: XYZ; to: XYZ; section: number; material: THREE.Material }) {
+  const start = new THREE.Vector3(...from);
+  const axis = new THREE.Vector3(...to).sub(start);
+  const length = axis.length();
+  return <mesh geometry={box} material={material} position={start.addScaledVector(axis, 0.5)}
+    quaternion={new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis.normalize())}
+    scale={[section, length, section]} castShadow receiveShadow />;
 }
 
 function TimberDeck({ width, length, alongX = false }: { width: number; length: number; alongX?: boolean }) {
@@ -43,11 +77,11 @@ function TimberDeck({ width, length, alongX = false }: { width: number; length: 
       const distance = (index + 0.5) * pitch - length / 2;
       matrices.push(new THREE.Matrix4().makeScale(alongX ? pitch - 0.026 : width, 0.22, alongX ? width : pitch - 0.026)
         .setPosition(alongX ? distance : 0, -0.11, alongX ? 0 : distance));
-      colors.push(new THREE.Color(dockWood[(index * 7 + Math.floor(index / 7)) % dockWood.length]));
+      colors.push(new THREE.Color(dockWood[(index * 7 + Math.floor(index / 7)) % dockWood.length]).lerp(new THREE.Color('#ffffff'), 0.62));
     }
     return { matrices, colors };
   }, [alongX, length, width]);
-  return <instancedMesh args={[box, finish('#ffffff'), boards.matrices.length]} receiveShadow ref={(mesh) => {
+  return <instancedMesh args={[box, timber, boards.matrices.length]} castShadow receiveShadow ref={(mesh) => {
     if (!mesh) return;
     boards.matrices.forEach((matrix, i) => {
       mesh.setMatrixAt(i, matrix);
@@ -61,7 +95,7 @@ function TimberDeck({ width, length, alongX = false }: { width: number; length: 
 
 function Piling({ x, z, top }: { x: number; z: number; top: number }) {
   const bottom = Math.min(top - 0.45, getTerrainHeight(x, z) - 0.2);
-  return <mesh geometry={cylinder} material={finish(darkWood)} position={[x, (top + bottom) / 2, z]} scale={[0.22, top - bottom, 0.22]} />;
+  return <mesh geometry={cylinder} material={timber} castShadow receiveShadow position={[x, (top + bottom) / 2, z]} scale={[0.22, top - bottom, 0.22]} />;
 }
 
 function Lantern({ p }: { p: XYZ }) {
@@ -73,44 +107,45 @@ function Lantern({ p }: { p: XYZ }) {
   </group>;
 }
 
-const leaf = (() => {
-  const positions: number[] = [];
-  const indices: number[] = [];
-  for (let i = 0; i <= 12; i++) {
-    const t = i / 12;
-    const width = 0.04 + 0.56 * Math.sin(Math.PI * t) ** 1.25;
-    const y = 0.98 * Math.sin(Math.PI * t) - 1.03 * t * t;
-    positions.push(-width, y - width * 0.38, t * 3.5, 0, y, t * 3.5, width, y - width * 0.38, t * 3.5);
-    if (i > 0) {
-      const a = (i - 1) * 3;
-      indices.push(a, a + 3, a + 1, a + 1, a + 3, a + 4, a + 1, a + 4, a + 2, a + 2, a + 4, a + 5);
-    }
+const boulder = (() => {
+  const geometry = new THREE.DodecahedronGeometry(1, 2);
+  const pos = geometry.attributes.position;
+  const colors = [];
+  const dark = new THREE.Color('#6c665d');
+  const light = new THREE.Color('#c3b398');
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const grain = Math.sin(x * 7.6 + y * 12.7) * Math.cos(z * 8.2 - y * 5.2);
+    const fault = Math.sin(y * 21 + x * 4.1 + z * 3.1);
+    const r = 1 + Math.sin(x * 4 + z * 5.7) * 0.13 + grain * 0.086;
+    pos.setXYZ(i, x * r, y * r + 0.08 * Math.sin(x * 8 + z * 6), z * r);
+    const color = dark.clone().lerp(light, THREE.MathUtils.clamp(0.55 + fault * 0.25 + grain * 0.19, 0, 1));
+    colors.push(color.r, color.g, color.b);
   }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setIndex(indices);
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
+  const normals = geometry.attributes.normal;
+  const smooth = new Map<string, THREE.Vector3>();
+  const keys: string[] = [];
+  for (let i = 0; i < pos.count; i++) {
+    const key = [pos.getX(i), pos.getY(i), pos.getZ(i)].map((v) => v.toFixed(4)).join(':');
+    const sum = smooth.get(key) ?? new THREE.Vector3();
+    sum.add(new THREE.Vector3().fromBufferAttribute(normals, i));
+    smooth.set(key, sum);
+    keys.push(key);
+  }
+  for (let i = 0; i < pos.count; i++) {
+    const n = smooth.get(keys[i])!.normalize();
+    normals.setXYZ(i, n.x, n.y, n.z);
+  }
   return geometry;
 })();
-const leaves = ['#236d4d', '#408955', '#66a152'].map((color) =>
-  new THREE.MeshStandardMaterial({ color, roughness: 0.85, side: THREE.DoubleSide }));
-const stalk = new THREE.CylinderGeometry(0.17, 0.32, 1, 9);
-const boulder = new THREE.DodecahedronGeometry(1, 0);
-function Palm({ x, z, size, yaw }: { x: number; z: number; size: number; yaw: number }) {
-  const height = 5.1;
-  return <group position={[x, getTerrainHeight(x, z) - 0.15, z]} rotation-y={yaw} scale={size}>
-    <mesh geometry={stalk} material={finish('#997151')} position={[0.37, height / 2, 0]} rotation-z={-0.145} scale-y={height + 0.12} />
-    <group position={[0.75, height, 0]}>
-      <mesh geometry={sphere} material={finish('#65753a')} scale={[0.36, 0.36, 0.35]} />
-      {Array.from({ length: 8 }, (_, i) => <mesh key={i} geometry={leaf} material={leaves[i % leaves.length]}
-        rotation={[i % 2 ? 0.05 : -0.26, i * Math.PI / 4, 0]} scale={i % 2 ? 0.88 : 1} />)}
-    </group>
-  </group>;
-}
+const stoneColors = ['#c6beb4', '#e8cfbb', '#f7eee2'].map((color) =>
+  new THREE.MeshStandardMaterial({ color, roughness: 0.95, vertexColors: true }));
 
 type PalmSpot = [x: number, z: number, size: number];
 function Palms({ spots }: { spots: readonly PalmSpot[] }) {
-  return <>{spots.map(([x, z, size], i) => <Palm key={x + ':' + z} x={x} z={z} size={size} yaw={i * 2.4} />)}</>;
+  return <>{spots.map(([x, z, size], i) => <CoastalPalm key={x + ':' + z} position={[x, getTerrainHeight(x, z), z]} scale={size} yaw={i * 2.4} />)}</>;
 }
 
 function RockCluster({ x, z, radius, count = 7 }: { x: number; z: number; radius: number; count?: number }) {
@@ -119,7 +154,7 @@ function RockCluster({ x, z, radius, count = 7 }: { x: number; z: number; radius
     const dx = x + Math.cos(angle) * radius * Math.sqrt(i / count);
     const dz = z + Math.sin(angle) * radius * Math.sqrt(i / count);
     const size = 0.8 + (i % 4) * 0.47;
-    return <mesh key={i} geometry={boulder} material={finish(['#6f6960', '#92867a', '#a29983'][i % 3])}
+    return <mesh key={i} geometry={boulder} material={stoneColors[i % 3]} castShadow receiveShadow
       position={[dx, getTerrainHeight(dx, dz) + size * 0.14, dz]} scale={[size * 1.35, size * 0.72, size]}
       rotation={[i * 0.73, angle, i * 0.15]} />;
   })}</>;
@@ -164,9 +199,9 @@ function Lighthouse() {
   const belt = useMemo(() => Array.from({ length: bands }, (_, i) =>
     new THREE.CylinderGeometry(radiusAt((i + 1) / bands), radiusAt(i / bands), towerHeight / bands, 40)), []);
   return <group position={[x, getTerrainHeight(x, z), z]}>
-    <mesh geometry={cylinder} material={finish('#bfb6a2')} position-y={0.1} scale={[3.1, 0.56, 3.1]} />
+    <mesh geometry={cylinder} material={stone} castShadow receiveShadow position-y={0.1} scale={[3.1, 0.56, 3.1]} />
     {belt.map((geometry, i) => <mesh key={i} geometry={geometry} material={finish(i % 2 ? red : cream)}
-      position-y={(i + 0.5) * towerHeight / bands} castShadow />)}
+      position-y={(i + 0.5) * towerHeight / bands} castShadow receiveShadow />)}
     <Block p={[0, 1.25, 2.59]} s={[1.25, 2.5, 0.18]} color={cream} />
     <Block p={[0, 1.11, 2.7]} s={[0.95, 2.22, 0.12]} color='#264d54' />
     {[4.45, 8.1, 11.65].map((y, i) => <group key={y} rotation-y={i * 2.1}>
@@ -197,38 +232,89 @@ function Lighthouse() {
   </group>;
 }
 
-function ShingledRoof({ width, depth, height, y, color }: { width: number; depth: number; height: number; y: number; color: string }) {
+const gableEnd = (() => {
+  const profile = new THREE.Shape();
+  profile.moveTo(-0.5, 0);
+  profile.lineTo(0.5, 0);
+  profile.lineTo(0, 1);
+  profile.closePath();
+  return new THREE.ExtrudeGeometry(profile, { depth: 0.075, bevelEnabled: false });
+})();
+function ShingledRoof({ width, depth, height, y }: { width: number; depth: number; height: number; y: number }) {
   const run = width / 2;
   return <group position-y={y}>
-    {[-1, 1].map((side) => <mesh key={side} geometry={box} material={finish(color)}
+    {[-1, 1].map((end) => <mesh key={'end' + end} geometry={gableEnd} material={plaster}
+      position-z={end * (depth * 0.435)} scale={[width * 0.91, height * 0.93, 1.0]} castShadow receiveShadow />)}
+    {[-1, 1].map((side) => <mesh key={side} geometry={box} material={roofTile} castShadow receiveShadow
       position={[side * run / 2, height / 2, 0]} rotation-z={-side * Math.atan2(height, run)}
       scale={[Math.hypot(run, height) + 0.2, 0.16, depth]} />)}
   </group>;
 }
 
+const interior = new THREE.MeshStandardMaterial({ color: '#e8aa65', emissive: '#ff9c49', emissiveIntensity: 0.52, roughness: 0.68 });
 function Cabin({ x, z }: { x: number; z: number }) {
   return <group position={[x, getTerrainHeight(x, z) + 0.12, z]} rotation-y={0.34}>
-    <Block p={[0, 0, 0]} s={[6.5, 0.4, 5.6]} color={darkWood} />
-    <Block p={[0, 1.35, 0]} s={[5.8, 2.7, 4.6]} color='#d5a877' />
-    <ShingledRoof width={6.6} depth={5.35} y={2.7} height={1.4} color='#744b43' />
+    <Block p={[0, 0, 0.45]} s={[6.6, 0.39, 6.26]} material={stone} />
+    <Block p={[0, 1.39, -0.23]} s={[5.8, 2.75, 4.17]} material={plaster} />
+    <ShingledRoof width={6.76} depth={5.45} y={2.77} height={1.57} />
+    <Block p={[0, 2.66, 0]} s={[6.77, 0.15, 5.46]} material={timber} />
+    <Block p={[0, 2.38, 3.0]} s={[6.28, 0.16, 1.62]} material={timber} />
+    <group position={[0, 0.21, 2.9]}><TimberDeck width={6.35} length={1.5} /></group>
     {[-1.75, 1.75].map((xx) => <group key={xx} position-x={xx}>
-      <Block p={[0, 1.6, 2.32]} s={[1.42, 1.12, 0.09]} color={cream} />
-      <Block p={[0, 1.6, 2.38]} s={[1.15, 0.87, 0.06]} color='#537b81' />
+      <Block p={[0, 1.59, 1.923]} s={[1.47, 1.17, 0.10]} color="#2f2822" />
+      <Block p={[0, 1.55, 1.984]} s={[1.12, 0.82, 0.025]} material={interior} />
+      <mesh geometry={box} position={[0, 1.55, 2.10]} scale={[1.18, 0.89, 0.044]} material={glass} />
+      <Block p={[0, 1.04, 2.11]} s={[1.49, 0.12, 0.32]} material={stone} />
+      {[-0.62, 0, 0.62].map((mullion) => <Block key={mullion} p={[mullion, 1.56, 2.14]} s={[0.053, 0.99, 0.10]} material={timber} />)}
+      <Block p={[0, 1.99, 2.13]} s={[1.32, 0.08, 0.15]} material={timber} />
     </group>)}
-    <Block p={[0, 1.08, 2.35]} s={[1.05, 2.16, 0.12]} color='#3a7670' />
-    <Lantern p={[2.6, 0, 2.75]} />
-    <Block p={[1.8, 3.49, -0.98]} s={[0.7, 1.3, 0.8]} color='#8d7970' />
+    <Block p={[0, 1.12, 1.98]} s={[1.02, 2.25, 0.14]} color="#3a6660" />
+    <Block p={[0.33, 1.18, 2.08]} s={[0.12, 0.045, 0.05]} material={brass} />
+    {[-1, 1].map((side) => <group key={side} position-x={side * 2.89}>
+      <Block p={[0, 1.33, 3.35]} s={[0.15, 2.31, 0.15]} material={timber} />
+      <Block p={[-side * 0.96, 0.98, 3.46]} s={[2.02, 0.09, 0.14]} material={timber} />
+      {[0.39, 0.75, 1.11, 1.47, 1.83].map((d) => <Block key={d} p={[-side * d, 0.61, 3.46]} s={[0.07, 0.72, 0.07]} material={timber} />)}
+    </group>)}
+    <Lantern p={[2.58, 0.19, 3.3]} />
+    <Block p={[1.68, 3.48, -1.02]} s={[0.72, 1.46, 0.81]} material={stone} />
+    <Block p={[1.68, 4.18, -1.02]} s={[0.89, 0.12, 0.96]} material={stone} />
+  </group>;
+}
+
+const footpath = SOLIS_PATH.slice(1).flatMap(([x, z], i) => {
+  const [fromX, fromZ] = SOLIS_PATH[i];
+  const length = Math.hypot(x - fromX, z - fromZ);
+  const steps = Math.ceil(length / 0.9);
+  const yaw = Math.atan2(x - fromX, z - fromZ);
+  return Array.from({ length: steps }, (_, index) => {
+    const t = (index + 0.5) / steps;
+    const px = THREE.MathUtils.lerp(fromX, x, t), pz = THREE.MathUtils.lerp(fromZ, z, t);
+    return { x: px, z: pz, y: getTerrainHeight(px, pz) + 0.16, yaw, length: length / steps };
+  });
+});
+const pathPosts = footpath.filter((_, i) => i % 4 === 0).map(({ x, y, z, yaw }) =>
+  [x + Math.cos(yaw) * 1.22, y, z - Math.sin(yaw) * 1.22] as XYZ);
+function LighthousePath() {
+  return <group name="Solis lighthouse path">
+    {footpath.map((tile, index) => <group key={index} position={[tile.x, tile.y - 0.09, tile.z]} rotation-y={tile.yaw}>
+      <Block p={[0, -0.05, 0]} s={[2.19, 0.31, tile.length * 1.02]} material={stone} />
+      <Block p={[0, 0.047, 0]} s={[2.04, 0.08, tile.length * (index % 3 === 0 ? 0.23 : 0.92)]}
+        material={index % 3 === 0 ? timber : stone} />
+    </group>)}
+    {pathPosts.map((p, i) => <group key={i}>
+      {i % 2 === 0 ? <Lantern p={p} /> : <Block p={[p[0], p[1] + 0.51, p[2]]} s={[0.11, 1.04, 0.11]} material={timber} />}
+      {i > 0 && <Festoon from={[pathPosts[i - 1][0], pathPosts[i - 1][1] + 0.88, pathPosts[i - 1][2]]}
+        to={[p[0], p[1] + 0.88, p[2]]} drop={0.19} rope />}
+    </group>)}
   </group>;
 }
 
 function Solis() {
   const { x, z, endX, y } = SOLIS_JETTY;
-  const { x: summitX, z: summitZ } = COASTAL_ATOLLS.solis;
-  const diveX = summitX + 36;
-  const diveZ = summitZ + 29;
-  const deckY = getTerrainHeight(diveX, diveZ - 3.4) + 0.34;
+  const { x: diveX, z: diveZ, y: deckY } = solisDive;
   return <group name="Solis Lighthouse Atoll">
     <Lighthouse />
+    <LighthousePath />
     <group position={[(x + endX) / 2, y, z]}>
       <TimberDeck width={5.2} length={endX - x} alongX />
       {[-2.46, 2.46].map((side) => <Block key={side} p={[0, -0.23, side]} s={[endX - x, 0.27, 0.17]} color={darkWood} />)}
@@ -260,69 +346,92 @@ function Solis() {
   </group>;
 }
 
-const rampColors = [teal, '#f4bf55', '#fef3d3', '#167279'].map(finish);
-function Ramp({ ramp }: { ramp: typeof AZUREA_RAMPS[number] }) {
+const amberStripe = new THREE.MeshStandardMaterial({ color: '#ffce7c', emissive: '#e89424', emissiveIntensity: 1.28, roughness: 0.58 });
+const cyanStripe = new THREE.MeshStandardMaterial({ color: '#86ebea', emissive: '#338d99', emissiveIntensity: 1.2, roughness: 0.63 });
+const rampColors = [road, timber, amberStripe, cyanStripe];
+const foamRing = new THREE.RingGeometry(0.515, 0.63, 32);
+function PilingWake({ x, z, phase }: { x: number; z: number; phase: number }) {
+  const ring = useRef<THREE.Mesh>(null);
+  useFrame(({ clock }) => {
+    if (!ring.current) return;
+    const t = clock.elapsedTime;
+    const lap = (t * 0.64 + phase) % 1;
+    ring.current.position.y = simState.tideOffset + getWaveHeight(x, z, t) + 0.045;
+    ring.current.scale.setScalar(0.73 + lap * 1.46);
+    (ring.current.material as THREE.MeshBasicMaterial).opacity = (1 - lap) * 0.46;
+  });
+  return <mesh ref={ring} geometry={foamRing} position={[x, 0, z]} rotation-x={-Math.PI / 2} renderOrder={4}>
+    <meshBasicMaterial color="#c9fff0" transparent depthWrite={false} />
+  </mesh>;
+}
+
+function Ramp({ ramp, index }: { ramp: typeof AZUREA_RAMPS[number]; index: number }) {
   const { x, z, width, length } = ramp;
+  const height = (forward: number) => marineRampHeight(x, z + forward) ?? 0.24;
   const surface = useMemo(() => {
     const positions: number[] = [];
+    const uvs: number[] = [];
     const geometry = new THREE.BufferGeometry();
-    const height = (longitudinal: number) => marineRampHeight(x, z + Math.min(length, Math.max(0, longitudinal))) ?? 0.24;
     function strip(left: number, right: number, start: number, end: number, material: number, chevron = false) {
       const segments = Math.max(1, Math.ceil((end - start) * 2));
       const vertexStart = positions.length / 3;
       for (let i = 0; i < segments; i++) {
         const a = THREE.MathUtils.lerp(start, end, i / segments);
         const b = THREE.MathUtils.lerp(start, end, (i + 1) / segments);
-        const aL = a - (chevron ? Math.abs(left) * 0.34 : 0);
-        const aR = a - (chevron ? Math.abs(right) * 0.34 : 0);
-        const bL = b - (chevron ? Math.abs(left) * 0.34 : 0);
-        const bR = b - (chevron ? Math.abs(right) * 0.34 : 0);
-        const lift = chevron ? 0.018 : 0;
-        positions.push(left, height(aL) + lift, aL, left, height(bL) + lift, bL, right, height(aR) + lift, aR,
-          right, height(aR) + lift, aR, left, height(bL) + lift, bL, right, height(bR) + lift, bR);
+        const shearL = chevron ? Math.abs(left) * 0.34 : 0;
+        const shearR = chevron ? Math.abs(right) * 0.34 : 0;
+        for (const [xx, zz] of [[left, a - shearL], [left, b - shearL], [right, a - shearR],
+          [right, a - shearR], [left, b - shearL], [right, b - shearR]]) {
+          positions.push(xx, height(zz) + (chevron ? 0.027 : 0), zz);
+          uvs.push(xx * (material === 0 ? 0.17 : 0.28), zz * (material === 0 ? 0.14 : 0.5));
+        }
       }
       geometry.addGroup(vertexStart, segments * 6, material);
     }
-    strip(-width / 2 + 0.7, width / 2 - 0.7, 0, length, 0);
-    strip(-width / 2, -width / 2 + 0.7, 0, length, 1);
-    strip(width / 2 - 0.7, width / 2, 0, length, 1);
-    for (const tip of [5.6, 10.9, 16.2, 21.5, 25.6]) {
-      strip(-3.9, 0, tip, tip + 0.48, 2, true);
-      strip(0, 3.9, tip, tip + 0.48, 2, true);
+    strip(-width / 2 + 0.62, width / 2 - 0.62, -AZUREA_APPROACH_LENGTH, length, 0);
+    strip(-width / 2, -width / 2 + 0.62, -AZUREA_APPROACH_LENGTH, length, 1);
+    strip(width / 2 - 0.62, width / 2, -AZUREA_APPROACH_LENGTH, length, 1);
+    for (const tip of [4.3, 15, 21.7, 25.7]) for (const side of [-1, 1]) {
+      strip(side < 0 ? -4.05 : 0, side < 0 ? 0 : 4.05, tip, tip + 0.44, 2 + (index + (tip > 23 ? 1 : 0)) % 2, true);
     }
-    for (const side of [-1, 1]) {
-      const edge = side * width / 2;
-      const start = positions.length / 3;
-      for (let i = 0; i < 36; i++) {
-        const a = i * length / 36;
-        const b = (i + 1) * length / 36;
-        const u = [edge, height(a), a];
-        const v = [edge, height(b), b];
-        const lowerA = [edge, -0.42, a];
-        const lowerB = [edge, -0.42, b];
-        positions.push(...(side < 0 ? [...u, ...lowerA, ...v, ...v, ...lowerA, ...lowerB] :
-          [...u, ...v, ...lowerA, ...v, ...lowerB, ...lowerA]));
-      }
-      geometry.addGroup(start, 36 * 6, 3);
-    }
-    const end = positions.length / 3;
-    positions.push(-width / 2, -0.42, length, width / 2, -0.42, length, -width / 2, height(length), length,
-      width / 2, -0.42, length, width / 2, height(length), length, -width / 2, height(length), length);
-    geometry.addGroup(end, 6, 3);
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     geometry.computeVertexNormals();
     return geometry;
-  }, [length, width, x, z]);
-  return <group position={[x, 0, z]}>
-    <mesh geometry={surface} material={rampColors} receiveShadow />
-    {[-1, 1].map((side) => <group key={side}>
-      <Floating x={side * (width / 2 + 1.05)} z={length * 0.42} waveX={x} waveZ={z}>
-        <Block p={[0, -0.12, 0]} s={[1.85, 0.79, length * 0.9]} color='#247d83' />
-        <Block p={[0, 0.25, 0]} s={[1.92, 0.13, length * 0.91]} color='#e7ab55' />
-      </Floating>
-      {[0.7, length - 0.6].map((zz) => <Lantern key={zz}
-        p={[side * (width / 2 + 0.18), marineRampHeight(x, z + zz) ?? 0.24, zz]} />)}
-    </group>)}
+  }, [length, width, x, z, index]);
+  const bays = [-17, -11.5, -5.5, 0, 6, 12, 18, 23.2, length - 0.08];
+  return <group name="Azurea open-truss stunt pier">
+    <group position={[x, 0, z]}>
+      <mesh geometry={surface} material={rampColors} castShadow receiveShadow />
+      {bays.map((zz, i) => <group key={zz}>
+        <Block p={[0, height(zz) - 0.27, zz]} s={[width, 0.27, 0.38]} material={marineSteel} />
+        {[-1, 1].map((side) => {
+          const edge = side * (width / 2 - 0.23);
+          const base = Math.min(-0.82, getTerrainHeight(x + edge, z + zz) - 0.26);
+          const top = height(zz);
+          const prev = bays[i - 1];
+          return <group key={side}>
+            <Block p={[edge, (top + base) / 2, zz]} s={[0.38, top - base, 0.41]} material={timber} />
+            <Block p={[edge, top - 0.18, zz]} s={[0.46, 0.31, 0.51]} material={marineSteel} />
+            {i > 0 && <>
+              <Beam from={[edge, height(prev) - 0.16, prev]} to={[edge, top - 0.16, zz]} section={0.22} material={marineSteel} />
+              <Beam from={[edge, height(prev) - 0.43, prev]} to={[edge, top * 0.36 - 1.12, zz]} section={0.14} material={marineSteel} />
+              <Beam from={[edge, height(prev) * 0.36 - 1.12, prev]} to={[edge, top - 0.43, zz]} section={0.14} material={marineSteel} />
+              {i < bays.length - 1 && <>
+                <Block p={[edge, top + 0.47, zz]} s={[0.10, 0.94, 0.13]} material={marineSteel} />
+                <Beam from={[edge, height(prev) + 0.91, prev]} to={[edge, top + 0.91, zz]} section={0.11} material={marineSteel} />
+                <Beam from={[edge, height(prev) + 0.43, prev]} to={[edge, top + 0.43, zz]} section={0.064} material={marineSteel} />
+              </>}
+            </>}
+            {i % 2 === 0 && <mesh geometry={sphere} material={index ? cyanStripe : amberStripe}
+              position={[edge, top + 0.96, zz]} scale={[0.125, 0.15, 0.125]} />}
+          </group>;
+        })}
+      </group>)}
+      {[-1, 1].map((side) => <Block key={side} p={[side * (width / 2 - 0.23), 0.72, bays[0]]} s={[0.12, 0.94, 0.14]} material={marineSteel} />)}
+    </group>
+    {bays.flatMap((zz, bay) => [-1, 1].map((side) => <PilingWake key={side + ':' + zz}
+      x={x + side * (width / 2 - 0.23)} z={z + zz} phase={bay * 0.17 + side * 0.12 + 0.2} />))}
   </group>;
 }
 
@@ -352,10 +461,37 @@ function MarinaDock({ x, z, width, length, yaw = 0 }: { x: number; z: number; wi
   </Floating>;
 }
 
+const solisDive = {
+  x: COASTAL_ATOLLS.solis.x + 36,
+  z: COASTAL_ATOLLS.solis.z + 29,
+  y: getTerrainHeight(COASTAL_ATOLLS.solis.x + 36, COASTAL_ATOLLS.solis.z + 25.6) + 0.34,
+};
+const boardwalkJoin = AZUREA_BOARDWALK.z + AZUREA_BOARDWALK.length / 2;
+const boardwalkEnd = boardwalkJoin + 7;
+const boardwalkEndY = getTerrainHeight(AZUREA_BOARDWALK.x, boardwalkEnd) + 0.14;
+function AzureaBoardwalk() {
+  const { x, y, z, width, length } = AZUREA_BOARDWALK;
+  const grade = Math.atan2(boardwalkEndY - y, 7);
+  return <group name="Azurea cove overlook">
+    <group position={[x, y, z]}><TimberDeck width={width} length={length} /></group>
+    <group position={[x, (y + boardwalkEndY) / 2, (boardwalkJoin + boardwalkEnd) / 2]} rotation-x={-grade}>
+      <TimberDeck width={width} length={Math.hypot(7, y - boardwalkEndY)} />
+    </group>
+    {[-1, 1].flatMap((side) => [-5.6, -0.5, 5.0].map((dz) => <group key={side + ':' + dz}>
+      <Piling x={x + side * 2.32} z={z + dz} top={y + 0.075} />
+      {side < 0 && <Lantern p={[x + side * 2.29, y, z + dz]} />}
+    </group>))}
+    <Beam from={[x - 2.32, y + 0.91, z - 5.6]} to={[x - 2.32, y + 0.91, z + 5]} section={0.11} material={timber} />
+    <Beam from={[x - 2.32, y + 0.91, z - 5.6]} to={[x + 2.32, y + 0.91, z - 5.6]} section={0.11} material={timber} />
+    <Block p={[x + 2.3, y + 0.5, z - 5.6]} s={[0.15, 1.0, 0.15]} material={marineSteel} />
+  </group>;
+}
+
 function Azurea() {
   const { x, z } = COASTAL_ATOLLS.azurea;
   return <group name="Azurea Stunt Atoll and Floating Marina Reef">
-    {AZUREA_RAMPS.map((ramp) => <Ramp key={ramp.x} ramp={ramp} />)}
+    {AZUREA_RAMPS.map((ramp, index) => <Ramp key={ramp.x} ramp={ramp} index={index} />)}
+    <AzureaBoardwalk />
     <MarinaDock x={x + 18} z={z - 10} width={4} length={25} yaw={Math.PI / 2} />
     <MarinaDock x={x + 8} z={z - 1} width={3.2} length={13.5} />
     <MarinaDock x={x + 24} z={z - 1.5} width={3.2} length={12.5} />
@@ -423,8 +559,8 @@ function Shack({ x, z, y, yaw, color, sign }: { x: number; z: number; y: number;
   const snack = sign !== 'SURF SHOP' && sign !== 'BOARD HIRE';
   return <group position={[x, y, z]} rotation-y={yaw}>
     <Block p={[0, 0.09, 0]} s={[5.05, 0.2, 3.83]} color={darkWood} />
-    <Block p={[0, 1.34, 0]} s={[4.6, 2.66, 3.38]} color={color} />
-    <ShingledRoof width={5.05} depth={3.9} height={0.91} y={2.67} color={snack ? '#ad6557' : '#618d86'} />
+    <Block p={[0, 1.34, 0]} s={[4.6, 2.66, 3.38]} material={finish(color)} />
+    <ShingledRoof width={5.05} depth={3.9} height={0.91} y={2.67} />
     <Block p={[0, 1.19, 1.71]} s={[3.1, 1.37, 0.08]} color={darkWood} />
     <Block p={[0, 1.16, 1.76]} s={[2.84, 1.08, 0.04]} color={snack ? '#385352' : '#7dc2c0'} />
     <Block p={[0, 0.68, 1.91]} s={[3.4, 0.12, 0.62]} color={cream} />
@@ -453,7 +589,7 @@ function Cabana({ x, z, yaw }: { x: number; z: number; yaw: number }) {
   </group>;
 }
 
-function Festoon({ from, to, drop }: { from: XYZ; to: XYZ; drop: number }) {
+function Festoon({ from, to, drop, rope = false }: { from: XYZ; to: XYZ; drop: number; rope?: boolean }) {
   const { wire, bulbs } = useMemo(() => {
     const path = new THREE.CatmullRomCurve3(Array.from({ length: 9 }, (_, i) => {
       const t = i / 8;
@@ -463,12 +599,12 @@ function Festoon({ from, to, drop }: { from: XYZ; to: XYZ; drop: number }) {
         THREE.MathUtils.lerp(from[2], to[2], t),
       );
     }));
-    return { wire: new THREE.TubeGeometry(path, 20, 0.023, 5, false),
+    return { wire: new THREE.TubeGeometry(path, 20, rope ? 0.035 : 0.023, 5, false),
       bulbs: Array.from({ length: 14 }, (_, i) => path.getPoint((i + 1) / 15)) };
-  }, [drop, from, to]);
+  }, [drop, from, to, rope]);
   return <>
-    <mesh geometry={wire} material={finish(darkWood)} />
-    {bulbs.map((p, i) => <mesh key={i} geometry={sphere} material={warm} position={[p.x, p.y - 0.11, p.z]} scale={[0.092, 0.15, 0.092]} />)}
+    <mesh geometry={wire} material={finish(rope ? '#987856' : darkWood)} />
+    {!rope && bulbs.map((p, i) => <mesh key={i} geometry={sphere} material={warm} position={[p.x, p.y - 0.11, p.z]} scale={[0.092, 0.15, 0.092]} />)}
   </>;
 }
 
@@ -526,9 +662,36 @@ function SurfVillage() {
 }
 
 const DestinationScene = memo(function DestinationScene() {
+  prepareFinishes();
   return <><Solis /><Azurea /><SurfVillage /></>;
 });
 
 export function CoastalDestinations() {
+  useLayoutEffect(() => {
+    const removeSurface = registerTravelSurface((x, z, feetY) => {
+      if (!((x > 424 && x < 477 && z > 335 && z < 374) || (x < -429 && x > -485 && z > -391 && z < -320))) return -Infinity;
+      const { x: walkX, y: walkY, z: walkZ, width, length } = AZUREA_BOARDWALK;
+      if (Math.abs(x - walkX) <= width / 2 && z >= walkZ - length / 2 && z <= boardwalkEnd) {
+        const surface = THREE.MathUtils.lerp(walkY, boardwalkEndY, THREE.MathUtils.clamp((z - boardwalkJoin) / 7, 0, 1));
+        if (feetY >= surface - 0.53) return surface;
+      }
+      for (const ramp of AZUREA_RAMPS) {
+        if (z >= ramp.z - AZUREA_APPROACH_LENGTH && z <= ramp.z && Math.abs(x - ramp.x) <= ramp.width / 2 &&
+            feetY >= -1.08) return 0.24;
+      }
+      if (Math.abs(x - solisDive.x) <= 2.2 && Math.abs(z - solisDive.z) <= 3.7 && feetY >= solisDive.y - 0.68) return solisDive.y;
+      let surface = -Infinity;
+      for (const tile of footpath) {
+        const dx = x - tile.x, dz = z - tile.z;
+        if (Math.abs(dx) > 1.3 || Math.abs(dz) > 1.3 || feetY < tile.y - 0.36) continue;
+        const sin = Math.sin(tile.yaw), cos = Math.cos(tile.yaw);
+        if (Math.abs(dx * cos - dz * sin) <= 1.06 && Math.abs(dx * sin + dz * cos) <= tile.length * 0.53) {
+          surface = Math.max(surface, tile.y);
+        }
+      }
+      return surface;
+    });
+    return () => { removeSurface(); };
+  }, []);
   return <DestinationScene />;
 }

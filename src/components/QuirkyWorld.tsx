@@ -1,5 +1,4 @@
-import { Suspense, memo, useMemo, useRef } from 'react';
-import { Text } from '@react-three/drei';
+import { memo, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { coastalBurst, coastalNow, quack } from '../game/coastalPlay';
@@ -33,11 +32,11 @@ const water = new THREE.MeshBasicMaterial({ color: '#a3fff6', transparent: true,
 const ground = (x: number, z: number): Vec => [x, getTravelHeight(x, z), z];
 const surface = (x: number, z: number, t: number) => simState.tideOffset + getWaveHeight(x, z, t);
 const playing = () => !simState.startMenuOpen && !simState.controlsOpen && !simState.customizerOpen &&
-  !simState.activeRide && (simState.gameMode === 'FREE_ROAM' || simState.gameMode === 'WORLD_TOUR');
-function Shape({ geo = sphere, mat, p, s, r }: {
-  geo?: THREE.BufferGeometry; mat: THREE.Material; p?: Vec; s?: Vec | number; r?: Vec;
+  !simState.activeRide && !simState.coastal.scope && !simState.coastal.zipline && (simState.gameMode === 'FREE_ROAM' || simState.gameMode === 'WORLD_TOUR');
+function Shape({ geo = sphere, mat, p, s, r, shadow = false }: {
+  geo?: THREE.BufferGeometry; mat: THREE.Material; p?: Vec; s?: Vec | number; r?: Vec; shadow?: boolean;
 }) {
-  return <mesh geometry={geo} material={mat} position={p} scale={s} rotation={r} />;
+  return <mesh geometry={geo} material={mat} position={p} scale={s} rotation={r} castShadow={shadow} receiveShadow={shadow} />;
 }
 function Bar({ a, b, radius, mat = paint.chrome }: { a: Vec; b: Vec; radius: number; mat?: THREE.Material }) {
   const start = new THREE.Vector3(...a), axis = new THREE.Vector3(...b).sub(start);
@@ -46,8 +45,36 @@ function Bar({ a, b, radius, mat = paint.chrome }: { a: Vec; b: Vec; radius: num
     quaternion={new THREE.Quaternion().setFromUnitVectors(up, axis.normalize())} scale={[radius, length, radius]} />;
 }
 
+const sculptedWing = (() => {
+  const geometry = new THREE.SphereGeometry(1, 32, 20);
+  const p = geometry.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const tip = (z + 1) * 0.5;
+    const scallop = 0.06 * Math.cos(13 * (z + 0.24 * y)) * Math.max(0, -y);
+    p.setXYZ(i, x * (0.83 + tip * 0.19) + 0.18 * (1 - z * z),
+      y * (0.58 + tip * 0.47) + scallop + z * 0.18, z);
+  }
+  geometry.computeVertexNormals();
+  return geometry;
+})();
+const sculptedBill = (() => {
+  const geometry = new THREE.SphereGeometry(1, 30, 16);
+  const p = geometry.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const tip = (z + 1) * 0.5;
+    p.setXYZ(i, x * (0.76 + tip * 0.37), y * (0.77 + (1 - tip) * 0.4) - tip * tip * 0.17, z);
+  }
+  geometry.computeVertexNormals();
+  return geometry;
+})();
+const duckRipples = new THREE.RingGeometry(0.94, 1, 64);
+const billSeam = material('#ac4d20', 0.21, 0.46);
+
 function GoldenDuck() {
   const duck = useRef<THREE.Group>(null), spray = useRef<THREE.InstancedMesh>(null);
+  const ripples = useRef<(THREE.Mesh | null)[]>([]);
   const wasNear = useRef(false);
   const drop = useMemo(() => new THREE.Object3D(), []);
   useFrame(({ clock }) => {
@@ -62,6 +89,13 @@ function GoldenDuck() {
     const wobble = Math.sin(t * 9) * THREE.MathUtils.clamp(remaining, 0, 1);
     duck.current?.position.set(DUCK.x, surface(DUCK.x, DUCK.z, t) + wobble * 0.53, DUCK.z);
     duck.current?.rotation.set(Math.sin(t * 1.7) * 0.06, -0.6 + wobble * 0.08, wobble * 0.13);
+    ripples.current.forEach((ripple, i) => {
+      if (!ripple) return;
+      const cycle = (t * 0.32 + i * 0.47) % 1;
+      ripple.position.y = surface(DUCK.x, DUCK.z, t) + 0.065;
+      ripple.scale.set(4.2 + cycle * 4.2, 5.45 + cycle * 5.9, 1);
+      (ripple.material as THREE.MeshBasicMaterial).opacity = (1 - cycle) ** 2 * 0.22;
+    });
     const mesh = spray.current;
     if (!mesh) return;
     mesh.visible = remaining > 0;
@@ -76,22 +110,32 @@ function GoldenDuck() {
     }
     mesh.instanceMatrix.needsUpdate = true;
   });
-  return <group name="Sir Quacks-a-Lot" ref={duck}>
-    <Shape mat={duckGold} p={[0, 1.25, 0]} s={[4.1, 2.5, 5.1]} />
-    <Shape mat={duckGold} p={[0, 2.45, -3.67]} s={[2.1, 1.22, 2.35]} r={[-0.49, 0, 0]} />
-    <Shape mat={duckGold} p={[0, 4.18, 2.34]} s={[2.28, 2.38, 2.26]} />
-    <Shape mat={orange} p={[0, 3.82, 4.21]} s={[1.7, 0.4, 1.48]} />
-    <Bar a={[-0.54, 4.93, 4.51]} b={[0.54, 4.93, 4.51]} radius={0.09} mat={paint.gold} />
-    {sides.map((side) => <group key={side}>
-      <Shape mat={duckGold} p={[side * 3.39, 1.7, -0.56]} s={[0.94, 1.24, 3]} r={[0.21, side * 0.21, 0]} />
-      <group position={[side * 1.12, 4.85, 4.19]} rotation={[0, side * 0.24, side * 0.13]}>
-        <Shape mat={paint.gold} s={[1.2, 0.91, 0.22]} />
-        <Shape mat={lens} p={[0, 0, 0.12]} s={[1.07, 0.78, 0.18]} />
+  return <>
+    <group name="Sir Quacks-a-Lot" ref={duck}>
+      <Shape mat={duckGold} p={[0, 1.25, 0]} s={[4.1, 2.5, 5.1]} shadow />
+      <Shape geo={sculptedWing} mat={duckGold} p={[0, 2.52, -3.65]} s={[2.06, 1.31, 2.5]} r={[0.63, Math.PI, 0]} shadow />
+      <Shape mat={duckGold} p={[0, 4.18, 2.34]} s={[2.28, 2.38, 2.26]} shadow />
+      <Shape geo={sculptedBill} mat={orange} p={[0, 3.92, 4.35]} s={[1.65, 0.43, 1.57]} shadow />
+      <Shape geo={sculptedBill} mat={billSeam} p={[0, 3.661, 4.4]} s={[1.54, 0.067, 1.5]} />
+      <Shape geo={sculptedBill} mat={orange} p={[0, 3.56, 4.37]} s={[1.48, 0.19, 1.47]} shadow />
+      <Bar a={[-0.54, 4.93, 4.51]} b={[0.54, 4.93, 4.51]} radius={0.09} mat={paint.gold} />
+      {sides.map((side) => <group key={side}>
+        <Shape geo={sculptedWing} mat={duckGold} p={[side * 3.34, 1.76, -0.43]} s={[0.98, 1.24, 3.1]}
+          r={[0.17, side * 0.18, side * 0.13]} shadow />
+        <Shape mat={billSeam} p={[side * 0.54, 4.215, 4.87]} s={[0.11, 0.027, 0.16]} />
+        <group position={[side * 1.12, 4.85, 4.19]} rotation={[0, side * 0.24, side * 0.13]}>
+          <Shape mat={paint.gold} s={[1.2, 0.91, 0.22]} shadow />
+          <Shape mat={lens} p={[0, 0, 0.12]} s={[1.07, 0.78, 0.18]} />
         </group>
-      <Bar a={[side * 2.18, 4.99, 3.94]} b={[side * 2.24, 4.95, 2.45]} radius={0.09} mat={paint.gold} />
-    </group>)}
-    <instancedMesh args={[jewel, water, 36]} ref={spray} frustumCulled={false} visible={false} />
-  </group>;
+        <Bar a={[side * 2.18, 4.99, 3.94]} b={[side * 2.24, 4.95, 2.45]} radius={0.09} mat={paint.gold} />
+      </group>)}
+      <instancedMesh args={[jewel, water, 36]} ref={spray} frustumCulled={false} visible={false} />
+    </group>
+    {[0, 1].map((i) => <mesh key={i} ref={(mesh) => { ripples.current[i] = mesh; }} geometry={duckRipples}
+      position={[DUCK.x, 0.05, DUCK.z]} rotation={flat} renderOrder={4}>
+      <meshBasicMaterial color="#a9ded2" transparent opacity={0.1} depthWrite={false} />
+    </mesh>)}
+  </>;
 }
 
 function stripes(colors: string[]) {
@@ -117,13 +161,51 @@ function Trampolines() { return <>{TRAMPOLINES.map(({ name, x, z }) => <group ke
   </group>)}</>; }
 
 const arch = new THREE.CurvePath<THREE.Vector3>();
-const archPoints = [new THREE.Vector3(-2.9, 0.14, 0), ...Array.from({ length: 33 }, (_, i) =>
-  new THREE.Vector3(-2.9 * Math.cos(i * Math.PI / 32), 3 + 1.6 * Math.sin(i * Math.PI / 32), 0)),
-new THREE.Vector3(2.9, 0.14, 0)];
+const archPoints = [new THREE.Vector3(-2.87, 0.12, 0), new THREE.Vector3(-2.87, 3.22, 0),
+  new THREE.Vector3(-2.55, 3.22, 0), new THREE.Vector3(-2.55, 3.66, 0), new THREE.Vector3(-1.85, 3.66, 0),
+  new THREE.Vector3(-1.85, 4.12, 0), new THREE.Vector3(1.85, 4.12, 0), new THREE.Vector3(1.85, 3.66, 0),
+  new THREE.Vector3(2.55, 3.66, 0), new THREE.Vector3(2.55, 3.22, 0),
+  new THREE.Vector3(2.87, 3.22, 0), new THREE.Vector3(2.87, 0.12, 0)];
 for (let i = 1; i < archPoints.length; i++) arch.add(new THREE.LineCurve3(archPoints[i - 1], archPoints[i]));
-const frameEdge = new THREE.TubeGeometry(arch, 96, 0.18, 10);
-const frameTrim = new THREE.TubeGeometry(arch, 96, 0.065, 8);
-const frameGlow = new THREE.MeshStandardMaterial({ color: cream, emissive: '#ffcf7b', emissiveIntensity: 0.45 });
+const frameEdge = new THREE.TubeGeometry(arch, 118, 0.17, 10);
+const frameTrim = new THREE.TubeGeometry(arch, 118, 0.055, 8);
+const frameGlow = new THREE.MeshStandardMaterial({ color: '#f0d18d', emissive: '#ffcc77', emissiveIntensity: 0.34, roughness: 0.31 });
+const frameEnamel = new THREE.MeshPhysicalMaterial({ color: '#184e58', roughness: 0.24, clearcoat: 0.83, metalness: 0.29 });
+const floorMedallion = new THREE.CircleGeometry(0.79, 48);
+const textPlane = new THREE.PlaneGeometry(1, 1);
+
+function postcardLettering(name: string, medallion = false) {
+  const canvas = document.createElement('canvas');
+  canvas.width = medallion ? 256 : 640;
+  canvas.height = medallion ? 256 : 152;
+  const ctx = canvas.getContext('2d')!;
+  const mid = canvas.width / 2;
+  ctx.fillStyle = '#173d47';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.strokeStyle = '#e0bb73';
+  ctx.lineWidth = 4;
+  if (medallion) {
+    ctx.beginPath(); ctx.arc(128, 128, 116, 0, TAU); ctx.stroke();
+    ctx.beginPath(); ctx.arc(128, 128, 99, 0, TAU); ctx.stroke();
+    ctx.strokeRect(73, 95, 110, 71);
+    ctx.strokeRect(88, 84, 27, 11);
+    ctx.beginPath(); ctx.arc(128, 130, 24, 0, TAU); ctx.stroke();
+  } else {
+    ctx.strokeRect(8, 8, 624, 136);
+    ctx.strokeRect(14, 14, 612, 124);
+    ctx.fillStyle = '#f6dead';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold 43px Georgia, serif';
+    ctx.fillText(name.toUpperCase(), mid, 61, 580);
+    ctx.font = 'bold 21px Arial, sans-serif';
+    ctx.fillText('A Z U R E A   P O S T C A R D', mid, 112, 560);
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  return new THREE.MeshBasicMaterial({ map, toneMapped: false });
+}
 const star = new THREE.Shape();
 for (let i = 0; i < 10; i++) {
   const a = Math.PI / 2 + i * TAU / 10, r = i % 2 ? 0.2 : 0.43;
@@ -134,20 +216,26 @@ star.closePath();
 const sealStar = new THREE.ExtrudeGeometry(star, { depth: 0.07, bevelSize: 0.025, bevelThickness: 0.025, bevelSegments: 2 });
 function Postcard({ card }: { card: typeof POSTCARDS[number] }) {
   const seal = useRef<THREE.Group>(null);
+  const lettering = useMemo(() => postcardLettering(card.name), [card.name]);
+  const cameraSpot = useMemo(() => postcardLettering('', true), []);
   useFrame(() => { if (seal.current) seal.current.visible = simState.coastal.postcards.includes(card.id); });
   const position: Vec = card.id === 'wonder'
     ? [card.x, WONDER_PIER_TERRACE_Y, card.z]
     : ground(card.x, card.z);
   return <group name={card.name} position={position} rotation-y={card.yaw}>
-    <Shape geo={frameEdge} mat={paint.gold} />
+    <Shape geo={frameEdge} mat={paint.gold} shadow />
     <Shape geo={frameTrim} mat={frameGlow} p={[0, 0, 0.16]} />
-    {sides.map((side) => <group key={side} position-x={side * 2.9}>
-      <Shape geo={box} mat={paint.cream} p={[0, 0.14, 0]} s={[0.83, 0.28, 0.75]} />
-      {[0.42, 2.68, 3.14].map((y) => <Shape key={y} mat={paint.gold} p={[0, y, 0.12]} s={[0.27, 0.13, 0.21]} />)}
+    {sides.map((side) => <group key={side} position-x={side * 2.87}>
+      <Shape geo={box} mat={paint.gold} p={[0, 0.14, 0]} s={[0.82, 0.26, 0.65]} shadow />
+      <Shape geo={box} mat={frameEnamel} p={[0, 1.78, 0]} s={[0.48, 2.9, 0.35]} shadow />
+      {[0.42, 2.72, 3.17].map((y) => <Shape key={y} geo={box} mat={paint.gold} p={[0, y, 0.12]} s={[0.62, 0.14, 0.34]} />)}
+      {[-0.13, 0, 0.13].map((x) => <Shape key={x} geo={box} mat={frameGlow} p={[x, 1.56, 0.21]} s={[0.038, 2.09, 0.04]} />)}
     </group>)}
-    <Shape mat={paint.gold} p={[0, 4.57, 0]} s={[1.54, 0.43, 0.22]} />
-    <Shape mat={paint.cream} p={[0, 4.57, 0.12]} s={[1.47, 0.35, 0.16]} />
-    <Suspense fallback={null}><Text position={[0, 4.57, 0.3]} fontSize={0.25} color="#643f28">Azurea Postcard</Text></Suspense>
+    <Shape geo={box} mat={paint.gold} p={[0, 4.18, 0]} s={[4.35, 1.01, 0.34]} shadow />
+    <Shape geo={textPlane} mat={lettering} p={[0, 4.18, 0.178]} s={[4.24, 0.91, 1]} />
+    <Shape geo={textPlane} mat={lettering} p={[0, 4.18, -0.178]} s={[4.24, 0.91, 1]} r={[0, Math.PI, 0]} />
+    <Shape geo={floorMedallion} mat={paint.gold} p={[0, 0.082, 1.62]} s={1.04} r={flat} />
+    <Shape geo={floorMedallion} mat={cameraSpot} p={[0, 0.088, 1.62]} r={flat} />
     <group ref={seal} position={[2.45, 3.63, 0.29]} visible={false}>
       <Shape mat={paint.coral} s={[0.53, 0.53, 0.075]} />
       <Shape geo={sealStar} mat={paint.gold} p={[0, 0, 0.07]} />
@@ -312,65 +400,170 @@ function HydroRings() {
   </group>)}</>;
 }
 
+const jacket = material('#b6523b', 0.03, 0.84);
+const trousers = material('#314652', 0.05, 0.92);
+const fedora = material('#a6754e', 0.02, 0.91);
+const rosewood = material('#5c3323', 0.08, 0.61);
+const spruce = material('#d19b58', 0.15, 0.42);
+function createTweed() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 96;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#392c20';
+  ctx.fillRect(0, 0, 96, 96);
+  for (let y = 0; y < 96; y += 3) for (let x = 0; x < 96; x += 3) {
+    const light = Math.round(115 + 21 * Math.sin(x * 0.37 + y * 0.42) + 13 * Math.cos(x * 0.94 - y * 0.72));
+    ctx.fillStyle = `rgb(${light + 32},${light + 6},${light - 25})`;
+    if ((x + y) % 2) ctx.fillRect(x, y, 2.65, 1.42);
+    else ctx.fillRect(x, y, 1.38, 2.65);
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  return new THREE.MeshStandardMaterial({ map, roughness: 0.97 });
+}
+const tipGlow = new THREE.MeshStandardMaterial({ color: '#f3d190', emissive: '#e7a85b', emissiveIntensity: 1.31 });
+const torso = new THREE.CylinderGeometry(0.29, 0.22, 0.49, 12);
+const upperLimb = new THREE.CapsuleGeometry(0.085, 0.19, 5, 10);
+const lowerLimb = new THREE.CapsuleGeometry(0.073, 0.18, 5, 10);
+const shoe = new THREE.SphereGeometry(1, 15, 10);
+const guitarBody = (() => {
+  const shape = new THREE.Shape();
+  shape.moveTo(-0.14, 0.18);
+  shape.bezierCurveTo(-0.44, 0.29, -0.38, 0.53, -0.13, 0.53);
+  shape.bezierCurveTo(0.04, 0.53, 0.09, 0.34, 0.25, 0.36);
+  shape.bezierCurveTo(0.64, 0.58, 0.77, 0.28, 0.73, 0);
+  shape.bezierCurveTo(0.77, -0.28, 0.64, -0.58, 0.25, -0.36);
+  shape.bezierCurveTo(0.09, -0.34, 0.04, -0.53, -0.13, -0.53);
+  shape.bezierCurveTo(-0.38, -0.53, -0.44, -0.29, -0.14, -0.18);
+  shape.closePath();
+  return new THREE.ExtrudeGeometry(shape, { depth: 0.19, bevelEnabled: true, bevelSegments: 2, bevelSize: 0.045, bevelThickness: 0.05 });
+})();
+
+function MusicalNotes({ playingNote }: { playingNote: React.RefObject<boolean> }) {
+  const glyphs = useRef<(THREE.Sprite | null)[]>([]);
+  const materials = useMemo(() => ['♪', '♫', '♩'].map((symbol) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 64;
+    const ctx = canvas.getContext('2d')!;
+    ctx.font = 'bold 52px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#f9ce78';
+    ctx.fillText(symbol, 32, 32);
+    const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+    return new THREE.SpriteMaterial({ map, transparent: true, opacity: 0.9, depthWrite: false });
+  }), []);
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime;
+    glyphs.current.forEach((glyph, i) => {
+      if (!glyph) return;
+      const p = (t * (playingNote.current ? 0.59 : 0.4) + i / 6) % 1;
+      glyph.visible = playingNote.current || i < 3;
+      glyph.position.set(Math.sin(t * 1.8 + i * 2) * (0.13 + p * 0.71), 1.45 + p * 1.99, 0.45 + p * 0.19);
+      glyph.scale.setScalar((0.22 + p * 0.13) * Math.sin(Math.PI * p) + 0.03);
+    });
+  });
+  return <>{Array.from({ length: 6 }, (_, i) => <sprite key={i} ref={(sprite) => { glyphs.current[i] = sprite; }} material={materials[i % 3]} />)}</>;
+}
+
 function StreetPerformer() {
-  const body = useRef<THREE.Group>(null), limbs = useRef<(THREE.Group | null)[]>([]);
-  const mirror = useRef({ active: false, start: 0, id: 0 });
+  const body = useRef<THREE.Group>(null);
+  const shoulders = useRef<(THREE.Group | null)[]>([]);
+  const elbows = useRef<(THREE.Group | null)[]>([]);
+  const hips = useRef<(THREE.Group | null)[]>([]);
+  const knees = useRef<(THREE.Group | null)[]>([]);
+  const isMirroring = useRef(false);
+  const tweed = useMemo(createTweed, []);
   const { x, z } = PERFORMER;
   const position = ground(x, z);
   useFrame(({ clock }, dt) => {
-    const t = clock.elapsedTime, now = coastalNow(), { reaction, burst } = simState.coastal;
-    const emote = reaction.kind === 'emote' && now < reaction.until;
-    const active = playing() && (simState.lobbyEmoteTimer > 0 || emote);
-    if (active && (!mirror.current.active || (emote && reaction.id !== mirror.current.id))) {
-      mirror.current.start = t;
-      if (burst.kind !== 'performer' || burst.until <= now + 1.25) coastalBurst('performer', x, position[1] + 1.2, z);
-    }
-    mirror.current.active = active;
-    if (emote) mirror.current.id = reaction.id;
-    const beat = (active ? t - mirror.current.start : t) * 6, wave = Math.sin(beat), step = Math.cos(beat);
+    const t = clock.elapsedTime;
+    const reaction = simState.coastal.reaction;
+    const active = playing() && reaction.kind === 'emote' && reaction.until > coastalNow() &&
+      Math.hypot(reaction.x - x, reaction.z - z) < 24;
+    isMirroring.current = active;
     const move = active ? simState.activeEmote : null;
+    const beat = t * (move === 'SHUFFLE' ? 9 : 5.8);
+    const step = Math.sin(beat);
     if (!body.current) return;
-    body.current.position.y = 0.06 + Math.abs(wave) * (move === 'SHUFFLE' ? 0.23 : 0.12);
-    body.current.rotation.y = move === 'SPIN' ? beat : Math.atan2(Math.sin(body.current.rotation.y), Math.cos(body.current.rotation.y)) *
-      Math.exp(-dt * 8) + wave * dt;
-    limbs.current.forEach((limb, i) => {
-      if (!limb) return;
-      const side = sides[i % 2];
-      if (i < 2) {
-        const pose = move === 'WAVE' && i === 1 ? 2.6 + wave * 0.32 :
-          move === 'FLEX' ? 1.8 : move === 'SPIN' ? 1.1 : move === 'DANCE' ? 1.3 + side * wave * 0.65 : 0.32 + side * wave * 0.35;
-        limb.rotation.z = THREE.MathUtils.damp(limb.rotation.z, side * pose, 12, dt);
-      } else {
-        limb.rotation.x = side * step * (move === 'SHUFFLE' ? 0.67 : 0.31);
-      }
-    });
+    body.current.position.y = 0.035 + Math.abs(step) * (active ? 0.10 : 0.022);
+    body.current.rotation.z = step * (active ? 0.16 : 0.07);
+    body.current.rotation.y = move === 'SPIN' ? beat : THREE.MathUtils.damp(
+      Math.atan2(Math.sin(body.current.rotation.y), Math.cos(body.current.rotation.y)), step * 0.18, 9, dt);
+    for (let i = 0; i < 2; i++) {
+      const side = sides[i], shoulder = shoulders.current[i], elbow = elbows.current[i];
+      const hip = hips.current[i], knee = knees.current[i];
+      if (!shoulder || !elbow || !hip || !knee) continue;
+      const waving = move === 'WAVE' && i === 1;
+      const lift = waving ? 2.38 + step * 0.25 : move === 'FLEX' ? 1.94 : move === 'DANCE' ? 1.1 + side * step * 0.78 :
+        move === 'SPIN' ? 1.06 : i === 1 ? 0.82 : 0.20 + Math.sin(t * 19) * 0.11;
+      shoulder.rotation.z = THREE.MathUtils.damp(shoulder.rotation.z, side * lift, 13, dt);
+      shoulder.rotation.x = THREE.MathUtils.damp(shoulder.rotation.x, active ? -0.35 : -0.66, 12, dt);
+      elbow.rotation.x = waving ? -0.71 + step * 0.43 : i === 0 ? -0.73 : -0.66;
+      elbow.rotation.z = active ? side * 0.27 : -side * (i === 0 ? 0.64 : 0.17);
+      hip.rotation.x = step * side * (move === 'SHUFFLE' ? 0.62 : active ? 0.28 : 0.13);
+      knee.rotation.x = Math.max(0, -step * side) * (active ? 0.56 : 0.15);
+    }
   });
-  return <group name="Boardwalk street performer" position={position}>
-    {Array.from({ length: 24 }, (_, i) => <Shape key={i} geo={box}
-      mat={(i + Math.floor(i / 6)) % 2 ? paint.coral : paint.cream} p={[i % 6 * 0.65 - 1.625, 0.025, Math.floor(i / 6) * 0.63 - 0.945]} s={[0.65, 0.05, 0.63]} />)}
-    <Shape geo={box} mat={paint.dark} p={[-1.34, 0.28, -0.54]} s={[0.92, 0.45, 0.35]} />
-    {sides.map((side) => <Shape key={side} mat={paint.aqua} p={[-1.34 + side * 0.24, 0.27, -0.36]} s={[0.16, 0.16, 0.032]} />)}
-    <Shape geo={rod} mat={paint.gold} p={[1.32, 0.09, 0.74]} s={[0.43, 0.12, 0.34]} />
-    <Shape geo={rod} mat={paint.dark} p={[1.32, 0.19, 0.74]} s={[0.28, 0.17, 0.23]} />
+  return <group name="Boardwalk guitarist" position={position}>
+    <Shape geo={box} mat={frameEnamel} p={[0, 0.018, 0]} s={[3.63, 0.045, 2.26]} shadow />
+    {[-1, 1].map((side) => <Shape key={side} geo={box} mat={paint.gold} p={[0, 0.045, side * 1.04]} s={[3.56, 0.019, 0.046]} />)}
+    <group position={[-1.32, 0.035, -0.49]} rotation-y={0.14}>
+      <Shape geo={box} mat={fedora} p={[0, 0.285, 0]} s={[0.82, 0.57, 0.37]} shadow />
+      <Shape geo={box} mat={rosewood} p={[0, 0.27, 0.185]} s={[0.69, 0.42, 0.016]} />
+      <Shape geo={textPlane} mat={tweed} p={[0, 0.275, 0.197]} s={[0.662, 0.389, 1]} />
+      <Shape geo={box} mat={paint.gold} p={[0, 0.51, 0.186]} s={[0.7, 0.06, 0.037]} />
+      <Bar a={[-0.19, 0.57, 0]} b={[0.19, 0.57, 0]} radius={0.023} mat={rosewood} />
+    </group>
+    <group position={[1.26, 0.045, 0.73]} rotation={[0.12, 0.3, -0.2]}>
+      <Shape geo={rod} mat={tipGlow} p={[0, 0.071, 0]} s={[0.37, 0.075, 0.3]} />
+      <Shape geo={rod} mat={fedora} p={[0, 0.15, 0]} s={[0.24, 0.14, 0.22]} />
+      <Shape geo={rod} mat={paint.gold} p={[0, 0.224, 0]} s={[0.13, 0.015, 0.11]} />
+    </group>
     <group ref={body}>
-      <Shape mat={paint.aqua} p={[0, 1.31, 0]} s={[0.39, 0.52, 0.23]} />
-      <Shape mat={paint.skin} p={[0, 1.98, 0]} s={[0.27, 0.31, 0.25]} />
-      <Shape mat={paint.coral} p={[0, 2.18, 0.025]} s={[0.29, 0.13, 0.27]} />
+      <Shape geo={torso} mat={jacket} p={[0, 1.27, 0]} s={[1, 1, 0.66]} shadow />
+      <Shape geo={box} mat={paint.cream} p={[0, 1.32, 0.154]} s={[0.12, 0.35, 0.034]} />
+      <Shape geo={rod} mat={paint.skin} p={[0, 1.59, 0]} s={[0.082, 0.18, 0.08]} />
+      <Shape mat={paint.skin} p={[0, 1.75, 0.027]} s={[0.169, 0.207, 0.15]} shadow />
+      <Shape mat={paint.skin} p={[0, 1.737, 0.161]} s={[0.052, 0.071, 0.048]} />
+      <Shape geo={box} mat={paint.dark} p={[0, 1.798, 0.151]} s={[0.261, 0.052, 0.035]} />
+      <Shape geo={rod} mat={fedora} p={[0, 1.913, 0.027]} s={[0.253, 0.042, 0.209]} shadow />
+      <Shape geo={rod} mat={rosewood} p={[0, 1.971, 0.012]} s={[0.168, 0.128, 0.151]} shadow />
+      <Shape geo={rod} mat={paint.gold} p={[0, 1.934, 0.012]} s={[0.173, 0.026, 0.156]} />
+      <Shape geo={box} mat={trousers} p={[0, 0.987, 0]} s={[0.36, 0.22, 0.225]} shadow />
+      <group position={[0.094, 1.108, 0.27]} scale={0.43} rotation={[0.13, 0, 2.77]}>
+        <Shape geo={guitarBody} mat={spruce} shadow />
+        <Shape geo={rod} mat={paint.dark} p={[0.105, 0, 0.216]} s={[0.145, 0.031, 0.145]} r={[Math.PI / 2, 0, 0]} />
+        <Shape geo={box} mat={rosewood} p={[-0.49, 0, 0.18]} s={[0.94, 0.127, 0.095]} />
+        <Shape geo={box} mat={paint.dark} p={[-1.02, 0, 0.187]} s={[0.22, 0.24, 0.087]} />
+        <Shape geo={box} mat={rosewood} p={[0.46, 0, 0.232]} s={[0.111, 0.27, 0.044]} />
+        {[-0.042, -0.015, 0.015, 0.042].map((yy) => <Shape key={yy} geo={box} mat={paint.gold}
+          p={[-0.3, yy, 0.254]} s={[1.49, 0.009, 0.007]} />)}
+      </group>
       {sides.map((side, i) => <group key={side}>
-        <group ref={(node) => { limbs.current[i] = node; }} position={[side * 0.34, 1.64, 0]}>
-          <Shape mat={paint.aqua} p={[0, -0.19, 0]} s={[0.128, 0.28, 0.12]} />
-          <Shape mat={paint.skin} p={[0, -0.43, 0.06]} s={[0.09, 0.2, 0.087]} />
+        <group ref={(node) => { shoulders.current[i] = node; }} position={[side * 0.258, 1.48, 0]}>
+          <Shape geo={upperLimb} mat={jacket} p={[0, -0.129, 0]} shadow />
+          <group ref={(node) => { elbows.current[i] = node; }} position-y={-0.271}>
+            <Shape geo={lowerLimb} mat={jacket} p={[0, -0.11, 0]} shadow />
+            <Shape mat={paint.skin} p={[0, -0.262, 0.012]} s={[0.067, 0.078, 0.052]} />
+          </group>
         </group>
-        <group ref={(node) => { limbs.current[i + 2] = node; }} position={[side * 0.18, 0.96, 0]}>
-          <Shape mat={paint.dark} p={[0, -0.42, 0]} s={[0.145, 0.45, 0.14]} />
-          <Shape mat={paint.cream} p={[0, -0.91, 0.1]} s={[0.15, 0.09, 0.24]} />
+        <group ref={(node) => { hips.current[i] = node; }} position={[side * 0.112, 0.965, 0]}>
+          <Shape geo={upperLimb} mat={trousers} p={[0, -0.22, 0]} s={[1.09, 1.58, 1.1]} shadow />
+          <group ref={(node) => { knees.current[i] = node; }} position-y={-0.45}>
+            <Shape geo={lowerLimb} mat={trousers} p={[0, -0.2, 0]} s={[1.05, 1.5, 1.07]} shadow />
+            <Shape geo={shoe} mat={rosewood} p={[0, -0.406, 0.06]} s={[0.119, 0.076, 0.19]} shadow />
+          </group>
         </group>
       </group>)}
     </group>
+    <MusicalNotes playingNote={isMirroring} />
   </group>;
 }
 
-const burstSizes = { spring: [4.4, 3], ball: [2.7, 1.75], jackpot: [11, 8], performer: [2.8, 2.65] };
+const burstSizes = { spring: [4.4, 3], ball: [2.7, 1.75], jackpot: [11, 8], performer: [2.8, 2.65], relic: [3.5, 2.4] };
 function Celebrations() {
   const fx = useRef<THREE.Group>(null), ring = useRef<THREE.Mesh>(null), flakes = useRef<THREE.InstancedMesh>(null);
   const seen = useRef(0);
@@ -388,7 +581,7 @@ function Celebrations() {
     if (seen.current !== id) {
       seen.current = id;
       fx.current.position.set(x, y, z);
-      for (let i = 0; i < mesh.count; i++) mesh.setColorAt(i, color.set(rainbow[i % rainbow.length]));
+      for (let i = 0; i < mesh.count; i++) mesh.setColorAt(i, color.set(kind === 'relic' ? [goldColor, '#eee1ac', '#ffe076'][i % 3] : rainbow[i % rainbow.length]));
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
     const [width, height] = burstSizes[kind];

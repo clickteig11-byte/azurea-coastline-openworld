@@ -20,8 +20,9 @@ import {
 } from './components/World';
 import { VehicleDirector, triggerRouletteSpin } from './components/Vehicles';
 import { CoastalDestinations } from './components/CoastalDestinations';
+import { WorldActivities } from './components/WorldActivities';
 import { QuirkyWorld } from './components/QuirkyWorld';
-import { coastalReaction, interactCoast, quack } from './game/coastalPlay';
+import { closeScope, coastalReaction, interactCoast, quack } from './game/coastalPlay';
 import { DUCK } from './game/quirky';
 import { soundEngine } from './game/soundEngine';
 import { traceWorld } from './game/worldDamage';
@@ -35,6 +36,7 @@ import { LivingWorldNPCs } from './components/NPCs';
 import { HUD } from './components/HUD';
 import { GameHudSnapshot, boardAmusementRide, exitAmusementRide, requestGamePointerLock, simState } from './game/store';
 import { LOBBY_THEMES } from './game/lobbyThemes';
+import { AZUREA_BOARDWALK, AZUREA_CAR_STAGE } from './game/worldActivities';
 import { getTerrainHeight, getTravelHeight, VehicleMode } from './game/worldMath';
 
 function PerformanceGovernor() {
@@ -191,6 +193,7 @@ const GameWorld = React.memo(function GameWorld({ onHudUpdate }: { onHudUpdate: 
       <CoastRoad />
       <NorthBay />
       <CoastalDestinations />
+      <WorldActivities />
       <QuirkyWorld />
       <AmusementPark />
       <CoastalCity />
@@ -228,6 +231,8 @@ export function App() {
   });
 
   const switchMode = useCallback((next: VehicleMode) => {
+    if (simState.coastal.zipline) return;
+    closeScope();
     if (simState.activeRide) exitAmusementRide();
     if (next === simState.mode) return;
     const prevPos =
@@ -284,7 +289,13 @@ export function App() {
       simState.parachuting = false;
       simState.gliding = false;
       const surface = getTravelHeight(prevPos.x, prevPos.z, prevPos.y);
-      if (simState.carPos.distanceTo(prevPos) > 18 && surface > simState.tideOffset + 0.08) {
+      if (Math.hypot(prevPos.x - AZUREA_BOARDWALK.x, prevPos.z - AZUREA_BOARDWALK.z) < 10) {
+        const { x, z, yaw } = AZUREA_CAR_STAGE;
+        simState.carPos.set(x, getTravelHeight(x, z) + 0.1, z);
+        simState.carVel.set(0, 0, 0);
+        simState.carSpeed = 0;
+        simState.carYaw = yaw;
+      } else if (simState.carPos.distanceTo(prevPos) > 18 && surface > simState.tideOffset + 0.08) {
         const groundY = surface + 0.08;
         simState.carPos.set(prevPos.x, groundY, prevPos.z);
         simState.carYaw = prevYaw;
@@ -357,7 +368,10 @@ export function App() {
     let lastPointerUnlockAt = 0;
     const onPointerLockChange = () => {
       const nowLocked = Boolean(document.pointerLockElement);
-      if (wasPointerLocked && !nowLocked) lastPointerUnlockAt = Date.now();
+      if (wasPointerLocked && !nowLocked) {
+        lastPointerUnlockAt = Date.now();
+        if (closeScope()) window.dispatchEvent(new CustomEvent('hud-sync'));
+      }
       wasPointerLocked = nowLocked;
     };
 
@@ -407,6 +421,10 @@ export function App() {
         return;
       }
       if (!e.repeat && code === 'Escape') {
+        if (closeScope()) {
+          window.dispatchEvent(new CustomEvent('hud-sync'));
+          return;
+        }
         if (document.pointerLockElement || Date.now() - lastPointerUnlockAt < 300) {
           document.exitPointerLock?.();
           return;
@@ -433,7 +451,7 @@ export function App() {
       if (code === 'Digit2') switchMode('CAR');
       if (code === 'Digit3') switchMode('BOAT');
       if (code === 'Digit4') switchMode('PLANE');
-      if (code === 'KeyX' && !e.repeat) {
+      if (code === 'KeyX' && !e.repeat && !simState.coastal.scope && !simState.coastal.zipline) {
         simState.cameraView = (simState.cameraView + 1) % 2;
         simState.orbitYaw = simState.orbitPitch = 0;
         if (simState.cameraView === 1) {
@@ -445,7 +463,7 @@ export function App() {
       }
       if (code === 'KeyR' && !e.repeat && !s.startMenuOpen && !(simState.mode === 'FOOT' && construction.active)) triggerRouletteSpin();
       const playing = !s.startMenuOpen && !simState.customizerOpen && !simState.controlsOpen;
-      if (code === 'KeyZ' && !e.repeat && playing && simState.mode === 'FOOT' && !simState.activeRide) {
+      if (code === 'KeyZ' && !e.repeat && playing && simState.mode === 'FOOT' && !simState.activeRide && !simState.coastal.zipline && !simState.coastal.scope) {
         simState.lobbyEmoteTimer = 2.6;
         if (!interactCoast(true)) coastalReaction('emote', simState.playerPos.x, simState.playerPos.z);
         window.dispatchEvent(new CustomEvent('hud-sync'));

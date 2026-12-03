@@ -220,6 +220,38 @@ class SoundEngine {
       index * accent, kind === 'honk' ? 0.32 : kind === 'photo' ? 0.038 : 0.15, kind === 'spring' ? 0.11 : 0.063));
   }
 
+  public playActivity(kind: 'zipline' | 'turbo' | 'hoop' | 'relic' | 'firework', intensity = 1) {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    if (kind === 'relic' || kind === 'hoop') {
+      const pitch = kind === 'hoop' ? 440 * 2 ** ((intensity - 1) / 8) : 590;
+      [1, 1.25, 1.5, 2].forEach((interval, index) =>
+        this.tone(ctx, pitch * interval, 'sine', index * 0.075, 0.26, 0.09));
+      if (kind === 'relic') return;
+    }
+    const duration = kind === 'zipline' ? intensity : kind === 'firework' ? 0.62 : 0.82;
+    const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.36), ctx.sampleRate);
+    const noise = buffer.getChannelData(0);
+    for (let i = 0; i < noise.length; i++) noise[i] = Math.random() * 2 - 1;
+    const sound = ctx.createBufferSource();
+    sound.buffer = buffer;
+    sound.loop = true;
+    const filter = ctx.createBiquadFilter();
+    filter.type = kind === 'firework' ? 'lowpass' : 'bandpass';
+    filter.Q.value = 0.56;
+    const gain = ctx.createGain();
+    const t = ctx.currentTime;
+    filter.frequency.setValueAtTime(kind === 'firework' ? 620 : 450, t);
+    filter.frequency.exponentialRampToValueAtTime(kind === 'firework' ? 92 : 1750, t + duration * 0.65);
+    gain.gain.setValueAtTime(0.001, t);
+    gain.gain.exponentialRampToValueAtTime(kind === 'firework' ? 0.22 : kind === 'zipline' ? 0.12 : 0.18, t + (kind === 'firework' ? 0.018 : 0.16));
+    gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+    sound.connect(filter).connect(gain).connect(ctx.destination);
+    sound.start(t);
+    sound.stop(t + duration);
+    if (kind === 'firework') this.tone(ctx, 48 + intensity * 4, 'sine', 0, 0.46, 0.16);
+  }
+
   public playSurface(kind: 'water' | 'landing' | 'step', energy: number): void {
     const ctx = this.ensureContext();
     if (!ctx) return;

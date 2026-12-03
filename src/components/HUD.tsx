@@ -2,7 +2,8 @@ import { Lobby, persistChips, restoreChips } from './Lobby';
 import { PlaySettings } from './PlaySettings';
 import { Reticle, shouldShowReticle } from './Reticle';
 import { BUILD_COST, BUILD_MATERIALS, BUILD_TYPES, construction } from '../game/building';
-import { coastalNow, coastalReaction, interactCoast } from '../game/coastalPlay';
+import { closeScope, coastalNow, coastalReaction, interactCoast } from '../game/coastalPlay';
+import { AZUREA_BOARDWALK, AZUREA_CAR_STAGE, SUNBURST_RELICS } from '../game/worldActivities';
 import { POSTCARDS } from '../game/quirky';
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -254,6 +255,7 @@ interface LandmarkDestination {
   spawnFootX: number;
   spawnFootZ: number;
   warpLookAt?: readonly [number, number];
+  spawnCarYaw?: number;
 }
 
 export const WORLD_LANDMARK_DESTINATIONS: LandmarkDestination[] = [
@@ -268,8 +270,9 @@ export const WORLD_LANDMARK_DESTINATIONS: LandmarkDestination[] = [
     x: -52,
     z: -28,
     color: '#38bdf8',
-    spawnCarX: -12,
+    spawnCarX: -10.8,
     spawnCarZ: -28,
+    spawnCarYaw: Math.PI,
     spawnFootX: -16,
     spawnFootZ: -24,
   },
@@ -300,8 +303,9 @@ export const WORLD_LANDMARK_DESTINATIONS: LandmarkDestination[] = [
     x: -52,
     z: -88,
     color: '#fbbf24',
-    spawnCarX: -12,
+    spawnCarX: -10.8,
     spawnCarZ: -88,
+    spawnCarYaw: Math.PI,
     spawnFootX: -16,
     spawnFootZ: -84,
   },
@@ -317,7 +321,8 @@ export const WORLD_LANDMARK_DESTINATIONS: LandmarkDestination[] = [
     z: 35,
     color: '#f43f5e',
     spawnCarX: 54,
-    spawnCarZ: 35,
+    spawnCarZ: 4.5,
+    spawnCarYaw: Math.PI / 2,
     spawnFootX: 50,
     spawnFootZ: 39,
   },
@@ -332,8 +337,9 @@ export const WORLD_LANDMARK_DESTINATIONS: LandmarkDestination[] = [
     x: 54,
     z: -148,
     color: '#22d3ee',
-    spawnCarX: 14,
-    spawnCarZ: -120,
+    spawnCarX: 23,
+    spawnCarZ: -116,
+    spawnCarYaw: Math.PI / 2,
     spawnFootX: 10,
     spawnFootZ: -116,
   },
@@ -349,7 +355,8 @@ export const WORLD_LANDMARK_DESTINATIONS: LandmarkDestination[] = [
     z: 45,
     color: '#f59e0b',
     spawnCarX: -82,
-    spawnCarZ: 80,
+    spawnCarZ: 76.3,
+    spawnCarYaw: -Math.PI / 2,
     spawnFootX: -86,
     spawnFootZ: 76,
   },
@@ -365,7 +372,8 @@ export const WORLD_LANDMARK_DESTINATIONS: LandmarkDestination[] = [
     z: 108,
     color: '#e2e8f0',
     spawnCarX: 112,
-    spawnCarZ: 80,
+    spawnCarZ: 77.5,
+    spawnCarYaw: Math.PI / 2,
     spawnFootX: 116,
     spawnFootZ: 84,
   },
@@ -380,8 +388,9 @@ export const WORLD_LANDMARK_DESTINATIONS: LandmarkDestination[] = [
     x: 52,
     z: -28,
     color: '#ef4444',
-    spawnCarX: 12,
+    spawnCarX: 10.8,
     spawnCarZ: -28,
+    spawnCarYaw: Math.PI,
     spawnFootX: 16,
     spawnFootZ: -24,
   },
@@ -397,7 +406,8 @@ export const WORLD_LANDMARK_DESTINATIONS: LandmarkDestination[] = [
     z: -145,
     color: '#34d399',
     spawnCarX: -116,
-    spawnCarZ: -120,
+    spawnCarZ: -116.1,
+    spawnCarYaw: -Math.PI / 2,
     spawnFootX: -112,
     spawnFootZ: -116,
   },
@@ -412,8 +422,9 @@ export const WORLD_LANDMARK_DESTINATIONS: LandmarkDestination[] = [
     x: 58,
     z: 148,
     color: '#a855f7',
-    spawnCarX: 18,
+    spawnCarX: 10.5,
     spawnCarZ: 108,
+    spawnCarYaw: 0,
     spawnFootX: 14,
     spawnFootZ: 104,
   },
@@ -429,7 +440,8 @@ export const WORLD_LANDMARK_DESTINATIONS: LandmarkDestination[] = [
     z: -95,
     color: '#06b6d4',
     spawnCarX: 88,
-    spawnCarZ: -70,
+    spawnCarZ: -4.5,
+    spawnCarYaw: Math.PI / 2,
     spawnFootX: 94,
     spawnFootZ: -72,
   },
@@ -446,6 +458,7 @@ export const WORLD_LANDMARK_DESTINATIONS: LandmarkDestination[] = [
     color: '#eab308',
     spawnCarX: -76,
     spawnCarZ: -4,
+    spawnCarYaw: -Math.PI / 2,
     spawnFootX: -72,
     spawnFootZ: 0,
   },
@@ -478,7 +491,8 @@ export const WORLD_LANDMARK_DESTINATIONS: LandmarkDestination[] = [
     color: '#38bdf8',
     forceMode: 'BOAT',
     spawnCarX: 186,
-    spawnCarZ: -72,
+    spawnCarZ: 4.5,
+    spawnCarYaw: Math.PI / 2,
     spawnFootX: 192,
     spawnFootZ: -74,
   },
@@ -502,10 +516,14 @@ export const WORLD_LANDMARK_DESTINATIONS: LandmarkDestination[] = [
 ];
 
 for (const [id, label, spawn] of [
-  ['solis', 'Solis Lighthouse Atoll', { spawnFootX: 469, spawnFootZ: 344, spawnCarX: 469, spawnCarZ: 357 }],
+  ['solis', 'Solis Lighthouse Atoll', {
+    spawnFootX: 503.1, spawnFootZ: 340.4, spawnCarX: 451, spawnCarZ: 309, spawnCarYaw: 1.3,
+    warpLookAt: [430, 340],
+  }],
   ['azureaatoll', 'Azurea Stunt Atoll', {
-    spawnFootX: -436, spawnFootZ: -329, spawnCarX: -423, spawnCarZ: -331,
-    warpLookAt: [-447, -356],
+    spawnFootX: AZUREA_BOARDWALK.x + 0.55, spawnFootZ: AZUREA_BOARDWALK.z - 2.8,
+    spawnCarX: AZUREA_CAR_STAGE.x, spawnCarZ: AZUREA_CAR_STAGE.z, spawnCarYaw: AZUREA_CAR_STAGE.yaw,
+    warpLookAt: [-446, -350],
   }],
 ] as const) {
   const landmark = LANDMARKS.find((item) => item.id === id);
@@ -583,18 +601,24 @@ export function HUD({ hud, onSelectMode }: Props) {
       // Ignore if fullscreen API is blocked
     }
   };
-  const [touchUi, setTouchUi] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    return (
-      window.matchMedia('(pointer: coarse)').matches ||
-      (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0)
-    );
-  });
+  const [coarsePointer, setCoarsePointer] = useState(() =>
+    typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches);
+  const [touchUi, setTouchUi] = useState(coarsePointer);
+  useEffect(() => {
+    const pointer = window.matchMedia('(pointer: coarse)');
+    const onChange = (event: MediaQueryListEvent) => {
+      setCoarsePointer(event.matches);
+      if (event.matches) setTouchUi(true);
+    };
+    pointer.addEventListener('change', onChange);
+    return () => pointer.removeEventListener('change', onChange);
+  }, []);
 
   const [pointerLocked, setPointerLocked] = useState(() => typeof document !== 'undefined' && Boolean(document.pointerLockElement));
   const [showPointerHint, setShowPointerHint] = useState(false);
   const cameraView = simState.cameraView;
   const toggleCamera = () => {
+    if (simState.coastal.scope || simState.coastal.zipline) return;
     simState.cameraView = 1 - simState.cameraView;
     simState.orbitYaw = simState.orbitPitch = 0;
     if (simState.cameraView === 1) requestGamePointerLock();
@@ -679,6 +703,8 @@ export function HUD({ hud, onSelectMode }: Props) {
   };
 
   const handleSelectGameMode = (mode: GamePlayMode) => {
+    if (mode !== s.gameMode) simState.coastal.zipline = null;
+    closeScope();
     s.gameMode = mode;
     if (mode !== 'BATTLE_ROYALE') {
       simState.brActive = false;
@@ -751,12 +777,19 @@ export function HUD({ hud, onSelectMode }: Props) {
 
   const warpToLocation = (x: number, z: number, forceMode?: VehicleMode, destId?: string) => {
     simState.activeRide = null;
+    simState.coastal.zipline = null;
+    closeScope();
     simState.parachuting = false;
     simState.gliding = false;
     setMobileTeleportOpen(false);
 
     if (forceMode) {
       onSelectMode(forceMode);
+      if (forceMode === 'FOOT' && simState.mode !== 'FOOT') {
+        simState.mode = 'FOOT';
+        simState.cameraView = 0;
+        window.dispatchEvent(new CustomEvent('mode-switched', { detail: 'FOOT' }));
+      }
     }
 
     const matched =
@@ -780,9 +813,10 @@ export function HUD({ hud, onSelectMode }: Props) {
       simState.playerYaw = Math.atan2(234 - 192, -95 - -74);
       simState.playerVel.set(0, 0, 0);
 
-      const carY = Math.max(getTerrainHeight(186, -72), 0.5) + 0.1;
-      simState.carPos.set(186, carY, -72);
-      simState.carYaw = Math.atan2(234 - 186, -95 - -72);
+      const carX = matched?.spawnCarX ?? 186;
+      const carZ = matched?.spawnCarZ ?? 4.5;
+      simState.carPos.set(carX, getTravelHeight(carX, carZ) + 0.1, carZ);
+      simState.carYaw = matched?.spawnCarYaw ?? Math.PI / 2;
       simState.carSpeed = 0;
     } else if (matched?.id === 'airport' || (z > 130 && x < -45)) {
       const footY = Math.max(getTerrainHeight(-132, 145), 0) + 0.08;
@@ -809,12 +843,14 @@ export function HUD({ hud, onSelectMode }: Props) {
       const footZ = matched.spawnFootZ;
 
       const [lookX, lookZ] = matched.warpLookAt ?? [matched.x, matched.z];
-      const carYaw = Math.atan2(lookX - carX, lookZ - carZ);
+      const carYaw = matched.spawnCarYaw ?? Math.atan2(lookX - carX, lookZ - carZ);
       const footYaw = Math.atan2(lookX - footX, lookZ - footZ);
 
       const footY = Math.max(getTravelHeight(footX, footZ), 0) + 0.08;
       simState.playerPos.set(footX, footY, footZ);
       simState.playerYaw = footYaw;
+      simState.orbitYaw = matched.id === 'solis' ? 0.21 : 0;
+      simState.orbitPitch = matched.id === 'solis' ? -0.53 : matched.id === 'azureaatoll' ? -0.31 : 0;
       simState.playerVel.set(0, 0, 0);
 
       const carY = Math.max(getTravelHeight(carX, carZ), 0) + 0.1;
@@ -869,8 +905,6 @@ export function HUD({ hud, onSelectMode }: Props) {
       simState.boatSpeed = 0;
     }
 
-    if (matched) {
-    }
     setUiTick((t) => t + 1);
   };
 
@@ -909,6 +943,8 @@ export function HUD({ hud, onSelectMode }: Props) {
       typeof overrideMode === 'string' && validModes.includes(overrideMode as GamePlayMode)
         ? (overrideMode as GamePlayMode)
         : activeGameMode;
+    simState.coastal.zipline = null;
+    closeScope();
     s.gameMode = modeToLaunch;
     setWorldIntro( false );
     if (document.activeElement instanceof HTMLElement) {
@@ -1077,11 +1113,14 @@ export function HUD({ hud, onSelectMode }: Props) {
   const activeRideId = simState.activeRide ?? hud.activeRide;
   const activeRide = AMUSEMENT_PARK_RIDES.find((ride) => ride.id === activeRideId);
   const showModeBanner = activeGameMode !== 'FREE_ROAM';
-  const showRidePicker = !activeRide && !showModeBanner &&
+  const scoped = simState.coastal.scope ? hud.scopeName : undefined;
+  const activityBusy = Boolean(scoped || hud.ziplining);
+  const showRidePicker = !activityBusy && !activeRide && !showModeBanner &&
     (Boolean(hud.nearbyRide) || (activePos.z < -495 && Math.abs(activePos.x) < 60));
   const showOverlays = !controlsOpen && !isCustomizerOpen && !mobileTeleportOpen;
-  const coastalPrompt = !activeRide && showOverlays ? hud.coastalPrompt : undefined;
-  const discovery = showOverlays ? hud.discovery : undefined;
+  const coastalPrompt = !activityBusy && !activeRide && showOverlays ? hud.coastalPrompt : undefined;
+  const promptBusy = coastalPrompt === 'Wheel spinning' || coastalPrompt === 'Grand Finale in progress' || coastalPrompt === 'Finale Console Cooling';
+  const discovery = showOverlays && !scoped ? hud.discovery : undefined;
   const showFootVitals = activeGameMode === 'BATTLE_ROYALE' ||
     (activeGameMode === 'FREE_ROAM' ? health < 100 || shield < 100 : hud.mode === 'FOOT');
   const showQuickBar =
@@ -1089,10 +1128,12 @@ export function HUD({ hud, onSelectMode }: Props) {
     !isCustomizerOpen &&
     !simState.parachuting &&
     !activeRideId &&
+    !activityBusy &&
     !hud.swimming &&
     (hud.mode === 'FOOT' || (activeGameMode === 'BATTLE_ROYALE' && hud.mode === 'CAR'));
   const showBuildControls = showQuickBar && hud.mode === 'FOOT' && (construction.active || construction.pickaxe);
-  const pointerHintEnabled = showOverlays && !isStartMenuOpen && !touchUi &&
+  const expandQuickBar = activeGameMode !== 'FREE_ROAM' || hud.loadoutExpanded || showBuildControls;
+  const pointerHintEnabled = !activityBusy && showOverlays && !isStartMenuOpen && !touchUi &&
     (hud.mode === 'FOOT' || cameraView === 1 || Boolean(activeRide));
 
   useEffect(() => {
@@ -1254,7 +1295,7 @@ export function HUD({ hud, onSelectMode }: Props) {
         />
       )}
 
-      {!controlsOpen && !isCustomizerOpen && shouldShowReticle(hud, showBuildControls) && <Reticle />}
+      {!activityBusy && !controlsOpen && !isCustomizerOpen && shouldShowReticle(hud, showBuildControls) && <Reticle />}
       {showBuildControls && (
         <div className={`wh-build-hud ${touchUi ? 'wh-build-touch' : ''}`}>
           <div className="wh-materials">{BUILD_MATERIALS.map((material) => (
@@ -1315,6 +1356,7 @@ export function HUD({ hud, onSelectMode }: Props) {
           <span className="sm:hidden">Outfit</span>
         </button>
 
+        {coarsePointer && (
         <button
           onClick={() => setTouchUi((v) => !v)}
           title={touchUi ? 'Hide Touch Controls' : 'Show Touch Controls'}
@@ -1327,6 +1369,7 @@ export function HUD({ hud, onSelectMode }: Props) {
           <Gamepad2 className="h-3.5 w-3.5" />
           <span className="hidden sm:inline">Touch</span>
         </button>
+        )}
 
         <button
           onClick={handleToggleFullscreen}
@@ -1579,11 +1622,11 @@ export function HUD({ hud, onSelectMode }: Props) {
 
         {coastalPrompt && (
           <button type="button" className="wh-hud-glass wh-coastal-prompt"
-            disabled={coastalPrompt === 'Wheel spinning'}
+            disabled={promptBusy}
             onClick={() => {
               if (interactCoast()) setUiTick((n) => n + 1);
             }}>
-            {!touchUi && coastalPrompt !== 'Wheel spinning' && <kbd>E</kbd>}
+            {!touchUi && !promptBusy && <kbd>E</kbd>}
             {coastalPrompt}
           </button>
         )}
@@ -1594,7 +1637,7 @@ export function HUD({ hud, onSelectMode }: Props) {
               {discovery.kind === 'postcard' ? <Camera size={20} /> : <Sparkles size={20} />}
             </div>
             <div className="min-w-0">
-              <div className="wh-discovery-progress">Postcards {hud.postcardCount ?? 0}/{POSTCARDS.length}</div>
+              {discovery.kind === 'postcard' && <div className="wh-discovery-progress">Postcards {hud.postcardCount ?? 0}/{POSTCARDS.length}</div>}
               <strong className="block text-sm leading-tight">{discovery.title}</strong>
               <p className="mt-0.5 text-xs leading-snug text-slate-300">{discovery.detail}</p>
             </div>
@@ -1626,6 +1669,10 @@ export function HUD({ hud, onSelectMode }: Props) {
             </button>
           </div>
 
+          {!coarsePointer && <button type="button" className="wh-hud-chip mb-3" aria-pressed={touchUi}
+            onClick={() => setTouchUi((enabled) => !enabled)}>
+            <Gamepad2 size={15} /> Touch controls {touchUi ? 'on' : 'off'}
+          </button>}
           <PlaySettings settings={controlSettings} update={updateControls} full touch={touchUi} />
           {/* One-Tap Handling Presets */}
           <div className="mb-4">
@@ -2144,6 +2191,13 @@ export function HUD({ hud, onSelectMode }: Props) {
               strokeLinecap="round"
             />
 
+            {(activeGameMode === 'FREE_ROAM' || activeGameMode === 'WORLD_TOUR') &&
+              SUNBURST_RELICS.map((relic) => {
+                if (simState.coastal.relics.includes(relic.id)) return null;
+                const [x, z] = worldToRadar(relic.x, relic.z);
+                return <circle key={relic.id} cx={x} cy={z} r={1.28} fill="#f9d584" opacity={0.78} />;
+              })}
+
             {activeGameMode === 'GRAND_PRIX' && (
               <circle cx={cpRx} cy={cpRz} r={3.5} fill="#fbbf24" />
             )}
@@ -2449,19 +2503,35 @@ export function HUD({ hud, onSelectMode }: Props) {
 
           )}
           {showQuickBar && !(touchUi && activeGameMode === 'BATTLE_ROYALE' && simState.brResult === 'OUT') && (
-            <div className={`wh-hud-glass wh-quickbar ${activeGameMode === 'FREE_ROAM' ? 'wh-quickbar-compact' : ''}`}>
+            expandQuickBar ? <div className={`wh-hud-glass wh-quickbar ${activeGameMode === 'FREE_ROAM' ? 'wh-quickbar-compact' : ''}`}>
               {renderQuickBar(touchUi || activeGameMode === 'FREE_ROAM')}
-            </div>
+            </div> : <button type="button" className="wh-weapon-chip wh-hud-glass" title={activeSpec.shortName}
+              aria-label={`Show loadout · ${activeSpec.shortName}`} onClick={() => {
+                simState.weaponSelectUntil = coastalNow() + 4;
+                setUiTick((n) => n + 1);
+              }}>
+              <Crosshair size={15} />
+            </button>
           )}
         </div>
       )}
+
+      {scoped && <div className="wh-scope-view" role="region" aria-label="Coastal scope">
+        <div className="wh-scope-lens" aria-hidden="true"><span /><i /></div>
+        <button type="button" className="wh-scope-exit" onClick={() => {
+          closeScope();
+          setUiTick((n) => n + 1);
+        }}>
+          {scoped}<span>{touchUi ? 'Close scope' : 'E / Esc to exit'}</span>
+        </button>
+      </div>}
 
       {/* 8. MOBILE TOUCH CONTROLS OVERLAY */}
       <MobileControls
         mode={hud.mode}
         vehicleHp={vehicleHp}
         onSelectMode={onSelectMode}
-        visible={touchUi && !isStartMenuOpen && !isCustomizerOpen && !controlsOpen &&
+        visible={touchUi && !activityBusy && !isStartMenuOpen && !isCustomizerOpen && !controlsOpen &&
           !(activeGameMode === 'BATTLE_ROYALE' && simState.brResult === 'OUT')}
       />
     </div>

@@ -11,7 +11,10 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { simState, GameHudSnapshot, WEAPON_SPECS, freshAircraftDamage, COASTAL_CHARACTERS, requestGamePointerLock, type AircraftDamageStage, type CoastalCharacter, type CharacterCustomization } from '../game/store';
 import { getTerrainHeight, getTravelHeight, getWaveHeight, marineRampHeight, sampleHullBuoyancy, isConstructionClosed, islandTwoRadius, CONSTRUCTION_ISLAND, LANDMARKS, RouletteOutcome, AMUSEMENT_PARK_RIDES, sampleAmusementRidePose, type AmusementRideId } from '../game/worldMath';
-import { coastalBurst, coastalNow, coastalPrompt, hydroBoost, strikeDuck } from '../game/coastalPlay';
+import {
+  closeScope, coastalBurst, coastalNow, coastalPrompt, collectNearbyRelic,
+  driveThroughTurboPad, flyThroughHoop, hydroBoost, stepZipline, strikeDuck,
+} from '../game/coastalPlay';
 import { crossesHydroRing, HYDRO_RINGS, TRAMPOLINES, trampolineLaunchSpeed, TRAMPOLINE_RADIUS } from '../game/quirky';
 import { aircraftPowerInput, fixedWingStep, hoverStrafe } from '../game/flight';
 import { crossesRaceGate } from '../game/grandPrix';
@@ -665,6 +668,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
   const selectWeaponSlot = (idx: number) => {
     const safeIdx = ((idx % WEAPON_SPECS.length) + WEAPON_SPECS.length) % WEAPON_SPECS.length;
     simState.activeWeaponIdx = safeIdx;
+    simState.weaponSelectUntil = coastalNow() + 2.2;
     const spec = WEAPON_SPECS[safeIdx];
     simState.ammo = spec.clipSize;
     simState.maxAmmo = spec.clipSize;
@@ -698,7 +702,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
 
   const fireActiveWeapon = () => {
     const foot = simState.mode === 'FOOT';
-    if (!aiming.ready || simState.activeRide || simState.shotCooldown > 0 || simState.startMenuOpen || simState.customizerOpen || simState.controlsOpen ||
+    if (!aiming.ready || simState.coastal.scope || simState.coastal.zipline || simState.activeRide || simState.shotCooldown > 0 || simState.startMenuOpen || simState.customizerOpen || simState.controlsOpen ||
         foot && (footMotion.current.swim || simState.parachuting || simState.gliding) ||
         simState.gameMode === 'BATTLE_ROYALE' && simState.brResult !== null) return;
     if (foot && construction.active && !simState.parachuting && !simState.gliding) {
@@ -1017,7 +1021,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (s.startMenuOpen || s.controlsOpen || (s.customizerOpen && e.code !== 'KeyC')) return;
+      if (simState.coastal.scope || simState.coastal.zipline || s.startMenuOpen || s.controlsOpen || (s.customizerOpen && e.code !== 'KeyC')) return;
       if (e.code === 'KeyV' && !e.repeat) {
         cycleHeroCar();
         window.dispatchEvent(new CustomEvent('hud-sync'));
@@ -1125,7 +1129,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       const wasLocked = document.pointerLockElement === canvas;
       if (wantsLock && !wasLocked) requestGamePointerLock();
       if (e.button === 0) {
-        if (simState.activeRide) return;
+        if (simState.activeRide || simState.coastal.scope || simState.coastal.zipline) return;
         if (wantsLock && !wasLocked) return;
         mouseDownRef.current = true;
         fireActiveWeapon();
@@ -1136,7 +1140,13 @@ export function VehicleDirector({ onHudUpdate }: Props) {
     };
     const applyLookDelta = (dx: number, dy: number, locked: boolean) => {
       const sensitivity = 0.0042 * simState.controlSettings.mouseSensitivity * (aiming.ads ? 0.49 : 1);
-      if (simState.activeRide) {
+      if (simState.coastal.scope) {
+        const scope = simState.coastal.scope;
+        scope.yaw = THREE.MathUtils.clamp(scope.yaw - dx * sensitivity * 0.45, -0.95, 0.95);
+        scope.pitch = THREE.MathUtils.clamp(scope.pitch + dy * sensitivity * 0.45, -0.45, 0.5);
+        return;
+      }
+      if (simState.activeRide || simState.coastal.zipline) {
         simState.orbitYaw = simState.activeRide === 'COASTER'
           ? THREE.MathUtils.clamp(simState.orbitYaw - dx * sensitivity, -1.05, 1.05)
           : simState.orbitYaw - dx * sensitivity;
@@ -1160,7 +1170,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       const drag = mouseOrbitRef.current;
       if (document.pointerLockElement === canvasEl) return;
       if (s.startMenuOpen || s.customizerOpen || s.controlsOpen || e.pointerType !== 'mouse') return;
-      if (!drag && (simState.cameraView !== 1 || (e.target as HTMLElement | null)?.tagName !== 'CANVAS')) return;
+      if (!drag && (!simState.coastal.scope && simState.cameraView !== 1 || (e.target as HTMLElement | null)?.tagName !== 'CANVAS')) return;
       const dx = drag ? e.clientX - drag.x : e.movementX;
       const dy = drag ? e.clientY - drag.y : e.movementY;
       applyLookDelta(dx, dy, false);
@@ -2085,6 +2095,9 @@ export function VehicleDirector({ onHudUpdate }: Props) {
 
     const now = coastalNow();
     const coastalPlay = !isMenuOpen && (simState.gameMode === 'FREE_ROAM' || simState.gameMode === 'WORLD_TOUR');
+    if (isMenuOpen) closeScope();
+    const hanging = simState.mode === 'FOOT' && Boolean(simState.coastal.zipline);
+    const scoped = simState.coastal.scope;
     const prizeBoost = coastalPlay && now < simState.coastal.speedUntil;
     let speedKmh = 0;
     let activePos = simState.playerPos;
@@ -2110,15 +2123,25 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       const player = simState.playerPos;
       previous.copy(player);
       footStart.current.copy(player);
-      const aim = !isCustomizerOpen && !simState.activeRide && (simState.cameraView === 1 || aiming.ads || construction.pickaxe || construction.active || simState.firingTimer > 0 ||
+      const aim = !isCustomizerOpen && !hanging && !scoped && !simState.activeRide && (simState.cameraView === 1 || aiming.ads || construction.pickaxe || construction.active || simState.firingTimer > 0 ||
         simState.gameMode === 'BATTLE_ROYALE' && !simState.gliding && !simState.parachuting);
       const motion = footMotion.current;
       const velocity = simState.playerVel;
       const verticalBefore = velocity.y;
       let groundY = walkingSurface(player) + 0.08;
-      if (simState.parachuting || simState.activeRide) motion.swim = false;
+      if (simState.parachuting || simState.activeRide || hanging || scoped) motion.swim = false;
 
-      if (simState.activeRide) {
+      if (hanging) {
+        const ridePosition = stepZipline(isMenuOpen ? 0 : dt);
+        if (ridePosition) {
+          player.set(ridePosition.x, ridePosition.y, ridePosition.z);
+          velocity.set(0, 0, 0);
+          simState.playerYaw = ridePosition.yaw;
+          speedKmh = Math.round(Math.min(82, player.distanceTo(previous) * 3.6 / Math.max(dt, 0.001)));
+        }
+      } else if (scoped) {
+        velocity.set(0, 0, 0);
+      } else if (simState.activeRide) {
         const ridePose = sampleAmusementRidePose(simState.activeRide, t);
         activeRidePose = ridePose;
         const rideMoved = player.distanceTo(ridePose.pos);
@@ -2342,7 +2365,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       const movedX = player.x - footStart.current.x;
       const movedZ = player.z - footStart.current.z;
       const travel = Math.hypot(movedX, movedZ);
-      const stepSpeed = !isCustomizerOpen && !simState.activeRide && groundedNow ? Math.min(8, travel / Math.max(0.001, dt)) : 0;
+      const stepSpeed = !isCustomizerOpen && !hanging && !scoped && !simState.activeRide && groundedNow ? Math.min(8, travel / Math.max(0.001, dt)) : 0;
       motion.speed = THREE.MathUtils.damp(motion.speed, stepSpeed, stepSpeed > motion.speed ? 13 : 19, dt);
       if (travel > 0.004 && stepSpeed > 0) {
         const sampleX = (movedX * Math.cos(activeYaw) - movedZ * Math.sin(activeYaw)) / travel;
@@ -2365,7 +2388,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         sprinting: boost, swimWave: swimWaveNow,
         airborne: isCustomizerOpen || motion.swim ? undefined : simState.parachuting ? 'parachute' as const :
           simState.gliding ? 'glide' as const : motion.airborne ? 'jump' as const : undefined,
-        ridePose: simState.activeRide ?? undefined,
+        ridePose: hanging ? 'ZIPLINE' as const : simState.activeRide ?? undefined,
         fallSpeed: simState.playerVel.y, landing: motion.landing, aim: aim && groundedNow ? 1 : 0,
         recoil: simState.firingTimer / 0.13,
         emote: simState.lobbyEmoteTimer,
@@ -2611,6 +2634,13 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       car.x += (Math.sin(yaw) * impactSpeed + Math.cos(yaw) * ride.lateral + flow.x * (1 - grip) * 6.5) * dt;
       car.z += (Math.cos(yaw) * impactSpeed - Math.sin(yaw) * ride.lateral + flow.z * (1 - grip) * 6.5) * dt;
       applyWorldCollisions(car, previous, 'CAR');
+      if (coastalPlay && !simState.vehicleWrecked && ride.grounded) {
+        const boosted = driveThroughTurboPad(previous, car, simState.carSpeed, now);
+        if (boosted !== simState.carSpeed) {
+          simState.carSpeed = boosted;
+          ride.boost = Math.max(ride.boost, 1.25);
+        }
+      }
 
       const ground = walkingSurface(car, 0.49) + 0.085;
       const wave = getWaveHeight(car.x, car.z, t) + simState.tideOffset;
@@ -2903,6 +2933,13 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         simState.planePitch = THREE.MathUtils.damp(simState.planePitch, -0.16, thinningAir * 1.45, dt);
       }
 
+      if (coastalPlay && !wrecked && !onPad && flyThroughHoop(previous, plane, now)) {
+        const yaw = simState.planeYaw;
+        const boostSpeed = helicopter ? 12 : 22;
+        simState.planeVel.x += Math.sin(yaw) * boostSpeed;
+        simState.planeVel.z += Math.cos(yaw) * boostSpeed;
+        simState.planeSpeed += boostSpeed;
+      }
       simState.playerPos.copy(simState.planePos);
       speedKmh = Math.round(simState.planeSpeed * 3.6);
       activePos = simState.planePos;
@@ -2946,7 +2983,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
 
     // Sync Meshes & Vehicle Articulation
     if (playerRef.current) {
-      playerRef.current.visible = isStartMenuOpen || simState.mode === 'FOOT' && simState.cameraView !== 1;
+      playerRef.current.visible = isStartMenuOpen || simState.mode === 'FOOT' && simState.cameraView !== 1 && !scoped;
       if (!isStartMenuOpen) {
         playerRef.current.position.copy(simState.playerPos);
         playerRef.current.rotation.y = simState.playerYaw;
@@ -3253,6 +3290,9 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       contrailRightRef.current.scale.set(1, 1, contrailScale * (1 + Math.cos(t * 24) * 0.08));
     }
 
+    if (coastalPlay && simState.mode === 'FOOT' && !hanging && !scoped &&
+        !simState.activeRide && !simState.parachuting && !simState.gliding) collectNearbyRelic(activePos);
+
     // Chip & Aerial Ring Collection (skip while on Lobby start menu)
     if (!isStartMenuOpen) {
       for (const c of simState.chipNodes) {
@@ -3447,6 +3487,26 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       }
     } else if (
       simState.mode === 'FOOT' &&
+      scoped
+    ) {
+      if (coasterFpvCockpitRef.current) coasterFpvCockpitRef.current.visible = false;
+      if (worldPick.current) worldPick.current.visible = false;
+      const { site, yaw, pitch } = scoped;
+      const eye = new THREE.Vector3(site.x, site.y + 1.51, site.z);
+      const target = new THREE.Vector3(site.target.x, site.target.y, site.target.z).sub(eye);
+      const heading = Math.atan2(target.x, target.z);
+      const azimuth = heading + yaw;
+      const elevation = Math.atan2(target.y, Math.hypot(target.x, target.z)) - pitch;
+      eye.x += Math.sin(heading) * 0.53;
+      eye.z += Math.cos(heading) * 0.53;
+      target.set(Math.sin(azimuth) * Math.cos(elevation), Math.sin(elevation), Math.cos(azimuth) * Math.cos(elevation));
+      state.camera.position.lerp(eye, 1 - Math.exp(-12 * dt));
+      state.camera.lookAt(state.camera.position.clone().addScaledVector(target, 100));
+      if (state.camera instanceof THREE.PerspectiveCamera) {
+        state.camera.fov = THREE.MathUtils.damp(state.camera.fov, 24, 8, dt);
+        state.camera.updateProjectionMatrix();
+      }
+    } else if (
       simState.activeRide === 'COASTER' &&
       simState.cameraView === 1 &&
       activeRidePose?.tangent &&
@@ -3500,7 +3560,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
     } else {
       if (coasterFpvCockpitRef.current) coasterFpvCockpitRef.current.visible = false;
       const isPara = simState.mode === 'FOOT' && simState.parachuting;
-      const isRiding = simState.mode === 'FOOT' && Boolean(simState.activeRide);
+      const isRiding = simState.mode === 'FOOT' && (Boolean(simState.activeRide) || hanging);
       const ferris = isRiding && simState.activeRide === 'FERRIS';
       const first = simState.cameraView === 1;
       const isCruiseShip = simState.mode === 'BOAT' && activeBoatIdxRef.current === 1;
@@ -3541,7 +3601,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       const carSlipCam = simState.mode === 'CAR' ? suspension.current.slip * 0.55 : 0;
       const yaw = (ferris ? (first ? -1 : 1) * Math.PI / 2 : activeYaw) - carSlipCam + orbit.yaw - (simState.mode === 'PLANE' ? simState.planeRoll * 0.27 : 0);
       const inFlight = simState.mode === 'PLANE';
-      const aim = aiming.ads && !construction.active && !construction.pickaxe;
+      const aim = !hanging && aiming.ads && !construction.active && !construction.pickaxe;
       cameraBlend.current = THREE.MathUtils.damp(cameraBlend.current, first ? 1 : 0, 15, dt);
       adsBlend.current = THREE.MathUtils.damp(adsBlend.current, aim ? 1 : 0, 14, dt);
       state.camera.near = first ? 0.035 : 0.22;
@@ -3635,7 +3695,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       // Speed-reactive dynamic FOV (60° -> 73° at high speed/boost)
       if (state.camera instanceof THREE.PerspectiveCamera) {
         const driftPunch = simState.mode === 'CAR' ? Math.min(1, suspension.current.boost * 2.2) * 3.5 : 0;
-        const targetFov = 60 + close * 3 + Math.min(13, (speedKmh / 160) * 13) + driftPunch - adsBlend.current * 20;
+        const targetFov = 60 + close * 3 + Math.min(13, (speedKmh / 160) * 13) + driftPunch + (inFlight && now < simState.coastal.skyBoostUntil ? 6 : 0) - adsBlend.current * 20;
         if (Math.abs(state.camera.fov - targetFov) > 0.05) {
           state.camera.fov = THREE.MathUtils.lerp(state.camera.fov, targetFov, Math.min(1, 8 * dt));
         }
@@ -3659,22 +3719,22 @@ export function VehicleDirector({ onHudUpdate }: Props) {
     reticleRay.current.setFromCamera(AIM_CENTER, state.camera);
     aiming.origin.copy(reticleRay.current.ray.origin);
     aiming.direction.copy(reticleRay.current.ray.direction);
-    aiming.ready = !isMenuOpen;
+    aiming.ready = !isMenuOpen && !scoped && !hanging;
     aiming.thirdPerson = simState.cameraView !== 1;
     aiming.spread = THREE.MathUtils.damp(aiming.spread, Math.min(13, speedKmh * 0.19 + simState.firingTimer * 30) *
       (aiming.ads ? 0.36 : 1), 14, dt);
-    construction.preview = !isMenuOpen && simState.mode === 'FOOT' && !simState.parachuting && !simState.gliding && construction.active
+    construction.preview = !isMenuOpen && !scoped && !hanging && simState.mode === 'FOOT' && !simState.parachuting && !simState.gliding && construction.active
       ? planBuild(buildPoint(), simState.playerPos)
       : null;
     const swing = aiming.pickSwing > 0 ? Math.sin((1 - aiming.pickSwing / 0.5) * Math.PI) : 0;
     if (worldPick.current) {
-      worldPick.current.visible = !isMenuOpen && simState.cameraView !== 1 && construction.pickaxe && !construction.active &&
+      worldPick.current.visible = !isMenuOpen && !scoped && !hanging && simState.cameraView !== 1 && construction.pickaxe && !construction.active &&
         !footMotion.current.swim && !simState.parachuting && !simState.gliding;
       worldPick.current.rotation.set(-0.93 + 1.85 * swing, 0.08, -0.54 + 0.43 * swing);
     }
     const viewRoot = viewModel.current;
     if (viewRoot) {
-      viewRoot.visible = !isMenuOpen && simState.cameraView === 1 && simState.mode === 'FOOT' && !simState.activeRide &&
+      viewRoot.visible = !isMenuOpen && !scoped && !hanging && simState.cameraView === 1 && simState.mode === 'FOOT' && !simState.activeRide &&
         !footMotion.current.swim && !simState.parachuting && !simState.gliding && !construction.active;
       if (viewRoot.visible) {
         const weapon = weaponMeshesRef.current[simState.activeWeaponIdx];
@@ -3714,7 +3774,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       }
 
       let nearbyRide: AmusementRideId | null = null;
-      if (simState.mode === 'FOOT' && !simState.activeRide) for (const ride of AMUSEMENT_PARK_RIDES) {
+      if (simState.mode === 'FOOT' && !hanging && !scoped && !simState.activeRide) for (const ride of AMUSEMENT_PARK_RIDES) {
         if (Math.hypot(activePos.x - ride.x, activePos.z - ride.z) < ride.boardRadius) {
           nearbyRide = ride.id;
           break;
@@ -3754,6 +3814,9 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         discovery: now < simState.coastal.discoveryUntil ? simState.coastal.discovery : undefined,
         postcardCount: simState.coastal.postcards.length,
         coastalPrompt: coastalPlay ? coastalPrompt() : undefined,
+        scopeName: scoped?.site.name,
+        ziplining: hanging,
+        loadoutExpanded: now < simState.weaponSelectUntil,
         fps: currentFps.current,
         gliding: simState.gliding,
         activeCheckpoint: simState.activeCheckpoint,

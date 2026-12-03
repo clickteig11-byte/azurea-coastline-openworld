@@ -2,6 +2,7 @@ import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { LOBBY_THEMES } from '../game/lobbyThemes';
+import { createModernConcreteSteelPBR } from './Textures';
 import { simState } from '../game/store';
 
 export const lobbyStage = { x: 262, y: 3.4, z: -178, yaw: 1.72 };
@@ -31,6 +32,13 @@ export function LobbyStage() {
   const balustradeLedMatRef = useRef<THREE.MeshStandardMaterial>(null);
 
   const targetColor = useMemo(() => new THREE.Color(), []);
+  const vitrine = useMemo(() => {
+    const { roughnessMap } = createModernConcreteSteelPBR();
+    const bronze = new THREE.MeshStandardMaterial({ color: '#987854', metalness: 0.82, roughness: 0.43, roughnessMap });
+    const smoke = new THREE.MeshPhysicalMaterial({ color: '#5a7076', metalness: 0.24, roughness: 0.17,
+      transparent: true, opacity: 0.28, clearcoat: 1, depthWrite: false });
+    return { bronze, smoke };
+  }, []);
 
   useFrame(({ clock }, rawDelta) => {
     if (!stage.current) return;
@@ -242,35 +250,43 @@ export function LobbyStage() {
         ))}
       </group>
 
-      {/* 5. LEFT FOREGROUND STATION: Tactical Expedition Crate & Arsenal Display Table ([-2.25, 0.02, -1.95]) */}
-      <group position={[-2.25, 0.02, -1.95]} rotation={[0, 0.42, 0]}>
-        {/* Brushed Steel & Teak Expedition Table */}
-        <mesh position={[0, 0.34, 0]} receiveShadow>
-          <boxGeometry args={[1.55, 0.68, 0.86]} />
-          <meshStandardMaterial color="#1e293b" metalness={0.62} roughness={0.38} />
+      <group position={[-2.52, 0.02, -1.95]} rotation-y={0.42} name="Expedition display vitrine">
+        {[-0.62, 0.62].map((x) => (
+          <mesh key={x} position={[x, 0.25, 0]} material={vitrine.bronze} castShadow receiveShadow>
+            <boxGeometry args={[0.095, 0.48, 0.56]} />
+          </mesh>
+        ))}
+        <mesh position={[0, 0.485, 0]} material={vitrine.bronze} castShadow receiveShadow>
+          <boxGeometry args={[1.77, 0.105, 0.86]} />
         </mesh>
-        <mesh position={[0, 0.7, 0]} receiveShadow>
-          <boxGeometry args={[1.64, 0.06, 0.94]} />
-          <meshStandardMaterial color="#7c5637" roughness={0.65} metalness={0.12} />
+        <mesh position={[0, 0.55, 0]} receiveShadow>
+          <boxGeometry args={[1.62, 0.025, 0.73]} />
+          <meshStandardMaterial color="#24312f" roughness={0.95} />
         </mesh>
-        {/* Tactical Supply Crate & Ammo Case */}
-        <mesh position={[-0.38, 0.88, 0.04]} castShadow>
-          <boxGeometry args={[0.56, 0.32, 0.44]} />
-          <meshStandardMaterial color="#365314" roughness={0.62} metalness={0.24} />
+        {[-0.36, 0.36].map((z) => (
+          <mesh key={z} position={[0, 0.565, z]}>
+            <boxGeometry args={[1.58, 0.008, 0.012]} />
+            <meshStandardMaterial color="#d8b57a" emissive="#d4a270" emissiveIntensity={0.89} />
+          </mesh>
+        ))}
+        <mesh position={[-0.38, 0.59, -0.03]} rotation-y={0.17} material={vitrine.bronze}>
+          <boxGeometry args={[0.47, 0.046, 0.45]} />
         </mesh>
-        <mesh position={[-0.38, 0.96, 0.04]}>
-          <boxGeometry args={[0.58, 0.05, 0.46]} />
-          <meshStandardMaterial color="#eab308" metalness={0.72} roughness={0.28} />
+        <mesh position={[-0.38, 0.627, -0.03]} rotation-y={0.17}>
+          <cylinderGeometry args={[0.13, 0.14, 0.035, 28]} />
+          <meshStandardMaterial color="#7b9b9e" metalness={0.49} roughness={0.2} />
         </mesh>
-        {/* Illuminated Weapon Display Cradle Pillar */}
-        <mesh position={[0.36, 0.86, 0]}>
-          <boxGeometry args={[0.62, 0.26, 0.38]} />
-          <meshStandardMaterial color="#0f172a" metalness={0.78} roughness={0.24} />
+        {[0, 1, 2].map((index) => <mesh key={index} position={[0.31 + index * 0.04, 0.587 + index * 0.015, index * -0.02]}
+          rotation-y={-0.11 - index * 0.07}>
+          <boxGeometry args={[0.5, 0.015, 0.31]} />
+          <meshStandardMaterial color={index === 2 ? '#d3c095' : '#70796c'} roughness={0.91} />
+        </mesh>)}
+        <mesh position={[0, 0.645, 0]} material={vitrine.smoke}>
+          <boxGeometry args={[1.71, 0.185, 0.79]} />
         </mesh>
-        <mesh position={[0.36, 1.0, 0]}>
-          <boxGeometry args={[0.54, 0.025, 0.28]} />
-          <meshStandardMaterial color="#e5c384" emissive="#fb923c" emissiveIntensity={0.65} metalness={0.85} roughness={0.2} />
-        </mesh>
+        {[-0.38, 0.38].map((z) => <mesh key={z} position={[0, 0.746, z]} material={vitrine.bronze}>
+          <boxGeometry args={[1.72, 0.026, 0.027]} />
+        </mesh>)}
       </group>
 
       {/* Coastal Glass & Bronze Balustrade along Water's Edge */}

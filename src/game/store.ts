@@ -1,3 +1,4 @@
+import type { CoastalScope, FinaleState, RelicId, SkyCombo, ZiplineId } from './worldActivities';
 import * as THREE from 'three';
 import { AIM_MODES, RETICLES, type AimMode, type Reticle } from './aim';
 import type { LobbyFocusId, LobbyTabId, LobbyThemeId } from './lobbyThemes';
@@ -919,6 +920,9 @@ export interface GameHudSnapshot {
   discovery?: Discovery;
   postcardCount?: number;
   coastalPrompt?: string;
+  scopeName?: string;
+  ziplining?: boolean;
+  loadoutExpanded?: boolean;
   fps: number;
   gliding: boolean;
   activeCheckpoint?: number;
@@ -1090,7 +1094,17 @@ export const simState = {
   tourVisitedIds: [] as string[],
   activeRide: null as AmusementRideId | null,
   nearbyRide: null as AmusementRideId | null,
+  weaponSelectUntil: 0,
   coastal: {
+    relics: [] as readonly RelicId[],
+    completedZiplines: new Set<ZiplineId>(),
+    zipline: null as { id: ZiplineId; elapsed: number } | null,
+    scope: null as { site: CoastalScope; yaw: number; pitch: number } | null,
+    skyCombo: { visited: [], until: 0 } as SkyCombo,
+    skyBoostUntil: 0,
+    turboReadyAt: new Map<string, number>(),
+    turboUntil: 0,
+    finale: { startedAt: 0, activeUntil: 0, readyAt: 0 } as FinaleState,
     postcards: [] as readonly PostcardId[],
     discovery: undefined as Discovery | undefined,
     discoveryUntil: 0,
@@ -1105,8 +1119,8 @@ export const simState = {
     wheelFrom: 0,
     wheelTo: 0,
     prize: null as Prize | null,
-    reaction: { x: 0, z: 0, until: 0, id: 0, kind: 'emote' as 'emote' | 'honk' | 'photo' },
-    burst: { x: 0, y: 0, z: 0, until: 0, id: 0, kind: 'spring' as 'spring' | 'ball' | 'jackpot' | 'performer' },
+    reaction: { x: 0, z: 0, until: 0, id: 0, kind: 'emote' as 'emote' | 'honk' | 'photo' | 'finale' },
+    burst: { x: 0, y: 0, z: 0, until: 0, id: 0, kind: 'spring' as 'spring' | 'ball' | 'jackpot' | 'performer' | 'relic' },
     flashUntil: 0,
   },
   gliding: false,
@@ -1237,6 +1251,7 @@ export function requestGamePointerLock() {
 }
 
 export function boardAmusementRide(ride: AmusementRideId) {
+  if (simState.coastal.zipline || simState.coastal.scope) return;
   Object.assign(simState, { activeRide: ride, nearbyRide: null, mode: 'FOOT',
     parachuting: false, gliding: false, cameraView: ride === 'COASTER' ? 1 : 0, orbitYaw: 0, orbitPitch: 0 });
   if (ride === 'COASTER') requestGamePointerLock();

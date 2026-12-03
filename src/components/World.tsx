@@ -23,7 +23,7 @@ import {
 import { VegasLandmarks } from './Landmarks';
 import {
   COAST_ROAD_HALF_WIDTH,
-  COASTAL_OVERLOOKS,
+  AZUREA_RAMPS, COASTAL_ATOLLS, COASTAL_OVERLOOKS, SOLIS_JETTY,
   coastRoadRadius,
   coastRoadOffset,
   getTerrainHeight,
@@ -31,6 +31,8 @@ import {
   MAIN_ISLAND_BOUNDS,
   NORTH_BAY_BRIDGE,
 } from '../game/worldMath';
+import { AZUREA_BOARDWALK, SOLIS_PATH } from '../game/worldActivities';
+import { BotanicalTree } from './BotanicalFoliage';
 import { cityPlots } from './City';
 import { DamageableProp } from './WorldSections';
 import { registerWorldSection } from '../game/worldDamage';
@@ -367,42 +369,54 @@ export function IslandTerrain() {
     []
   );
 
-  const geometry = useMemo(() => {
-    const geo = new THREE.PlaneGeometry(
-      MAIN_ISLAND_BOUNDS.recommendedTerrainWidth,
-      MAIN_ISLAND_BOUNDS.recommendedTerrainDepth,
-      640,
-      688
-    );
-    geo.rotateX(-Math.PI / 2);
-    geo.translate(0, 0, MAIN_ISLAND_BOUNDS.recommendedTerrainCenterZ);
-    const pos = geo.attributes.position;
-    const normals = new Float32Array(pos.count * 3);
-    const eps = 1.35;
-
-    // Sample continuous analytical C1-smooth finite-difference normals so steep banks & headlands never look faceted
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
-      const z = pos.getZ(i);
-      const h = getTerrainHeight(x, z);
-      pos.setY(i, h);
-
-      const hL = getTerrainHeight(x - eps, z);
-      const hR = getTerrainHeight(x + eps, z);
-      const hD = getTerrainHeight(x, z - eps);
-      const hU = getTerrainHeight(x, z + eps);
-      let nx = (hL - hR) / (2 * eps);
-      let ny = 1.0;
-      let nz = (hD - hU) / (2 * eps);
-      const len = Math.hypot(nx, ny, nz) || 1;
-      normals[i * 3] = nx / len;
-      normals[i * 3 + 1] = ny / len;
-      normals[i * 3 + 2] = nz / len;
+  const geometries = useMemo(() => {
+    const across = 640;
+    const along = 688;
+    const width = MAIN_ISLAND_BOUNDS.recommendedTerrainWidth;
+    const depth = MAIN_ISLAND_BOUNDS.recommendedTerrainDepth;
+    const z0 = MAIN_ISLAND_BOUNDS.recommendedTerrainCenterZ - depth / 2;
+    const dx = width / across;
+    const dz = depth / along;
+    const spans = Object.values(COASTAL_ATOLLS).map(({ x, z, radius }) => {
+      const margin = radius * 1.49;
+      return {
+        col0: Math.floor((x - margin + width / 2) / dx), col1: Math.ceil((x + margin + width / 2) / dx),
+        row0: Math.floor((z - margin - z0) / dz), row1: Math.ceil((z + margin - z0) / dz),
+      };
+    });
+    const makeTerrain = (w: number, d: number, sx: number, sz: number, x: number, z: number) => {
+      const geo = new THREE.PlaneGeometry(w, d, sx, sz).rotateX(-Math.PI / 2).translate(x, 0, z);
+      const pos = geo.attributes.position;
+      const normals = geo.attributes.normal;
+      const eps = 0.74;
+      for (let i = 0; i < pos.count; i++) {
+        const px = pos.getX(i);
+        const pz = pos.getZ(i);
+        pos.setY(i, getTerrainHeight(px, pz));
+        const nx = (getTerrainHeight(px - eps, pz) - getTerrainHeight(px + eps, pz)) / (2 * eps);
+        const nz = (getTerrainHeight(px, pz - eps) - getTerrainHeight(px, pz + eps)) / (2 * eps);
+        const len = Math.hypot(nx, 1, nz);
+        normals.setXYZ(i, nx / len, 1 / len, nz / len);
+      }
+      return geo;
+    };
+    const main = makeTerrain(width, depth, across, along, 0, z0 + depth / 2);
+    const source = main.index!.array;
+    const indices = new Uint32Array(source.length);
+    let count = 0;
+    for (let row = 0; row < along; row++) for (let col = 0; col < across; col++) {
+      if (spans.some((p) => col >= p.col0 && col < p.col1 && row >= p.row0 && row < p.row1)) continue;
+      const offset = (row * across + col) * 6;
+      for (let i = 0; i < 6; i++) indices[count++] = source[offset + i];
     }
-
-    geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
-    return geo;
+    main.setIndex(new THREE.BufferAttribute(indices.subarray(0, count), 1));
+    return [main, ...spans.map(({ col0, col1, row0, row1 }) =>
+      makeTerrain((col1 - col0) * dx, (row1 - row0) * dz, (col1 - col0) * 3, (row1 - row0) * 3,
+        (col0 + col1) * dx / 2 - width / 2, z0 + (row0 + row1) * dz / 2))];
   }, []);
+  const material = useMemo(() => new THREE.ShaderMaterial({
+    vertexShader: terrainVertexShader, fragmentShader: terrainFragmentShader, uniforms, lights: true,
+  }), [uniforms]);
 
   useFrame((state, dt) => {
     uniforms.uTime.value = state.clock.elapsedTime;
@@ -432,14 +446,7 @@ export function IslandTerrain() {
   return (
     <>
       <WorldRimLighting />
-      <mesh geometry={geometry} receiveShadow>
-        <shaderMaterial
-          vertexShader={terrainVertexShader}
-          fragmentShader={terrainFragmentShader}
-          uniforms={uniforms}
-          lights
-        />
-      </mesh>
+      {geometries.map((geometry) => <mesh key={geometry.uuid} geometry={geometry} material={material} receiveShadow />)}
       <InstancedGrassMeadows parentUniforms={uniforms} />
     </>
   );
@@ -497,6 +504,7 @@ const grassFragmentShader = /* glsl */ `
   uniform vec3 uAmbientCol;
   uniform vec3 uHorizonCol;
   uniform vec3 uCameraPos;
+  uniform float uSeaOats;
   varying float vBladeH;
   varying float vWind;
   varying float vFlatten;
@@ -512,6 +520,7 @@ const grassFragmentShader = /* glsl */ `
       vec3 bloomCol = flowerHash > 0.992 ? vec3(0.92, 0.56, 0.68) : vec3(0.92, 0.80, 0.34);
       tipBase = mix(tipBase, bloomCol, smoothstep(0.78, 0.96, vBladeH) * 0.72);
     }
+    tipBase = mix(tipBase, vec3(0.73, 0.49, 0.19), uSeaOats * smoothstep(0.63, 0.88, vBladeH));
     vec3 albedo = mix(rootCol, midCol, smoothstep(0.0, 0.52, vBladeH));
     albedo = mix(albedo, tipBase, smoothstep(0.42, 1.0, vBladeH));
 
@@ -535,7 +544,8 @@ const grassFragmentShader = /* glsl */ `
 function InstancedGrassMeadows({ parentUniforms }: { parentUniforms: Record<string, THREE.IUniform> }) {
   const meshRef = useRef<THREE.InstancedMesh>(null);
 
-  const { bladeGeo, matrices } = useMemo(() => {
+  const oatRef = useRef<THREE.InstancedMesh>(null);
+  const { bladeGeo, matrices, oatsGeo, oats } = useMemo(() => {
     // 7 intersecting tapered curved blades per clump (35 vertices total) for lush meadow density
     const positions: number[] = [];
     const uvs: number[] = [];
@@ -689,26 +699,81 @@ function InstancedGrassMeadows({ parentUniforms }: { parentUniforms: Record<stri
       mats.push(dummy.matrix.clone());
     }
 
-    return { bladeGeo: geo, matrices: mats };
+    const oats: THREE.Matrix4[] = [];
+    const path = SOLIS_PATH.slice(1).map(([x, z], i) => {
+      const [x0, z0] = SOLIS_PATH[i];
+      const dx = x - x0, dz = z - z0;
+      return { x0, z0, dx, dz, length2: dx * dx + dz * dz };
+    });
+    for (const atoll of Object.values(COASTAL_ATOLLS)) {
+      for (let i = 0; i < 4400; i++) {
+        const angle = rand() * Math.PI * 2;
+        const r = Math.sqrt(rand()) * atoll.radius * 0.94;
+        const x = atoll.x + Math.sin(angle) * r;
+        const z = atoll.z + Math.cos(angle) * r;
+        const y = getTerrainHeight(x, z);
+        if (y <= 2.2) continue;
+        if (atoll === COASTAL_ATOLLS.solis) {
+          if (Math.hypot(x - 430, z - 340) < 6 || Math.hypot(x - 451, z - 322) < 6 ||
+              Math.hypot(x - 466, z - 369) < 5 || (x > SOLIS_JETTY.x - 2 && Math.abs(z - SOLIS_JETTY.z) < 4)) continue;
+          if (path.some(({ x0, z0, dx, dz, length2 }) => {
+            const t = THREE.MathUtils.clamp(((x - x0) * dx + (z - z0) * dz) / length2, 0, 1);
+            return Math.hypot(x - x0 - dx * t, z - z0 - dz * t) < 1.85;
+          })) continue;
+        } else if (AZUREA_RAMPS.some((ramp) => Math.abs(x - ramp.x) < ramp.width * 0.5 + 2 && z < ramp.z + ramp.length + 8)
+          || (Math.abs(x - AZUREA_BOARDWALK.x) < 5 && Math.abs(z - AZUREA_BOARDWALK.z) < 8)) continue;
+        const clump = Math.sin(x * 0.45 + Math.sin(z * 0.28)) * Math.cos(z * 0.34 - x * 0.22);
+        if (clump < -0.3 && rand() < 0.76) continue;
+        dummy.position.set(x, y - 0.05, z);
+        dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+        const size = 0.53 + rand() * 0.6;
+        dummy.scale.set(size, size * (0.63 + rand() * 0.57), size);
+        dummy.updateMatrix();
+        (clump > 0.53 && i % 4 === 0 ? oats : mats).push(dummy.matrix.clone());
+      }
+    }
+    const oatVertices: number[] = [];
+    const oatUVs: number[] = [];
+    for (let axis = 0; axis < 2; axis++) for (let stalk = -1; stalk <= 1; stalk++) {
+      const x = stalk * 0.15;
+      const h = 1.18 + stalk * 0.17;
+      const strip = (low: number, high: number, width: number, tip: number) => {
+        for (const [s, y, o] of [[-width, low, 0], [width, low, 1], [-tip, high, 0], [-tip, high, 0], [width, low, 1], [tip, high, 1]]) {
+          const offset = x + s + stalk * y * 0.15;
+          oatVertices.push(axis ? offset * 0.51 : offset, y, axis ? offset : 0.06 * Math.sin(y * 3));
+          oatUVs.push(o, y / h);
+        }
+      };
+      strip(0, h * 0.73, 0.014, 0.012);
+      strip(h * 0.71, h * 0.89, 0.03, 0.078);
+      strip(h * 0.89, h, 0.078, 0.012);
+    }
+    const oatsGeo = new THREE.BufferGeometry();
+    oatsGeo.setAttribute('position', new THREE.Float32BufferAttribute(oatVertices, 3));
+    oatsGeo.setAttribute('uv', new THREE.Float32BufferAttribute(oatUVs, 2));
+    return { bladeGeo: geo, matrices: mats, oatsGeo, oats };
   }, []);
 
   useEffect(() => {
-    const mesh = meshRef.current;
-    if (!mesh) return;
-    matrices.forEach((mat, i) => mesh.setMatrixAt(i, mat));
-    mesh.instanceMatrix.needsUpdate = true;
-  }, [matrices]);
+    for (const [mesh, transforms] of [[meshRef.current, matrices], [oatRef.current, oats]] as const) {
+      if (!mesh) continue;
+      transforms.forEach((transform, i) => mesh.setMatrixAt(i, transform));
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+  }, [matrices, oats]);
 
-  return (
+  const grassUniforms = useMemo(() => ({ ...parentUniforms, uSeaOats: { value: 0 } }), [parentUniforms]);
+  const oatUniforms = useMemo(() => ({ ...parentUniforms, uSeaOats: { value: 1 } }), [parentUniforms]);
+  return <>
     <instancedMesh ref={meshRef} args={[bladeGeo, undefined, matrices.length]} frustumCulled={false}>
-      <shaderMaterial
-        vertexShader={grassVertexShader}
-        fragmentShader={grassFragmentShader}
-        uniforms={parentUniforms}
-        side={THREE.DoubleSide}
-      />
+      <shaderMaterial vertexShader={grassVertexShader} fragmentShader={grassFragmentShader}
+        uniforms={grassUniforms} side={THREE.DoubleSide} />
     </instancedMesh>
-  );
+    <instancedMesh ref={oatRef} args={[oatsGeo, undefined, oats.length]} frustumCulled={false}>
+      <shaderMaterial vertexShader={grassVertexShader} fragmentShader={grassFragmentShader}
+        uniforms={oatUniforms} side={THREE.DoubleSide} />
+    </instancedMesh>
+  </>;
 }
 
 export function LuxuryCruiseShip({
@@ -940,7 +1005,6 @@ export function VegasStripDetails() {
   const mistRef = useRef<THREE.Mesh>(null);
   const checkpointGateRef = useRef<THREE.Group>(null);
   const chevronRef = useRef<THREE.Group>(null);
-  const gatePulseRef = useRef<THREE.Mesh>(null);
   const stormWallRef = useRef<THREE.Mesh>(null);
   const stormRingRef = useRef<THREE.Mesh>(null);
   const lootCratesGroupRef = useRef<THREE.Group>(null);
@@ -1277,10 +1341,6 @@ export function VegasStripDetails() {
       chevronRef.current.position.y = 11.8 + Math.sin(t * 4.2) * 0.55;
       chevronRef.current.rotation.y = t * 2.0;
     }
-    if (gatePulseRef.current) {
-      const s = 0.96 + 0.08 * Math.sin(t * 5.0);
-      gatePulseRef.current.scale.set(s, 1, s);
-    }
     const showCombat = simState.brActive && simState.gameMode === 'BATTLE_ROYALE';
     const sr = simState.stormRadius ?? 235;
     if (stormWallRef.current) {
@@ -1337,10 +1397,10 @@ export function VegasStripDetails() {
 
   // Sidewalk Z segments along Grand Central Avenue (split cleanly at z = -120, 0, +80 cross-streets)
   const grandAveSidewalkSegments: [number, number][] = [
-    [-205, -132],
-    [-108, -13],
-    [13, 68],
-    [92, 185],
+    [-205, -134.2],
+    [-105.8, -15.2],
+    [15.2, 65.8],
+    [94.2, 185],
   ];
 
   // Cross-Town Boulevard specs (split into West and East wings outside Grand Central Ave x = ±16)
@@ -1507,7 +1567,7 @@ export function VegasStripDetails() {
           <group key={blvd.name}>
             {/* West Wing Roadway */}
             <mesh
-              position={[westCenter, by + 0.065, blvd.z]}
+              position={[westCenter, by + 0.09, blvd.z]}
               rotation={[-Math.PI / 2, 0, 0]}
               receiveShadow
             >
@@ -1516,15 +1576,13 @@ export function VegasStripDetails() {
                 map={crossAsphaltTex}
                 roughnessMap={crossAsphaltRough}
                 roughness={0.82}
-                metalness={0.05}
-                polygonOffset
-                polygonOffsetFactor={-1}
-                polygonOffsetUnits={-1}
+                metalness={0}
+                envMapIntensity={0.12}
               />
             </mesh>
             {/* East Wing Roadway */}
             <mesh
-              position={[eastCenter, by + 0.065, blvd.z]}
+              position={[eastCenter, by + 0.09, blvd.z]}
               rotation={[-Math.PI / 2, 0, 0]}
               receiveShadow
             >
@@ -1533,23 +1591,33 @@ export function VegasStripDetails() {
                 map={crossAsphaltTex}
                 roughnessMap={crossAsphaltRough}
                 roughness={0.82}
-                metalness={0.05}
-                polygonOffset
-                polygonOffsetFactor={-1}
-                polygonOffsetUnits={-1}
+                metalness={0}
+                envMapIntensity={0.12}
               />
             </mesh>
 
+            {[-1, 1].flatMap((side) => [-1, 1].map((end) => (
+              <group key={side + ':' + end} position={[side * 18.88, by, blvd.z + end * swOffset]}>
+                <mesh position-y={0.075} castShadow receiveShadow>
+                  <boxGeometry args={[5.68, 0.21, 4.2]} />
+                  <meshStandardMaterial map={sidewalkTex} roughnessMap={sidewalkRough} roughness={0.78} />
+                </mesh>
+                <mesh position={[0, 0.106, -end * 2.0]} receiveShadow>
+                  <boxGeometry args={[5.68, 0.16, 0.38]} />
+                  <meshStandardMaterial map={limestoneTex} normalMap={limestoneNormal} roughness={0.65} />
+                </mesh>
+              </group>
+            )))}
             {/* Cross-Boulevard Sidewalks & Raised Stone Curbs (West & East Wings) */}
             {[
-              { xCenter: westCenter, len: westLen - 6 },
-              { xCenter: eastCenter, len: eastLen - 6 },
+              { xCenter: (blvd.westMin + 2 - 21.72) * 0.5, len: -21.72 - blvd.westMin - 2 },
+              { xCenter: (blvd.eastMax - 2 + 21.72) * 0.5, len: blvd.eastMax - 2 - 21.72 },
             ].map((wing, wIdx) => (
               <group key={`wing-${wIdx}`}>
                 {[-swOffset, swOffset].map((dz) => (
                   <mesh
                     key={`csw-${dz}`}
-                    position={[wing.xCenter, by + 0.1, blvd.z + dz]}
+                    position={[wing.xCenter, by + 0.12, blvd.z + dz]}
                     receiveShadow
                   >
                     <boxGeometry args={[wing.len, 0.12, 3.8]} />
@@ -1682,44 +1750,10 @@ export function VegasStripDetails() {
         </DamageableProp>
       ))}
 
-      {/* Sculpted Urban Deciduous Street Trees in Stone Sidewalk Planters along Grand Central Ave & Midtown Cross Ave */}
-      {urbanStreetTrees.map((tree, idx) => (
+      {urbanStreetTrees.map((tree) => (
         <DamageableProp key={tree.key} id={tree.key} label="Street tree" material="wood"
-          position={tree.pos} center={[0, 2, 0]} size={[0.66, 4, 0.66]}>
-          <group rotation={[0, tree.rotY, 0]} scale={tree.scale}>
-          {/* Carved Limestone Sidewalk Tree Planter Box & Soil Bed */}
-          <mesh position={[0, 0.22, 0]} castShadow receiveShadow>
-            <boxGeometry args={[2.1, 0.44, 2.1]} />
-            <meshStandardMaterial
-              map={limestoneTex}
-              normalMap={limestoneNormal}
-              roughness={0.62}
-              metalness={0.08}
-            />
-          </mesh>
-          <mesh position={[0, 0.45, 0]}>
-            <boxGeometry args={[1.76, 0.06, 1.76]} />
-            <meshStandardMaterial color="#3f2e21" roughness={0.92} />
-          </mesh>
-          {/* Dark-Brown Hardwood Trunk & Primary Forks */}
-          <mesh position={[0, 2.15, 0]} castShadow>
-            <cylinderGeometry args={[0.2, 0.34, 3.6, 10]} />
-            <meshStandardMaterial color="#4a3525" roughness={0.86} />
-          </mesh>
-          {/* 3 Clustered Dark-Emerald & Forest-Green Deciduous Canopy Spheres */}
-          <mesh position={[0, 4.75, 0]} castShadow receiveShadow>
-            <dodecahedronGeometry args={[1.95, 2]} />
-            <meshStandardMaterial color={idx % 2 === 0 ? '#166534' : '#15803d'} roughness={0.78} />
-          </mesh>
-          <mesh position={[0.78, 4.15, 0.52]} castShadow receiveShadow>
-            <dodecahedronGeometry args={[1.42, 2]} />
-            <meshStandardMaterial color="#15803d" roughness={0.8} />
-          </mesh>
-          <mesh position={[-0.72, 4.25, -0.48]} castShadow receiveShadow>
-            <dodecahedronGeometry args={[1.48, 2]} />
-            <meshStandardMaterial color="#14532d" roughness={0.82} />
-          </mesh>
-          </group>
+          position={tree.pos} center={[0, 1.92, 0]} size={[0.66, 3.84, 0.66]}>
+          <BotanicalTree yaw={tree.rotY} scale={tree.scale} />
         </DamageableProp>
       ))}
 
@@ -1831,10 +1865,6 @@ export function VegasStripDetails() {
         <mesh position={[0, 9.4, 0]}>
           <planeGeometry args={[22.4, 0.6]} />
           <meshBasicMaterial color="#22d3ee" transparent opacity={0.18} side={THREE.DoubleSide} depthWrite={false} />
-        </mesh>
-        <mesh ref={gatePulseRef} position={[0, 0.14, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <ringGeometry args={[8.5, 10.2, 36]} />
-          <meshBasicMaterial color="#22d3ee" transparent opacity={0.42} side={THREE.DoubleSide} depthWrite={false} />
         </mesh>
         <group ref={chevronRef} position={[0, 12.6, 0]}>
           <mesh rotation={[Math.PI, 0, 0]}>
