@@ -1,3 +1,5 @@
+import { MarinaBay } from './MarinaBay';
+import { BAY_RAMP } from '../game/marina';
 import { memo, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -365,7 +367,7 @@ function PilingWake({ x, z, phase }: { x: number; z: number; phase: number }) {
   </mesh>;
 }
 
-function Ramp({ ramp, index }: { ramp: typeof AZUREA_RAMPS[number]; index: number }) {
+function Ramp({ ramp, index }: { ramp: typeof AZUREA_RAMPS[number] | typeof BAY_RAMP; index: number }) {
   const { x, z, width, length } = ramp;
   const height = (forward: number) => marineRampHeight(x, z + forward) ?? 0.24;
   const surface = useMemo(() => {
@@ -663,7 +665,23 @@ function SurfVillage() {
 
 const DestinationScene = memo(function DestinationScene() {
   prepareFinishes();
-  return <><Solis /><Azurea /><SurfVillage /></>;
+  const solis = useRef<THREE.Group>(null);
+  const atoll = useRef<THREE.Group>(null);
+  const village = useRef<THREE.Group>(null);
+  useFrame(({camera}) => {
+    const {x,y,z} = camera.position;
+    const radius = 385 + Math.max(0,y)*2;
+    // Terrain stays visible at all distances. Keep props visible from aircraft.
+    solis.current!.visible = Math.hypot(x-COASTAL_ATOLLS.solis.x,z-COASTAL_ATOLLS.solis.z)<radius;
+    atoll.current!.visible = Math.hypot(x-COASTAL_ATOLLS.azurea.x,z-COASTAL_ATOLLS.azurea.z)<radius;
+    village.current!.visible = Math.hypot(x,z+458)<radius;
+  });
+  return <>
+    <group ref={solis}><Solis /></group>
+    <group ref={atoll}><Azurea /></group>
+    <group ref={village}><SurfVillage /></group>
+    <MarinaBay /><Ramp ramp={BAY_RAMP} index={0} />
+  </>;
 });
 
 export function CoastalDestinations() {

@@ -1,4 +1,5 @@
-import { CoastalPalm } from './BotanicalFoliage';
+import { Boulevard, makeBoulevard } from './Boulevard';
+import { PalmGrove } from './BotanicalFoliage';
 import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
@@ -631,11 +632,13 @@ function makeCity() {
     }
     for (const dz of [-4.5, 4.5]) add('Harbor bollard', 'metal', '#526361', [inland, y + 0.33, z + dz], [0.44, 0.76, 0.46], 70);
   }
-  return { parts, palms };
+  const district = makeBoulevard();
+  palms.push(...district.palms);
+  return { parts, palms, district };
 }
 
 export function CoastalCity() {
-  const { parts, palms } = useMemo(makeCity, []);
+  const { parts, palms, district } = useMemo(makeCity, []);
   const cityGroupRef = useRef<THREE.Group>(null);
   const glowRef = useRef(LOBBY_THEMES.SUNLIT_RIVIERA.windowGlow);
   const litMaterialsRef = useRef<{ mat: THREE.MeshStandardMaterial; isShop: boolean }[]>([]);
@@ -778,7 +781,8 @@ export function CoastalCity() {
 
   return (
     <group ref={cityGroupRef}>
-      {palms.map((palm, index) => <CoastalPalm key={index} {...palm} />)}
+      <PalmGrove palms={palms} />
+      <Boulevard district={district} />
       {batches.map(({ id, parts: batchParts, finish }) => (
         <group key={id} name={id}>
           <WorldSectionBatch parts={batchParts} finish={finish} />

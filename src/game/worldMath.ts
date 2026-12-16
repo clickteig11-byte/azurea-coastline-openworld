@@ -1,3 +1,4 @@
+import { BAY_RAMP, DOCK_Y, onMarinaDock } from './marina';
 import * as THREE from 'three';
 
 export const COAST_SUN = new THREE.Vector3(-0.61, 0.54, -0.58).normalize();
@@ -581,6 +582,8 @@ export const AZUREA_RAMPS = [
   { x: -459, z: -370, width: 12, length: 27, rise: 6.5 },
 ] as const;
 
+const MARINE_RAMPS = [...AZUREA_RAMPS, BAY_RAMP];
+
 type CoastalAtoll = typeof COASTAL_ATOLLS[keyof typeof COASTAL_ATOLLS];
 
 export function atollDistance(x: number, z: number, atoll: CoastalAtoll): number {
@@ -602,7 +605,7 @@ function atollHeight(x: number, z: number, atoll: CoastalAtoll): number {
 }
 
 export function marineRampHeight(x: number, z: number): number | undefined {
-  for (const ramp of AZUREA_RAMPS) {
+  for (const ramp of MARINE_RAMPS) {
     const progress = (z - ramp.z) / ramp.length;
     if (Math.abs(x - ramp.x) <= ramp.width / 2 && progress >= 0 && progress <= 1) {
       return 0.24 + ramp.rise * progress ** 2.4;
@@ -630,8 +633,23 @@ export function registerTravelSurface(sample: (x: number, z: number, feetY: numb
   return () => travelSurfaces.delete(sample);
 }
 
+export const avenueBlocks: [number, number][] = [
+  [-205,-134.2], [-105.8,-15.2], [15.2,65.8], [94.2,185],
+];
+
 export function getTravelHeight(x: number, z: number, feetY = Infinity): number {
   let surface = getTerrainHeight(x, z);
+  const lateral = Math.abs(x);
+  if (lateral >= 16.05 && lateral <= 26.3) {
+    for (const [start,end] of avenueBlocks) {
+      if (z < start || z > end) continue;
+      const paving = lateral <= 21.55;
+      if (!paving && (z < -173 || z > 170)) break;
+      surface = Math.max(surface, getTerrainHeight(paving ? 0 : 22, (start+end)/2) + (paving ? .18 : .158));
+      break;
+    }
+  }
+  if (onMarinaDock(x, z)) surface = Math.max(surface, DOCK_Y);
   const { minZ, maxZ, westX, eastX, boardwalkY } = SURF_VILLAGE;
   if (z >= minZ && z <= maxZ && feetY >= boardwalkY - 0.55 &&
       (Math.abs(x - westX) <= 4.1 || Math.abs(x - eastX) <= 4.1 ||

@@ -33,3 +33,46 @@ export function pedestrianContact(sweep: VehicleSweep, x: number, y: number, z: 
     side,
   };
 }
+
+// Traffic gives its current centre, yaw, speed and half-extents. Sweep both
+// oriented boxes over this step, using relative travel to catch fast passes.
+export type TrafficPose = [number,number,number,number,number,number,number];
+
+export function trafficContact(start: THREE.Vector3, end: THREE.Vector3, yaw: number,
+  width: number, length: number, traffic: TrafficPose, dt: number) {
+  const [x,y,z,angle,speed,w,h] = traffic;
+  if (Math.abs(end.y-y)>1.18 || dt<=0) return;
+  const dx=end.x-x, dz=end.z-z;
+  if (Math.abs(dx)>12 || Math.abs(dz)>12) return;
+  const ax=Math.sin(yaw), az=Math.cos(yaw), bx=Math.sin(angle), bz=Math.cos(angle);
+  const vx=end.x-start.x-bx*speed*dt, vz=end.z-start.z-bz*speed*dt;
+  let enter=-Infinity, leave=1, penetration=Infinity;
+  let ex=0, ez=0, px=0, pz=0;
+  for (const [u,v] of [[ax,az],[az,-ax],[bx,bz],[bz,-bx]]) {
+    const extent=length*Math.abs(ax*u+az*v)+width*Math.abs(az*u-ax*v)
+      +h*Math.abs(bx*u+bz*v)+w*Math.abs(bz*u-bx*v);
+    const d=dx*u+dz*v, travel=vx*u+vz*v;
+    const depth=extent-Math.abs(d);
+    if (depth<penetration) {
+      penetration=depth;
+      const sign=d<0?-1:1;
+      px=u*sign; pz=v*sign;
+    }
+    if (Math.abs(travel)<1e-8) {
+      if (depth<=0) return;
+      continue;
+    }
+    const a=1+(-extent-d)/travel, b=1+(extent-d)/travel;
+    if (Math.min(a,b)>enter) {
+      enter=Math.min(a,b);
+      ex=-Math.sign(travel)*u;
+      ez=-Math.sign(travel)*v;
+    }
+    leave=Math.min(leave,Math.max(a,b));
+    if (leave<Math.max(0,enter)) return;
+  }
+  if (enter<0 && penetration<=0) return;
+  const nx=enter<0?px:ex, nz=enter<0?pz:ez;
+  const closing=Math.max(0,-(vx*nx+vz*nz)/dt);
+  return { nx,nz,closing,depth:enter<0?penetration:closing*dt*(1-enter) };
+}

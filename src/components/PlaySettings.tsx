@@ -1,3 +1,4 @@
+import { weather, weatherTypes, type Weather } from '../game/coastalWeather';
 import { useState } from 'react';
 import { AIM_MODES, RETICLES, type Reticle } from '../game/aim';
 import { LOBBY_THEMES, LOBBY_THEME_ORDER, type LobbyThemeId } from '../game/lobbyThemes';
@@ -49,6 +50,7 @@ export function PlaySettings({
   full?: boolean;
   touch?: boolean;
 }) {
+  const [conditions, setConditions] = useState(weather.mode);
   const [worldSkyMood, setWorldSkyMood] = useState<'AUTO' | LobbyThemeId>(simState.worldTimeTheme);
 
   const handleSkyMoodChange = (next: 'AUTO' | LobbyThemeId) => {
@@ -202,11 +204,23 @@ export function PlaySettings({
           value={worldSkyMood}
           onChange={(e) => handleSkyMoodChange(e.target.value as 'AUTO' | LobbyThemeId)}
         >
-          <option value="AUTO">Match Lobby</option>
+          <option value="AUTO">Day / night cycle</option>
           {LOBBY_THEME_ORDER.map((id) => (
             <option key={id} value={id}>
               {LOBBY_THEMES[id].label}
             </option>
+          ))}
+        </select>
+      </label>
+
+      <label>
+        <span>Weather</span>
+        <select value={conditions} onChange={(event) => {
+          weather.mode = event.target.value as Weather;
+          setConditions(weather.mode);
+        }}>
+          {Object.entries(weatherTypes).map(([mode, label]) => (
+            <option key={mode} value={mode}>{label}</option>
           ))}
         </select>
       </label>
@@ -250,7 +264,8 @@ export function PlaySettings({
             <dt>Fixed-wing</dt>
             <dd>W/S pitch · A/D bank · I or Shift raises throttle · K or Ctrl lowers throttle · Ctrl also brakes</dd>
             <dt>Helicopter</dt>
-            <dd>WASD fly · Space climb · Ctrl descend</dd>
+            <dd>W/S pitch · A/D bank · I/K power · Space climb</dd>
+            <dt>Coast</dt><dd>E rent or race · V change vehicle · N fish or shop · U Cybercab</dd>
           </dl>
         </div>
       )}

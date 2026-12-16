@@ -1,0 +1,36 @@
+.coast-life {
+  position: fixed;
+  z-index: 28;
+  left: 50%;
+  bottom: max(96px, 18vh);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  width: max-content;
+  max-width: min(400px, 92vw);
+  background: rgb(5 28 34 / 92%);
+  color: #fffbf2;
+  text-align: left;
+  line-height: 1.35;
+  border: 1px solid #a2ddd744;
+  border-radius: 14px;
+  box-shadow: 0 6px 32px #00192832;
+  pointer-events: auto;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+.coast-life:disabled { pointer-events: none; opacity: 1; }
+.coast-life svg { color: #9ce8d2; flex-shrink: 0; }
+.coast-life strong { display: block; font-size: 15px; font-weight: 650; }
+.coast-life small { display: block; font-size: 12px; opacity: 0.82; margin-top: 3px; }
+.coast-life kbd { margin-left: 6px; font: 700 13px system-ui; background: #aef0d9; color: #0a363b; padding: 7px 10px; border-radius: 7px; }
+.coast-life.is-biting { background: #ffc767; color: #142a2a; }
+.coast-life.is-biting svg { color: inherit; }
+.coast-life.is-biting kbd { background:#142a2a; color:white; }
+@media (pointer: coarse), (max-height: 550px) {
+  .coast-life { top: max(68px, 13vh); bottom: auto; gap: 9px; padding: 9px 12px; }
+  .coast-life strong { font-size: 14px; }
+  .coast-life small { font-size: 11px; }
+}

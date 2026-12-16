@@ -50,9 +50,10 @@ export interface Pose {
   harvest?: number;
   emote?: number;
   emoteStyle?: 'WAVE' | 'DANCE' | 'SPIN' | 'FLEX' | 'SHUFFLE' | 'APPLAUSE';
-  ridePose?: AmusementRideId | 'ZIPLINE';
+  ridePose?: AmusementRideId | 'ZIPLINE' | 'JET_SKI';
   lookPitch?: number;
   lookYaw?: number;
+  pedestrian?: boolean;
   ground?: GroundMotion;
 }
 
@@ -419,7 +420,7 @@ function groundLegs(rig: HumanoidRig, ground: GroundMotion, phase: number, speed
   }
 }
 
-function animateRide(rig: HumanoidRig, ride: AmusementRideId | 'ZIPLINE', time: number, lookPitch: number, lookYaw: number) {
+function animateRide(rig: HumanoidRig, ride: AmusementRideId | 'ZIPLINE' | 'JET_SKI', time: number, lookPitch: number, lookYaw: number, bankInput: number, pace: number) {
   const { joints, wrapper } = rig;
   let seatY = -0.36;
   let thigh = -1.35, knee = 1.35, splay = 0.08, foot = -0.04;
@@ -428,6 +429,19 @@ function animateRide(rig: HumanoidRig, ride: AmusementRideId | 'ZIPLINE', time: 
   let kick = 0;
 
   switch (ride) {
+    case 'JET_SKI':
+      seatY = -0.28;
+      thigh = -1.24;
+      knee = 1.57;
+      splay = 0.50;
+      lean = .24 + .15*pace;
+      bank = bankInput*.38;
+      arm = -1.34;
+      elbow = -0.51;
+      armOut = 0.19;
+      elbowOut = -0.09;
+      headYaw = -bankInput*.6;
+      break;
     case 'ZIPLINE': {
       seatY = 0;
       lean = -0.13 + Math.sin(time * 3.2) * 0.045;
@@ -525,7 +539,7 @@ export function animateHumanoid(rig: HumanoidRig, motion: Pose) {
 
   if (motion.ridePose) {
     rig.gait = rig.aim = rig.air = rig.swim = rig.freestyle = rig.emoteElapsed = rig.emoteBlend = 0;
-    animateRide(rig, motion.ridePose, time, lookPitch, lookYaw);
+    animateRide(rig, motion.ridePose, time, lookPitch, lookYaw, lateral, Math.min(1,Math.abs(speed)/36));
     return;
   }
 
@@ -667,7 +681,7 @@ export function animateHumanoid(rig: HumanoidRig, motion: Pose) {
     0,
     Math.max(baseBlend * 0.65, rig.aim * 0.65, procEmoteWeight)
   );
-  const headBlend = Math.max(baseBlend, rig.aim, rig.air, procEmoteWeight, idleStance * (animated ? 0.35 : 0.9));
+  const headBlend = Math.max(motion.pedestrian ? Math.min(.85,Math.abs(lookYaw)) : 0, baseBlend, rig.aim, rig.air, procEmoteWeight, idleStance * (animated ? 0.35 : 0.9));
   setPose(
     joints.Head,
     -lean * 0.74 + lookPitch * (0.36 + rig.aim * 0.22) + idleStance * (breath * 0.014 + lookDriftPitch),
@@ -736,8 +750,8 @@ export function animateHumanoid(rig: HumanoidRig, motion: Pose) {
     const idleRelaxForeWeight = animated && rig.posture !== 'robotic'
       ? idleStance * (rig.posture === 'feminine' ? 0.58 : 0.44)
       : 0;
-    const armWeight = Math.max(baseBlend, rig.aim, rig.air, landComp * 0.65, procEmoteWeight, idleRelaxArmWeight);
-    const foreArmWeight = Math.max(baseBlend, rig.aim, rig.air, landComp * 0.65, procEmoteWeight, idleRelaxForeWeight);
+    const armWeight = Math.max(motion.pedestrian ? idleStance : 0,baseBlend, rig.aim, rig.air, landComp * 0.65, procEmoteWeight, idleRelaxArmWeight);
+    const foreArmWeight = Math.max(motion.pedestrian ? idleStance : 0,baseBlend, rig.aim, rig.air, landComp * 0.65, procEmoteWeight, idleRelaxForeWeight);
     const jumpArmReach = -0.78 * takeoffTuck - 0.38 * apexBalance - 0.34 * descentPrep;
     const reach = chute ? -1.85 : glide ? -0.53 : jumpArmReach;
     const armSwing = cycle * stride * (0.78 + run * 0.38 + sprint * 0.22) - idleStance * (0.035 - breath * 0.012) - landComp * 0.42;
@@ -867,8 +881,8 @@ export function animateHumanoid(rig: HumanoidRig, motion: Pose) {
       }
 
       setPose(joints.RightShoulder, -0.08, 0, -0.18, procEmoteWeight);
-      setPose(joints.RightArm, -2.38 + wave * 0.14, 0.18, -0.58 + wave * 0.26, procEmoteWeight);
-      setPose(joints.RightForeArm, -0.48 - wave * 0.42, 0.12, 0.28 * wave, procEmoteWeight);
+      setPose(joints.RightArm, (motion.pedestrian ? -1.14 : -2.38) + wave * 0.14, 0.18, -0.58 + wave * 0.26, procEmoteWeight);
+      setPose(joints.RightForeArm, (motion.pedestrian ? -1.39 : -0.48) - wave * 0.42, 0.12, 0.28 * wave, procEmoteWeight);
       setPose(joints.RightHand, wave * 0.28, 0, 0.18 * wave, procEmoteWeight);
       setPose(joints.LeftShoulder, 0, 0, 0.02, procEmoteWeight);
       setPose(joints.LeftArm, -0.12 + groove * 0.05, 0.16, 0.22, procEmoteWeight);

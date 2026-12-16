@@ -1,0 +1,126 @@
+import { memo, useMemo, useRef } from 'react';
+import * as THREE from 'three';
+import { useFrame } from '@react-three/fiber';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { simState } from '../game/store';
+import { JET_SKI } from '../game/marina';
+
+type Point = [number, number, number];
+// Color-batch the fixed fittings of each craft and pontoon into one draw call.
+export class MarinaBatch {
+  pieces: THREE.BufferGeometry[] = [];
+  add(shape: THREE.BufferGeometry, color: string, at: Point, angle: Point = [0,0,0]) {
+    const g = shape.index ? shape.toNonIndexed() : shape;
+    g.deleteAttribute('uv');
+    g.applyQuaternion(new THREE.Quaternion().setFromEuler(new THREE.Euler(...angle)));
+    g.translate(...at);
+    const colors = new Float32Array(g.attributes.position.count * 3);
+    const c = new THREE.Color(color);
+    for (let i=0; i<colors.length; i+=3) c.toArray(colors, i);
+    g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    this.pieces.push(g);
+  }
+  box(c: string, p: Point, dimensions: Point, rotation?: Point) {
+    this.add(new THREE.BoxGeometry(...dimensions), c, p, rotation);
+  }
+  rod(c: string, p: Point, radius: number, height: number, angle?: Point, top = radius) {
+    this.add(new THREE.CylinderGeometry(top, radius, height, 12), c, p, angle);
+  }
+  pipe(c: string, points: Point[], r: number) {
+    this.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p))), points.length * 3, r, 6), c, [0,0,0]);
+  }
+  finish() {
+    const geometry = mergeGeometries(this.pieces);
+    this.pieces = [];
+    return geometry;
+  }
+}
+
+// Hull stations in keel coordinates [forward, half beam, keel height, gunwale height].
+function manta(paint: string) {
+  const boat = new MarinaBatch();
+  const dark = '#122238', rubber = '#1e252a', silver = '#ccdce1';
+  function skin(color:string, stations:[number,number,number,number][]) {
+    const section = [[0,0],[.72,.27],[1,.72],[.94,.95],[.48,1],[0,1],[-.48,1],[-.94,.95],[-1,.72],[-.72,.27]];
+    const pos:number[] = [], index:number[] = [];
+    const n = section.length;
+    stations.forEach(([z,w,b,t], i) => {
+      section.forEach(([u,v],j) => {
+        pos.push(u*w, b+v*(t-b),z);
+        const a = n*i + j, d = n*i + (j+1)%n;
+        if (i>0) index.push(a-n,d-n,a, a,d-n,d);
+      });
+    });
+    const last = stations.length*n-n;
+    for(let j=2;j<n;j++) index.push(0,j,j-1,last,last+j-1,last+j);
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+    g.setIndex(index);
+    g.computeVertexNormals();
+    boat.add(g,color,[0,0,0]);
+  }
+  skin(dark,[[-1.61,.45,-.23,.18],[-1.37,.56,-.36,.21],[.2,.61,-.43,.23],[.94,.56,-.28,.28],[1.5,.32,.06,.39],[1.72,.035,.32,.43]]);
+  skin(paint,[[-1.56,.46,.13,.23],[-1.26,.56,.07,.27],[.15,.59,.03,.29],[.7,.59,.08,.49],[1.1,.50,.14,.60],[1.56,.28,.32,.54],[1.76,.02,.39,.48]]);
+  skin(paint,[[-1.22,.19,.13,.42],[-.98,.32,.12,.63],[-.48,.27,.11,.52],[.18,.25,.13,.49],[.60,.45,.17,.64],[.96,.45,.26,.69],[1.41,.16,.33,.48]]);
+  skin(rubber,[[-1.22,.17,.4,.54],[-1,.27,.53,.72],[-.58,.28,.43,.65],[-.36,.23,.39,.58],[.17,.20,.4,.6],[.34,.17,.39,.68]]);
+  skin(dark,[[.23,.19,.40,.53],[.50,.34,.49,.92],[.81,.33,.47,.85],[1.15,.22,.48,.62]]);
+  skin('#304863',[[.62,.31,.68,1.01],[.79,.30,.63,.94],[.99,.21,.6,.76]]);
+  for(const s of [-1,1]) {
+    boat.pipe(rubber,[[.42*s,.15,-1.6],[.565*s,.13,-1.32],[.6*s,.13,.28],[.54*s,.22,1],[.31*s,.36,1.5],[0,.41,1.76]],.04);
+    boat.box(rubber,[s*.423,.27,-.38],[.224,.04,1.46]);
+    for(let i=0;i<12;i++) boat.box('#38434b',[s*.42,.294,-1.05+i*.115],[.19,.012,.014]);
+    boat.pipe(silver,[[s*.22,.56,-.85],[s*.34,.62,-1.08],[s*.28,.42,-1.28]],.025);
+    boat.pipe(dark,[[.44*s,.43,1.19],[.49*s,.42,1.03],[.56*s,.35,.79],[.5*s,.32,.57]],.047);
+    boat.pipe('#d5f7ff',[[.39*s,.48,1.28],[.465*s,.47,1.13],[.519*s,.43,.95]],.019);
+    boat.rod(rubber,[.335*s,.997,.38],.035,.17,[0,0,Math.PI/2]);
+    boat.rod(paint,[.43*s,.997,.38],.036,.025,[0,0,Math.PI/2]);
+    boat.box('#ff4932',[.36*s,.19,-1.596],[.13,.045,.025]);
+  }
+  boat.pipe(silver,[[-.35,1,.38],[-.19,.98,.4],[0,.865,.5],[.19,.98,.4],[.35,1,.38]],.022);
+  boat.box(dark,[0,.944,.46],[.26,.13,.18],[.44,0,0]);
+  boat.box('#50d9d7',[0,.997,.422],[.20,.017,.106],[.44,0,0]);
+  boat.rod('#334756',[0,-.056,-1.62],.13,.25,[Math.PI/2,0,0]);
+  boat.rod('#0a151c',[0,-.056,-1.75],.095,.03,[Math.PI/2,0,0]);
+  return boat.finish();
+}
+
+export const MarinaSki = memo(function MarinaSki({paint='#ffb00d',playable=false}:{paint?:string;playable?:boolean}) {
+  const hull=useMemo(()=>manta(paint),[paint]);
+  const material=useRef<THREE.MeshStandardMaterial>(null);
+  useFrame(()=>{
+    if (!playable || !material.current) return;
+    const wear=1-simState.boatDamage.hp/100;
+    material.current.color.setRGB(1-.51*wear,1-.71*wear,1-.78*wear);
+    material.current.roughness=.34+.56*wear;
+  });
+  return <mesh name="Manta RS" geometry={hull} castShadow receiveShadow>
+    <meshStandardMaterial ref={material} vertexColors metalness={.23} roughness={.34} />
+  </mesh>;
+});
+
+export function MarinaSpindrift() {
+  const spray=useRef<THREE.Points>(null);
+  const geometry=useMemo(()=>{
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(3*390),3).setUsage(THREE.DynamicDrawUsage));
+    return g;
+  },[]);
+  useFrame(({clock})=>{
+    const cloud=spray.current!;
+    const intensity=Math.min(1,Math.abs(simState.boatSpeed)/28);
+    cloud.visible=!simState.startMenuOpen && simState.mode==='BOAT' && intensity>.12 && simState.boatPos.y<1;
+    if(!cloud.visible) return;
+    const p=geometry.attributes.position;
+    for(let i=0;i<p.count;i++){
+      const age=(clock.elapsedTime*2.3+i*.618)%1;
+      const spread=(i*.754877)%1;
+      const height=(i*.3551)%1;
+      const x=(i%2?1:-1)*((simState.activeBoatIdx===JET_SKI?.48:1.1)+age*intensity*(1.6*spread+.25));
+      p.setXYZ(i,x,age*(1-age)*intensity*height*3.85-.09,-.31-age*(2+intensity*spread*5.1));
+    }
+    p.needsUpdate=true;
+  });
+  return <points geometry={geometry} ref={spray} frustumCulled={false}>
+    <pointsMaterial color="#e2fcff" transparent opacity={.52} size={.065} depthWrite={false}/>
+  </points>;
+}

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { coastTile } from './CoastMaterials';
 import { COAST_SUN } from '../game/worldMath';
 
 const TEX_ANISOTROPY = 8;
@@ -361,177 +362,12 @@ export function createPalazzoPBR(): THREE.CanvasTexture {
   return configureTexture(canvas, 1, 1, true);
 }
 
-/**
- * Honed Travertine & Cut Limestone Ashlar Masonry PBR
- * Rich porous stone veining, beveled sunlit edges, and recessed shadow mortar joints.
- */
-export function createLimestonePBR(): THREE.CanvasTexture {
-  const size = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#a89c8c';
-  ctx.fillRect(0, 0, size, size);
-
-  const rand = makeSeededRand(909);
-  const rows = 16;
-  const cols = 8;
-  const rh = size / rows;
-  const cw = size / cols;
-
-  for (let r = 0; r < rows; r++) {
-    const offset = (r % 2) * (cw * 0.5);
-    for (let c = -1; c <= cols; c++) {
-      const bx = c * cw + offset;
-      const by = r * rh;
-      const shade = 216 + Math.floor(rand() * 24);
-      ctx.fillStyle = `rgb(${shade},${shade - 6},${shade - 16})`;
-      ctx.fillRect(bx + 1.5, by + 1.5, cw - 3, rh - 3);
-
-      // Sunlit upper-left bevel catch & lower-right mortar shadow
-      ctx.fillStyle = 'rgba(255, 252, 245, 0.36)';
-      ctx.fillRect(bx + 1.5, by + 1.5, cw - 3, 2);
-      ctx.fillRect(bx + 1.5, by + 1.5, 1.5, rh - 3);
-      ctx.fillStyle = 'rgba(92, 82, 68, 0.32)';
-      ctx.fillRect(bx + 1.5, by + rh - 3, cw - 3, 1.5);
-
-      // Natural travertine horizontal porous striations
-      for (let v = 0; v < 4; v++) {
-        const vx = bx + 4 + rand() * (cw - 14);
-        const vy = by + 4 + rand() * (rh - 8);
-        ctx.fillStyle = rand() > 0.45 ? 'rgba(138, 122, 102, 0.20)' : 'rgba(255, 250, 240, 0.22)';
-        ctx.fillRect(vx, vy, 6 + rand() * 14, 1.2);
-      }
-    }
-  }
-
-  return configureTexture(canvas, 3, 3, true);
+export function createLimestonePBR() {
+  return coastTile('shellstone', 3, 3);
 }
 
-/**
- * Weathered Coastal Teak Boardwalk Planks PBR
- * Rich plank-to-plank color variation, organic curved grain fibers, knots, beveled seams,
- * staggered butt joints, and galvanized carriage bolt heads.
- */
-export function createBoardwalkWoodPBR(): THREE.CanvasTexture {
-  const size = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#2b1b10';
-  ctx.fillRect(0, 0, size, size);
-
-  const rand = makeSeededRand(404);
-  const planks = 16;
-  const ph = size / planks; // 32px
-
-  for (let p = 0; p < planks; p++) {
-    const y = p * ph;
-    // Rich weathered golden-teak & coastal cedar range
-    const warmth = rand();
-    const r = 118 + Math.floor(warmth * 44);
-    const g = 82 + Math.floor(warmth * 32);
-    const b = 50 + Math.floor(warmth * 22);
-
-    const plankGrad = ctx.createLinearGradient(0, y + 1, 0, y + ph - 1);
-    plankGrad.addColorStop(0, `rgb(${Math.min(255, r + 14)},${Math.min(255, g + 11)},${Math.min(255, b + 8)})`);
-    plankGrad.addColorStop(0.22, `rgb(${r},${g},${b})`);
-    plankGrad.addColorStop(0.84, `rgb(${Math.max(0, r - 12)},${Math.max(0, g - 9)},${Math.max(0, b - 7)})`);
-    plankGrad.addColorStop(1, `rgb(${Math.max(0, r - 28)},${Math.max(0, g - 22)},${Math.max(0, b - 16)})`);
-    ctx.fillStyle = plankGrad;
-    ctx.fillRect(0, y + 1.5, size, ph - 3);
-
-    // Subtle salt-bleached top highlight & dark recessed shadow groove between planks
-    ctx.fillStyle = 'rgba(255, 240, 215, 0.14)';
-    ctx.fillRect(0, y + 1.5, size, 1.5);
-    ctx.fillStyle = 'rgba(18, 10, 5, 0.72)';
-    ctx.fillRect(0, y + ph - 1.5, size, 1.5);
-
-    // Flowing wood-grain fibers
-    for (let s = 0; s < 16; s++) {
-      const gy = y + 3 + rand() * (ph - 6);
-      ctx.strokeStyle = rand() > 0.45 ? 'rgba(255, 232, 198, 0.09)' : 'rgba(34, 18, 8, 0.14)';
-      ctx.lineWidth = 0.8 + rand() * 1.1;
-      ctx.beginPath();
-      ctx.moveTo(0, gy);
-      ctx.bezierCurveTo(
-        size * 0.33,
-        gy + (rand() - 0.5) * 4,
-        size * 0.66,
-        gy + (rand() - 0.5) * 4,
-        size,
-        gy
-      );
-      ctx.stroke();
-    }
-
-    // Occasional organic teak wood knot
-    if (rand() > 0.55) {
-      const kx = 40 + rand() * (size - 80);
-      const ky = y + 7 + rand() * (ph - 14);
-      ctx.fillStyle = 'rgba(42, 22, 10, 0.34)';
-      ctx.beginPath();
-      ctx.ellipse(kx, ky, 7 + rand() * 6, 2.5 + rand() * 1.8, (rand() - 0.5) * 0.2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Staggered plank butt joints & galvanized carriage bolt pairs
-    const seamX = Math.floor(((p * 173 + 57) % 420) + 46);
-    ctx.fillStyle = 'rgba(16, 9, 4, 0.75)';
-    ctx.fillRect(seamX, y + 1, 2.5, ph - 2);
-    ctx.fillStyle = 'rgba(255, 238, 214, 0.14)';
-    ctx.fillRect(seamX + 2.5, y + 2, 1.2, ph - 4);
-
-    for (const bx of [seamX - 7, seamX + 7]) {
-      for (const by of [y + 7, y + ph - 7]) {
-        ctx.fillStyle = 'rgba(24, 18, 14, 0.65)';
-        ctx.beginPath();
-        ctx.arc(bx, by, 2.3, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(186, 178, 166, 0.55)';
-        ctx.beginPath();
-        ctx.arc(bx - 0.5, by - 0.5, 1.2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-  }
-
-  return configureTexture(canvas, 14, 24, true);
-}
-
-/**
- * Fast multi-octave terrain & coastal meadow micro-detail texture (via ImageData for <15ms build).
- */
-export function createTerrainDetailTexture(): THREE.CanvasTexture {
-  const size = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-  const img = ctx.createImageData(size, size);
-  const data = img.data;
-  const rand = makeSeededRand(77);
-
-  for (let y = 0; y < size; y++) {
-    const wy = y * 0.049;
-    for (let x = 0; x < size; x++) {
-      const idx = (y * size + x) * 4;
-      const wx = x * 0.049;
-      const macro = Math.sin(wx + Math.cos(wy * 1.3)) * 12 + Math.cos(wx * 2.1 - wy * 1.7) * 8;
-      const ripple = Math.sin(x * 0.19 + y * 0.07 + macro * 0.15) * 6;
-      const grain = (rand() - 0.5) * 34;
-      const base = Math.max(150, Math.min(252, Math.round(218 + macro + ripple + grain)));
-      data[idx] = base;
-      data[idx + 1] = Math.max(148, base - 2);
-      data[idx + 2] = Math.max(140, base - 6);
-      data[idx + 3] = 255;
-    }
-  }
-  ctx.putImageData(img, 0, 0);
-
-  return configureTexture(canvas, 56, 56, false);
+export function createBoardwalkWoodPBR() {
+  return coastTile('timber', 14, 24);
 }
 
 export function createShadowTexture(): THREE.CanvasTexture {
@@ -548,205 +384,41 @@ export function createShadowTexture(): THREE.CanvasTexture {
   return new THREE.CanvasTexture(canvas);
 }
 
-/**
- * High-Craft Asphalt Road Albedo PBR (512x1024)
- * Fast ImageData multi-scale basalt/quartz mineral aggregate, polished tire-wear lanes,
- * subtle paver seams, and ultra-crisp retro-reflective lane striping.
- */
-export function createAsphaltRoadTexture(markings = true): THREE.CanvasTexture {
-  const w = 512;
-  const h = 1024;
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d')!;
-
-  const img = ctx.createImageData(w, h);
-  const data = img.data;
-  const rand = makeSeededRand(555);
-
-  const laneCenters = [78, 184, 328, 434];
-  const wearProfile = new Float32Array(w);
-  for (let x = 0; x < w; x++) {
-    let wear = 0;
-    for (let l = 0; l < laneCenters.length; l++) {
-      const dx = (x - laneCenters[l]) / 23;
-      wear += Math.exp(-dx * dx);
-    }
-    const edgeDust = Math.exp(-Math.pow(Math.min(x, w - 1 - x) / 14, 2));
-    wearProfile[x] = Math.min(1, wear) - edgeDust * 0.25;
-  }
-
-  for (let y = 0; y < h; y++) {
-    const longWave = Math.sin(y * 0.035) * 2.2 + Math.cos(y * 0.11) * 1.4;
-    for (let x = 0; x < w; x++) {
-      const idx = (y * w + x) * 4;
-      const r1 = rand();
-      const coarse = Math.sin(x * 0.18 + y * 0.11) * 2.4 + Math.cos(x * 0.09 - y * 0.16) * 2.0;
-      const agg = (r1 - 0.5) * 17 + coarse;
-      const wear = wearProfile[x];
-      // Subtle dark paving seam down center & outer lanes
-      const seam = Math.abs(x - 256) < 2 || Math.abs(x - 130) < 1.2 || Math.abs(x - 382) < 1.2 ? -5 : 0;
-      // Sun-weathered slate-charcoal asphalt (rgb 58..78 sRGB) so roads stay crisp and never crush to black
-      const v = Math.max(46, Math.min(96, Math.round(70 - wear * 6.5 + longWave + agg + seam)));
-      data[idx] = v;
-      data[idx + 1] = Math.min(255, v + 3);
-      data[idx + 2] = Math.min(255, v + 7);
-      data[idx + 3] = 255;
-    }
-  }
-  ctx.putImageData(img, 0, 0);
-
-  // Subtle realistic rubber tire-path darkening
-  laneCenters.forEach((lx) => {
-    const g = ctx.createLinearGradient(lx - 28, 0, lx + 28, 0);
-    g.addColorStop(0, 'rgba(30, 34, 42, 0)');
-    g.addColorStop(0.5, 'rgba(26, 30, 38, 0.22)');
-    g.addColorStop(1, 'rgba(30, 34, 42, 0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(lx - 28, 0, 56, h);
-  });
-
-  // Subtle tar crack sealer line
-  ctx.strokeStyle = 'rgba(12, 14, 18, 0.55)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(46, 210);
-  ctx.quadraticCurveTo(96, 390, 62, 580);
-  ctx.moveTo(410, 640);
-  ctx.quadraticCurveTo(372, 820, 424, 980);
-  ctx.stroke();
-
-  if (!markings) return configureTexture(canvas);
-
-  // Crisp outer white shoulder lines with subtle asphalt grit
-  ctx.fillStyle = '#edf2f7';
-  ctx.fillRect(14, 0, 6, h);
-  ctx.fillRect(w - 20, 0, 6, h);
-
-  // Dashed white lane dividers (sharp highway dashes)
-  ctx.fillStyle = 'rgba(244, 247, 252, 0.94)';
-  for (let y = 20; y < h; y += 128) {
-    ctx.fillRect(130, y, 5, 58);
-    ctx.fillRect(w - 135, y, 5, 58);
-  }
-
-  // Crisp amber-yellow double center divider
-  ctx.fillStyle = '#facc15';
-  ctx.fillRect(w / 2 - 9, 0, 6, h);
-  ctx.fillRect(w / 2 + 3, 0, 6, h);
-  ctx.fillStyle = 'rgba(255, 250, 220, 0.28)';
-  ctx.fillRect(w / 2 - 8, 0, 2, h);
-  ctx.fillRect(w / 2 + 4, 0, 2, h);
-
-  return configureTexture(canvas, 1, 14, true);
+export function createAsphaltRoadTexture(markings = true) {
+  return markings ? coastTile('avenue', 1, 14) : coastTile('coast');
 }
 
-export function createAsphaltRoughnessTexture(): THREE.CanvasTexture {
-  const w = 256;
-  const h = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d')!;
-
-  const img = ctx.createImageData(w, h);
-  const data = img.data;
-  const rand = makeSeededRand(556);
-  const laneCenters = [39, 92, 164, 217];
-
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      let wear = 0;
-      for (let l = 0; l < laneCenters.length; l++) {
-        const dx = (x - laneCenters[l]) / 12;
-        wear += Math.exp(-dx * dx);
-      }
-      const n = rand();
-      // Balanced sun-weathered asphalt roughness (0.74..0.88) with smooth polished wheel paths & zero spotty dots
-      const base = 216 - Math.min(1, wear) * 24 + (n - 0.5) * 22;
-      const v = Math.max(182, Math.min(232, Math.round(base)));
-      const idx = (y * w + x) * 4;
-      data[idx] = v;
-      data[idx + 1] = v;
-      data[idx + 2] = v;
-      data[idx + 3] = 255;
-    }
-  }
-  ctx.putImageData(img, 0, 0);
-
-  // Retro-reflective road paint lines have crisper specular sheen
-  ctx.fillStyle = 'rgb(126,126,126)';
-  ctx.fillRect(7, 0, 3, h);
-  ctx.fillRect(w - 10, 0, 3, h);
-  ctx.fillRect(w / 2 - 4.5, 0, 3, h);
-  ctx.fillRect(w / 2 + 1.5, 0, 3, h);
-  for (let y = 10; y < h; y += 64) {
-    ctx.fillRect(65, y, 2.5, 29);
-    ctx.fillRect(w - 67.5, y, 2.5, 29);
-  }
-
-  return configureTexture(canvas, 1, 14, false);
+export function createAsphaltRoughnessTexture() {
+  return coastTile('avenue-rough', 1, 14);
 }
 
-/**
- * Fast Sobel height-to-normal-map converter stub (preserves fast shader path on integrated GPUs).
- */
-export function createNormalMapFromCanvas(
-  _sourceCanvas: HTMLCanvasElement,
-  _strength = 2.4,
-  _repeatX = 1,
-  _repeatY = 1
-): THREE.CanvasTexture {
-  return null as unknown as THREE.CanvasTexture;
+// Periodic central differences on the two small procedural roof height maps.
+function createNormalMapFromCanvas(source: HTMLCanvasElement, strength: number, repeatX: number, repeatY: number) {
+  const { width, height } = source;
+  const data = source.getContext('2d')!.getImageData(0, 0, width, height).data;
+  const result = document.createElement('canvas');
+  result.width = width;
+  result.height = height;
+  const ctx = result.getContext('2d')!;
+  const image = ctx.createImageData(width, height);
+  const sample = (x: number, y: number) => data[((y + height) % height * width + (x + width) % width) * 4];
+  const scale = strength / 510;
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const i = 4 * (y * width + x);
+    const dx = (sample(x - 1, y) - sample(x + 1, y)) * scale;
+    const dy = (sample(x, y + 1) - sample(x, y - 1)) * scale;
+    const norm = 127 / Math.sqrt(1 + dx * dx + dy * dy);
+    image.data[i] = 128 + dx * norm;
+    image.data[i + 1] = 128 + dy * norm;
+    image.data[i + 2] = 128 + norm;
+    image.data[i + 3] = 255;
+  }
+  ctx.putImageData(image, 0, 0);
+  return configureTexture(result, repeatX, repeatY, false);
 }
 
-/**
- * Ringed Mediterranean date-palm trunk albedo + normal map.
- */
-export function createBarkPBR(): {
-  map: THREE.CanvasTexture;
-  normalMap: THREE.CanvasTexture;
-} {
-  const w = 256;
-  const h = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d')!;
-
-  ctx.fillStyle = '#6d4c30';
-  ctx.fillRect(0, 0, w, h);
-
-  const rand = makeSeededRand(313);
-  for (let y = 0; y < h; y += 16) {
-    ctx.fillStyle = '#382414';
-    ctx.fillRect(0, y, w, 3.5);
-    ctx.fillStyle = '#926b47';
-    ctx.fillRect(0, y + 3.5, w, 3);
-    for (let x = 0; x < w; x += 24) {
-      const jitter = (rand() - 0.5) * 4;
-      ctx.strokeStyle = rand() > 0.5 ? 'rgba(52, 34, 18, 0.48)' : 'rgba(162, 124, 86, 0.36)';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(x, y + 4);
-      ctx.lineTo(x + 12, y + 14 + jitter * 0.3);
-      ctx.lineTo(x + 24, y + 4);
-      ctx.stroke();
-    }
-  }
-
-  for (let i = 0; i < 2400; i++) {
-    const x = rand() * w;
-    const y = rand() * h;
-    const shade = 68 + Math.floor(rand() * 58);
-    ctx.fillStyle = `rgba(${shade + 24},${shade + 6},${shade - 12},0.35)`;
-    ctx.fillRect(x, y, 2, 5);
-  }
-
-  const map = configureTexture(canvas, 1, 3, true);
-  const normalMap = createNormalMapFromCanvas(canvas, 3.0, 1, 3);
-  return { map, normalMap };
+export function createBarkPBR() {
+  return { map: coastTile('palm', 1, 3), normalMap: coastTile('palm-normal', 1, 3) };
 }
 
 /**
@@ -1091,115 +763,12 @@ export function createRoofGravelHVACPBR(): THREE.CanvasTexture {
   return configureTexture(canvas, 1, 1, true);
 }
 
-/**
- * 5. Luxury Travertine Promenade Stone Pavers PBR
- * Warm ivory/champagne/sand honed travertine slabs with subtle porous veining,
- * chamfered sunlight edges, and recessed grout joints.
- */
-export function createSidewalkCobblePBR(): THREE.CanvasTexture {
-  const size = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-
-  // Warm stone mortar grout bed
-  ctx.fillStyle = '#9b9489';
-  ctx.fillRect(0, 0, size, size);
-
-  const rand = makeSeededRand(919);
-  const tileH = 64;
-  const tileW = 64;
-
-  for (let row = 0; row < size / tileH; row++) {
-    const y = row * tileH;
-    const rowShift = (row % 2) * 32;
-    for (let x = -tileW; x < size + tileW; x += tileW) {
-      const tx = x + rowShift;
-      const v = 212 + Math.floor(rand() * 24);
-      const warmShift = Math.floor(rand() * 8);
-      ctx.fillStyle = `rgb(${v},${v - 4 - Math.floor(warmShift * 0.4)},${v - 12 - warmShift})`;
-      ctx.fillRect(tx + 2, y + 2, tileW - 4, tileH - 4);
-
-      // Crisp upper-left chamfer sunlight edge & lower-right recessed bevel
-      ctx.fillStyle = 'rgba(255, 253, 248, 0.42)';
-      ctx.fillRect(tx + 2, y + 2, tileW - 4, 2);
-      ctx.fillRect(tx + 2, y + 2, 2, tileH - 4);
-      ctx.fillStyle = 'rgba(102, 94, 82, 0.28)';
-      ctx.fillRect(tx + 2, y + tileH - 4, tileW - 4, 2);
-
-      // Subtle honed travertine horizontal pores/veins
-      for (let p = 0; p < 5; p++) {
-        const px = tx + 6 + rand() * (tileW - 18);
-        const py = y + 6 + rand() * (tileH - 12);
-        ctx.fillStyle = rand() > 0.45 ? 'rgba(140, 128, 112, 0.16)' : 'rgba(255, 252, 244, 0.20)';
-        ctx.fillRect(px, py, 6 + rand() * 12, 1.3);
-      }
-    }
-  }
-
-  // Fine calcite crystalline micro-grain
-  for (let i = 0; i < 4500; i++) {
-    const x = rand() * size;
-    const y = rand() * size;
-    const v = 165 + Math.floor(rand() * 80);
-    ctx.fillStyle = `rgba(${v},${v - 3},${v - 7},0.28)`;
-    ctx.fillRect(x, y, 2, 2);
-  }
-
-  return configureTexture(canvas, 8, 8, true);
+export function createSidewalkCobblePBR() {
+  return coastTile('pavers', 4, 4);
 }
 
-/**
- * 6. Dark Asphalt Intersection Pad with Crisp Continental Zebra Crosswalks & Turning Wear
- */
-export function createCrosswalkIntersectionPBR(): THREE.CanvasTexture {
-  const size = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-
-  const img = ctx.createImageData(size, size);
-  const data = img.data;
-  const rand = makeSeededRand(303);
-  for (let i = 0; i < size * size; i++) {
-    const r = rand();
-    const v = 60 + Math.floor(r * 16);
-    const p = i * 4;
-    data[p] = v;
-    data[p + 1] = v + 3;
-    data[p + 2] = v + 7;
-    data[p + 3] = 255;
-  }
-  ctx.putImageData(img, 0, 0);
-
-  // Subtle curved turning tire-wear arcs across intersection box
-  ctx.strokeStyle = 'rgba(12, 15, 22, 0.28)';
-  ctx.lineWidth = 22;
-  ctx.beginPath();
-  ctx.arc(0, 0, 195, 0, Math.PI * 0.5);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(size, size, 195, Math.PI, Math.PI * 1.5);
-  ctx.stroke();
-
-  // Crisp continental zebra crosswalk stripes on all 4 approaches
-  ctx.fillStyle = '#f4f7fb';
-  for (let i = 56; i < size - 56; i += 28) {
-    ctx.fillRect(i, 14, 16, 42);
-    ctx.fillRect(i, size - 56, 16, 42);
-    ctx.fillRect(14, i, 42, 16);
-    ctx.fillRect(size - 56, i, 42, 16);
-  }
-
-  // Stop bars
-  ctx.fillRect(52, 62, size - 104, 5);
-  ctx.fillRect(52, size - 67, size - 104, 5);
-  ctx.fillRect(62, 52, 5, size - 104);
-  ctx.fillRect(size - 67, 52, 5, size - 104);
-
-  return configureTexture(canvas, 1, 1, true);
+export function createCrosswalkIntersectionPBR() {
+  return coastTile('crossroads');
 }
 
 /**
@@ -1607,84 +1176,12 @@ export function createGranitePodiumPBR(): {
   };
 }
 
-/**
- * Rippled Coastal Beach Sand PBR (wind-sculpted sand dunes + sunlit quartz sparkle).
- */
-export function createBeachSandPBR(): THREE.CanvasTexture {
-  const size = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-  const img = ctx.createImageData(size, size);
-  const data = img.data;
-  const rand = makeSeededRand(2424);
-
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const idx = (y * size + x) * 4;
-      const warp = Math.sin(x * 0.049 + y * 0.0245) * 1.8;
-      const ripple = Math.sin(x * 0.196 + y * 0.098 + warp) * 10;
-      const r = rand();
-      const sparkle = r > 0.985 ? 24 : 0;
-      const grain = (r - 0.5) * 18 + sparkle;
-      data[idx] = Math.max(0, Math.min(255, Math.round(229 + ripple + grain)));
-      data[idx + 1] = Math.max(0, Math.min(255, Math.round(202 + ripple * 0.9 + grain * 0.9)));
-      data[idx + 2] = Math.max(0, Math.min(255, Math.round(154 + ripple * 0.75 + grain * 0.8)));
-      data[idx + 3] = 255;
-    }
-  }
-  ctx.putImageData(img, 0, 0);
-  return configureTexture(canvas, 18, 18, true);
-}
-
-/**
- * High-Fidelity CoastRoad Pavement Albedo & Roughness PBR (crushed basalt/quartz aggregate + tire wear).
- */
-function buildPavementCanvasTexture(isRoughness: boolean): THREE.CanvasTexture {
-  const size = 256;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-  const pixels = ctx.createImageData(size, size);
-  const random = makeSeededRand(8707);
-
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const i = (y * size + x) * 4;
-      const mineral = random();
-      const fine2 = random();
-      const coarse = Math.sin(x * 0.147 + y * 0.098) * 0.5 + 0.5;
-      const microPatch = Math.cos(x * 0.0735 - y * 0.1227) * 0.5 + 0.5;
-      if (isRoughness) {
-        // Balanced matte-to-satin asphalt roughness (0.74..0.88) without isolated shiny dots
-        const val = Math.round(194 + (mineral * 0.6 + fine2 * 0.4) * 28 + (coarse - 0.5) * 10 + (microPatch - 0.5) * 8);
-        const clamped = Math.max(186, Math.min(228, val));
-        pixels.data[i] = clamped;
-        pixels.data[i + 1] = clamped;
-        pixels.data[i + 2] = clamped;
-      } else {
-        // Sun-weathered slate-charcoal asphalt (rgb 58..78) with crisp micro-aggregate grain & zero polka dots
-        const grain = (mineral - 0.5) * 14 + (fine2 - 0.5) * 8;
-        const fleck = Math.round(66 + grain + (coarse - 0.5) * 6 + (microPatch - 0.5) * 5);
-        const c = Math.max(52, Math.min(86, fleck));
-        pixels.data[i] = c;
-        pixels.data[i + 1] = c + 3;
-        pixels.data[i + 2] = c + 7;
-      }
-      pixels.data[i + 3] = 255;
-    }
-  }
-
-  ctx.putImageData(pixels, 0, 0);
-  return configureTexture(canvas, 1, 1, !isRoughness);
-}
-
 export function createPavementTexture() {
-  return buildPavementCanvasTexture(false);
+  return coastTile('coast');
 }
 
 export function createPavementRoughnessTexture() {
-  return buildPavementCanvasTexture(true);
+  return coastTile('coast-rough');
 }
 
 export function createTerracottaBarrelTilePBR() {
@@ -1764,4 +1261,24 @@ export function createCedarShinglePBR() {
   const map = configureTexture(canvas, 2, 2);
   const normalMap = createNormalMapFromCanvas(canvas, 3.2, 2, 2);
   return { map, normalMap };
+}
+
+// Single masked ground plane with a soft chassis footprint and four tighter
+// tyre contact patches. Also visible on devices with shadow maps switched off.
+export function createCarShadow() {
+  const size=128;
+  const data=new Uint8Array(size*size*4);
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const u=Math.abs((x+.5)/size-.5)*3.35, v=Math.abs((y+.5)/size-.5)*6.15;
+    const body=Math.hypot(Math.max(0,u-.69),Math.max(0,v-1.72));
+    const tyre=((u-.87)/.21)**2+((v-1.45)/.38)**2;
+    const alpha=.77*Math.exp(-3.7*body*body);
+    const i=(y*size+x)*4;
+    data[i]=6;data[i+1]=8;data[i+2]=13;
+    data[i+3]=255*(alpha+(1-alpha)*Math.exp(-tyre));
+  }
+  const texture=new THREE.DataTexture(data,size,size);
+  texture.magFilter=texture.minFilter=THREE.LinearFilter;
+  texture.needsUpdate=true;
+  return texture;
 }

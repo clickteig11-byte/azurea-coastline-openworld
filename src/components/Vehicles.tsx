@@ -1,3 +1,9 @@
+import { trafficContact } from '../game/vehicleContact';
+import { electricVehicle, fleet, dentPanel, restorePanels } from '../game/electricFleet';
+import { roadEVs, launches, launchModel } from '../game/extendedFleet';
+import { cab } from '../game/traffic';
+import { MarinaSki, MarinaSpindrift } from './MarinaSki';
+import { JET_SKI, dockContact } from '../game/marina';
 import { queueSkid } from './SkidMarks';
 import { aiming, civilianTargets, targetDistance } from '../game/aim';
 import { BUILD_MATERIALS, BUILD_TYPES, construction, harvestResource, placeBuild, planBuild } from '../game/building';
@@ -13,13 +19,13 @@ import { simState, GameHudSnapshot, WEAPON_SPECS, freshAircraftDamage, COASTAL_C
 import { getTerrainHeight, getTravelHeight, getWaveHeight, marineRampHeight, sampleHullBuoyancy, isConstructionClosed, islandTwoRadius, CONSTRUCTION_ISLAND, LANDMARKS, RouletteOutcome, AMUSEMENT_PARK_RIDES, sampleAmusementRidePose, type AmusementRideId } from '../game/worldMath';
 import {
   closeScope, coastalBurst, coastalNow, coastalPrompt, collectNearbyRelic,
-  driveThroughTurboPad, flyThroughHoop, hydroBoost, stepZipline, strikeDuck,
+  driveThroughTurboPad, flyThroughHoop, hydroBoost, stepZipline, strikeDuck, stepBaySprint,
 } from '../game/coastalPlay';
 import { crossesHydroRing, HYDRO_RINGS, TRAMPOLINES, trampolineLaunchSpeed, TRAMPOLINE_RADIUS } from '../game/quirky';
 import { aircraftPowerInput, fixedWingStep, hoverStrafe } from '../game/flight';
 import { crossesRaceGate } from '../game/grandPrix';
 import { soundEngine } from '../game/soundEngine';
-import { createShadowTexture, createLimestonePBR, createSkyscraperPBR } from './Textures';
+import { createCarShadow, createShadowTexture, createLimestonePBR, createSkyscraperPBR } from './Textures';
 import { REPAIR_BAY_COORDS } from './World';
 import { animateHumanoid, createHumanoidRig, retargetMixamoClips, strideDistance, type HumanoidRig, type RigPosture } from '../game/humanoid';
 import { computeChassisWeightTransfer, computeFootWishVelocity, rearSlip, shoreReturn, steeringPolarity, surfaceStep, suspensionStep } from '../game/motion';
@@ -55,6 +61,7 @@ export const CAR_NAMES = [
   '80S WEDGE SUPERCAR',
   '60S CLASSIC MUSCLE',
   'VEGAS VIP STRETCH LIMO',
+  ...roadEVs.map(v=>v.codeName),
 ] as const;
 
 export const PLANE_NAMES = [
@@ -73,6 +80,8 @@ export const BOAT_NAMES = [
   'MEDITERRANEAN SLOOP YACHT',
   'AEGEAN MOTOR YACHT',
   'DEEP-SEA EXPLORER SUBMARINE',
+  'MANTA RS JET SKI',
+  ...launches.map(v=>v.codeName),
 ] as const;
 
 interface HeroCarRig {
@@ -438,6 +447,8 @@ function createSwimWaterTextures() {
 
 export function VehicleDirector({ onHudUpdate }: Props) {
   const { gl } = useThree();
+  const carShadow=useMemo(createCarShadow,[]);
+  useEffect(()=>()=>carShadow.dispose(),[carShadow]);
   const shadowTex = useMemo(() => createShadowTexture(), []);
   const canopyDetailTex = useMemo(() => createLimestonePBR(), []);
   const swimWaterTex = useMemo(() => createSwimWaterTextures(), []);
@@ -540,7 +551,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
   const damageFireRefs = useRef<(THREE.Mesh | null)[]>([]);
 
   // Speedboat bow spray, Jet contrails & 3D Swimming Water FX (ripples, foam wake rings, sparkling droplets)
-  const boatSprayRef = useRef<THREE.Group>(null);
+  const skiRef = useRef<THREE.Group>(null);
   const contrailLeftRef = useRef<THREE.Mesh>(null);
   const contrailRightRef = useRef<THREE.Mesh>(null);
   const hydroSwimHeading = useRef(new THREE.Vector3());
@@ -560,6 +571,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
   const swimFxState = useRef({ wakeTimer: 0, wakeCursor: 0, dropTimer: 0, dropCursor: 0, handSide: 1 });
 
   const previousPosition = useRef(new THREE.Vector3());
+  const flightStick = useRef({pitch:0,roll:0});
   const cameraOrbit = useRef({ yaw: 0, pitch: 0 });
   const footMotion = useRef({
     phase: 0, landing: 0, airborne: false, jumpHeld: false, speed: 0, directionX: 0, directionZ: 1,
@@ -866,7 +878,11 @@ export function VehicleDirector({ onHudUpdate }: Props) {
     soundEngine.playConstruction(resource);
   };
 
+  const damagedCar=useRef<THREE.Group|null>(null);
+  const recentRepair=useRef({hp:0, until:0, mode:simState.mode});
   const repairVehicle = () => {
+    const hp=simState.mode==='CAR'?simState.carDamage.hp:simState.mode==='BOAT'?simState.boatDamage.hp:simState.aircraftDamage.hull;
+    if (hp<100 && simState.mode!=='FOOT') recentRepair.current={hp:Math.ceil(100-hp),until:performance.now()+2200,mode:simState.mode};
     crashCooldownRef.current = 0;
     sparkTimerRef.current = 0;
     if (simState.mode === 'PLANE') {
@@ -876,7 +892,11 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       simState.planeVel.set(0, 0, 0);
       simState.planeSpeed = Math.max(0, simState.planeSpeed);
     }
-    if (simState.mode === 'CAR') Object.assign(simState.carDamage, { hp: 100, wrecked: false });
+    if (simState.mode === 'CAR') {
+      const active = carRigsRef.current[activeCarIdxRef.current];
+      if (active) restorePanels(active.wrapper);
+      Object.assign(simState.carDamage, { hp: 100, wrecked: false });
+    }
     if (simState.mode === 'BOAT') Object.assign(simState.boatDamage, { hp: 100, wrecked: false });
     simState.vehicleHp = 100;
     simState.vehicleWrecked = false;
@@ -917,6 +937,11 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       simState.vehicleWrecked = stage === 'wrecked';
     } else {
       const damage = simState.mode === 'BOAT' ? simState.boatDamage : simState.carDamage;
+      if (simState.mode === 'CAR' && (!hit || Math.abs(hit.normal.y)<.7)) {
+        const rig=carRigsRef.current[activeCarIdxRef.current];
+        const local=hitPos.clone().sub(simState.carPos).applyAxisAngle(UP,-simState.carYaw);
+        if (rig) {dentPanel(rig.wrapper,local,severity); damagedCar.current=rig.wrapper;}
+      }
       damage.hp = Math.max(0, damage.hp - dmg);
       damage.wrecked = damage.hp <= 0;
       simState.vehicleHp = damage.hp;
@@ -945,6 +970,8 @@ export function VehicleDirector({ onHudUpdate }: Props) {
 
   const syncCarFleet = (nextIdx: number) => {
     const safeIdx = ((nextIdx % CAR_NAMES.length) + CAR_NAMES.length) % CAR_NAMES.length;
+    const previousRig=carRigsRef.current[activeCarIdxRef.current];
+    if (previousRig) restorePanels(previousRig.wrapper);
     activeCarIdxRef.current = safeIdx;
     simState.activeCarIdx = safeIdx;
     simState.activeCarName = CAR_NAMES[safeIdx];
@@ -1389,6 +1416,21 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       });
     });
 
+    for (const {idx,model} of roadEVs) {
+      const wrapper=electricVehicle(model,true);
+      wrapper.visible=idx===activeCarIdxRef.current;
+      carModelsMountRef.current?.add(wrapper);
+      const wheels=['fl','fr','rl','rr'].map(id=>wrapper.getObjectByName('wheel-'+id)!);
+      const steerNodes=['fl','fr'].map(id=>wrapper.getObjectByName('steer-'+id)!);
+      carRigsRef.current[idx]={wrapper,wheels,steerNodes,steeringWheel:null,spinSign:1,brakeMat:(wrapper.getObjectByName("stop-lamps") as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>).material};
+    }
+    for(const {idx,id} of launches){
+      const wrapper=launchModel(id==='solstice');
+      wrapper.visible=idx===activeBoatIdxRef.current;
+      boatModelMountRef.current?.add(wrapper);
+      boatRigsRef.current[idx]={wrapper,spinNodesZ:[]};
+    }
+
     // 3. 6-Aircraft Switchable Fleet (Gulfstream G700, Bell Helicopter, Mustang Fighter, Twin Turboprop, Boeing 737, Heavy Cargo Jet)
     const planeFleetConfigs: {
       url: string;
@@ -1636,10 +1678,12 @@ export function VehicleDirector({ onHudUpdate }: Props) {
             applyMixamoRetarget(rig);
           }
           applyCharacterCustomization();
+          if (archetype === simState.customization.archetype) window.dispatchEvent(new Event('azurea:hero-ready'));
         },
         undefined,
         () => {
           loadingCoastalRef.current.delete(archetype);
+          if (!disposed && archetype === simState.customization.archetype) window.dispatchEvent(new Event('azurea:hero-error'));
         }
       );
     };
@@ -1858,7 +1902,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
     return hit && hit.section?.solid !== false && hit.normal.y > 0.7 && hit.point.y >= deck ? hit.point.y : deck;
   };
 
-  const applyWorldCollisions = (pos: THREE.Vector3, previous: THREE.Vector3, vehicle: 'FOOT' | 'CAR' | 'BOAT' | 'PLANE') => {
+  const applyWorldCollisions = (pos: THREE.Vector3, previous: THREE.Vector3, vehicle: 'FOOT' | 'CAR' | 'BOAT' | 'PLANE', dt=0) => {
     const isCar = vehicle === 'CAR';
     const isPlane = vehicle === 'PLANE';
     const padding = isPlane ? 0.74 : isCar ? 0.89 : vehicle === 'BOAT' ? 0.85 : 0.36;
@@ -1872,6 +1916,17 @@ export function VehicleDirector({ onHudUpdate }: Props) {
     const blocksMovement = (contact: WorldHit) => Math.abs(contact.normal.y) < 0.62 || Math.abs(direction.y) > 0.07;
     let hit = traceWorld(start, direction, distance, padding, blocksMovement);
     let hitProbe = 0;
+    // Sweep the bumper ends too. A centre sphere alone allows a parked
+    // sedan to advance more than a metre into a solid wall.
+    if (isCar && distance > .0001) {
+      const ev=roadEVs[simState.activeCarIdx-5];
+      const reach=(ev ? fleet[ev.model].length/2 : 2.22)-padding;
+      const axis=new THREE.Vector3(Math.sin(simState.carYaw),0,Math.cos(simState.carYaw));
+      for (const sign of [-1,1]) {
+        const probe=traceWorld(start.clone().addScaledVector(axis,sign*reach),direction,distance,padding,blocksMovement);
+        if (probe && (!hit || probe.distance<hit.distance || (probe.distance===hit.distance && probe.depth>hit.depth))) hit=probe;
+      }
+    }
     if (isPlane && speed > 4 && simState.activePlaneIdx !== 1) {
       const wingReach = [3.0, 0, 2.5, 4.0, 5.4, 6.0][simState.activePlaneIdx];
       const sideVector = new THREE.Vector3(Math.cos(simState.planeYaw), Math.sin(simState.planeRoll), -Math.sin(simState.planeYaw));
@@ -1950,32 +2005,29 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       }
     }
 
-    // C. Rigid Car-to-Traffic Collisions (simState.trafficPositions)
+    if (!isCar) return;
+    const fwdX = Math.sin(simState.carYaw);
+    const fwdZ = Math.cos(simState.carYaw);
     const traffic = simState.gameMode === 'GRAND_PRIX' ? simState.raceTraffic : simState.trafficPositions;
-    if (isCar && traffic.length > 0) {
-      const fwdX = Math.sin(simState.carYaw);
-      const fwdZ = Math.cos(simState.carYaw);
-      for (const [tx, ty, tz] of traffic) {
-        if (Math.abs(pos.y - ty) > 1.18) continue;
-        const dx = pos.x - tx;
-        const dz = pos.z - tz;
-        const dist = Math.hypot(dx, dz);
-        if (dist < 3.4 && dist > 0.001) {
-          const nx = dx / dist;
-          const nz = dz / dist;
-          const pushDist = 3.4 - dist;
-          pos.x += nx * pushDist;
-          pos.z += nz * pushDist;
-
-          const impactSpeed = Math.abs(simState.carSpeed);
-          const headOnAlignment = Math.abs(fwdX * -nx + fwdZ * -nz);
-          if (impactSpeed > 10 && headOnAlignment > 0.55) {
-            simState.carSpeed *= -0.25;
-          } else {
-            simState.carSpeed *= 0.45;
-          }
-          registerVehicleImpact(Math.max(impactSpeed, 7.0), pos);
-        }
+    const ev = roadEVs[simState.activeCarIdx-5];
+    const spec = ev && fleet[ev.model];
+    const length = spec ? spec.length/2 : 2.22;
+    const width = spec ? spec.width/2 : .94;
+    for (const other of traffic) {
+      const contact = trafficContact(previous,pos,simState.carYaw,width,length,other,dt);
+      if (!contact) continue;
+      const {nx,nz,closing,depth} = contact;
+      pos.x += nx*(depth+.012);
+      pos.z += nz*(depth+.012);
+      if (!closing) continue;
+      const forward = nx*fwdX+nz*fwdZ;
+      const sideways = nx*fwdZ-nz*fwdX;
+      const impulse = Math.min(55, closing*(closing>10?1.12:1));
+      simState.carSpeed += forward*impulse;
+      suspension.current.lateral += sideways*impulse;
+      if (closing>4.5) {
+        const reach = Math.min(length/Math.max(.001,Math.abs(forward)),width/Math.max(.001,Math.abs(sideways)));
+        registerVehicleImpact(closing,new THREE.Vector3(pos.x-nx*reach,pos.y+.58,pos.z-nz*reach));
       }
     }
   };
@@ -2131,7 +2183,13 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       let groundY = walkingSurface(player) + 0.08;
       if (simState.parachuting || simState.activeRide || hanging || scoped) motion.swim = false;
 
-      if (hanging) {
+      if (cab.state === 'riding') {
+        player.set(cab.x, getTravelHeight(cab.x,cab.z)+.15, cab.z);
+        velocity.set(0,0,0);
+        simState.playerYaw = cab.yaw;
+        simState.cameraView = 0;
+        speedKmh = Math.round(cab.speed * 3.6);
+      } else if (hanging) {
         const ridePosition = stepZipline(isMenuOpen ? 0 : dt);
         if (ridePosition) {
           player.set(ridePosition.x, ridePosition.y, ridePosition.z);
@@ -2413,7 +2471,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         accessoriesRootRef.current.rotation.x = playerRig?.wrapper.rotation.x ?? 0;
       }
       if (playerShadowRef.current) {
-        playerShadowRef.current.visible = groundedNow && !state.gl.shadowMap.enabled && !motion.swim && !simState.activeRide;
+        playerShadowRef.current.visible = cab.state !== 'riding' && groundedNow && !motion.swim && !simState.activeRide;
       }
     }
 
@@ -2633,7 +2691,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       const flow = shoreReturn(car.x, car.z, yaw, 590, 870);
       car.x += (Math.sin(yaw) * impactSpeed + Math.cos(yaw) * ride.lateral + flow.x * (1 - grip) * 6.5) * dt;
       car.z += (Math.cos(yaw) * impactSpeed - Math.sin(yaw) * ride.lateral + flow.z * (1 - grip) * 6.5) * dt;
-      applyWorldCollisions(car, previous, 'CAR');
+      applyWorldCollisions(car, previous, 'CAR', dt);
       if (coastalPlay && !simState.vehicleWrecked && ride.grounded) {
         const boosted = driveThroughTurboPad(previous, car, simState.carSpeed, now);
         if (boosted !== simState.carSpeed) {
@@ -2717,16 +2775,20 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         simState.carPos.y,
         simState.carPos.z - Math.sin(simState.carYaw) * 5.2
       );
-      speedKmh = Math.round(Math.abs(simState.carSpeed) * 3.2);
+      speedKmh = Math.round(Math.abs(simState.carSpeed) * 3.6);
       activePos = simState.carPos;
       activeYaw = simState.carYaw;
     }
 
-    // 3. 6-VESSEL MARITIME & CRUISE LINER FLEET (4-POINT ARCHIMEDES GERSTNER WAVE BUOYANCY + PLANING HYDRODYNAMICS)
+    if (simState.mode!=='PLANE') flightStick.current.pitch=flightStick.current.roll=0;
+    const isSki = activeBoatIdxRef.current === JET_SKI;
+    if (skiRef.current) skiRef.current.visible = isSki;
+    // 3. MARITIME & CRUISE LINER FLEET (4-POINT ARCHIMEDES GERSTNER WAVE BUOYANCY + PLANING HYDRODYNAMICS)
     if (simState.mode === 'BOAT' && !isStartMenuOpen) {
       previous.copy(simState.boatPos);
       const marineThrottle = Math.max(fwd, touchThrottle) - back;
-      const accel = marineThrottle * (simState.vehicleWrecked ? 14 : boost ? 68 : 44) * throttleSens;
+      const vessel = launches.find(v=>v.idx===activeBoatIdxRef.current);
+      const accel = marineThrottle * (vessel?.thrust ?? 1) * (simState.vehicleWrecked ? 14 : boost ? 68 : 44) * throttleSens;
       simState.boatSpeed += (brake || space ? 0 : accel) * dt;
       if (brake || space) simState.boatSpeed = THREE.MathUtils.damp(simState.boatSpeed, 0, 5.5, dt);
       else if (marineThrottle * simState.boatSpeed < 0) simState.boatSpeed += marineThrottle * 60 * dt;
@@ -2736,7 +2798,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       simState.boatSpeed = THREE.MathUtils.clamp(simState.boatSpeed, simState.vehicleWrecked ? -6 : -15, maxSpeed);
       const boatTurnAuthority = 0.42 + 0.58 * Math.min(1, Math.abs(simState.boatSpeed) / 10);
       const steerDirection = simState.boatSpeed < -0.2 ? -1 : 1;
-      simState.boatYaw += (left - right) * 2.4 * boatTurnAuthority * steerSens * dt * steerDirection;
+      simState.boatYaw += (left - right) * (isSki ? 2.85 : vessel?.turn ?? 2.4) * boatTurnAuthority * steerSens * dt * steerDirection;
 
       const prevX = simState.boatPos.x;
       const prevZ = simState.boatPos.z;
@@ -2747,7 +2809,16 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       const rampBefore = marineRampHeight(prevX, prevZ);
       const rampAhead = marineRampHeight(nextX, nextZ);
       const aboveGround = simState.boatPos.y > nextGround + 0.8;
-      if (nextGround > simState.tideOffset + 0.25 && rampAhead === undefined && !aboveGround) {
+      const dock = dockContact(prevX,prevZ,nextX,nextZ);
+      if (dock) {
+        const impact = dock.normal * Math.abs(simState.boatSpeed);
+        if (impact > 8) registerVehicleImpact(impact, simState.boatPos);
+        if (dock.slide) {
+          simState.boatPos.x = dock.x;
+          simState.boatPos.z = dock.z;
+          simState.boatSpeed *= Math.exp(-5*dt);
+        } else simState.boatSpeed *= -.24;
+      } else if (nextGround > simState.tideOffset + 0.25 && rampAhead === undefined && !aboveGround) {
         const impactSpeed = Math.abs(simState.boatSpeed);
         const slideXGround = getTerrainHeight(nextX, prevZ);
         const slideZGround = getTerrainHeight(prevX, nextZ);
@@ -2774,11 +2845,11 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         simState.boatPos.x,
         simState.boatPos.z,
         simState.boatYaw,
-        isCruise ? 9.5 : 3.2,
-        isCruise ? 2.6 : 1.15,
+        isCruise ? 9.5 : isSki ? 1.45 : 3.2,
+        isCruise ? 2.6 : isSki ? 0.5 : 1.15,
         t
       );
-      const planingLift = isCruise ? 0 : Math.min(0.18, Math.max(0, simState.boatSpeed) * 0.006);
+      const planingLift = isCruise ? 0 : isSki ? Math.min(0.045, Math.max(0, simState.boatSpeed) * 0.002) : Math.min(0.18, Math.max(0, simState.boatSpeed) * 0.006);
       const waveY = hullWave.heave + simState.tideOffset + planingLift;
       const terrainY = getTerrainHeight(simState.boatPos.x, simState.boatPos.z);
       const afloatY = Math.max(waveY + 0.15, terrainY + 0.15);
@@ -2814,7 +2885,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       simState.boatPos.x += current.x * 10.5 * dt;
       simState.boatPos.z += current.z * 10.5 * dt;
       simState.playerPos.copy(simState.boatPos);
-      speedKmh = Math.round(Math.abs(simState.boatSpeed) * 3.0);
+      speedKmh = Math.round(Math.abs(simState.boatSpeed) * 3.6);
       activePos = simState.boatPos;
       activeYaw = simState.boatYaw;
     }
@@ -2829,8 +2900,13 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       const wrecked = flyDamage.state === 'wrecked';
       const pad = Math.max(walkingSurface(plane, 0.67), simState.tideOffset + 0.18) + 0.25;
       const onPad = plane.y <= pad + 0.10 && simState.planeVel.y <= 0.45;
-      const pitchInput = (fwd - back) * (invertFlightY ? -1 : 1);
-      const turn = (left - right) * steerSens;
+      const stick=flightStick.current;
+      const pitchAxis=(fwd-back)*(invertFlightY?-1:1);
+      const rollAxis=left-right;
+      stick.pitch=THREE.MathUtils.damp(stick.pitch,pitchAxis,pitchAxis===0?13:8,dt);
+      stick.roll=THREE.MathUtils.damp(stick.roll,rollAxis,rollAxis===0?15:10,dt);
+      const pitchInput=stick.pitch;
+      const turn=stick.roll*steerSens;
       const trimPull = failing ? trim * 0.38 + Math.sin(t * 8) * 0.065 : 0;
       const power = 0.32 + flyDamage.hull * 0.0068;
       const throttleDelta = isMenuOpen ? 0 : aircraftPowerInput(boost || keys.has('KeyI'), brake || keys.has('KeyK'));
@@ -2981,12 +3057,13 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       }
     }
 
+    stepBaySprint(coastalPlay ? dt : 0);
     // Sync Meshes & Vehicle Articulation
     if (playerRef.current) {
-      playerRef.current.visible = isStartMenuOpen || simState.mode === 'FOOT' && simState.cameraView !== 1 && !scoped;
+      playerRef.current.visible = isStartMenuOpen || cab.state !== 'riding' && simState.mode === 'FOOT' && simState.cameraView !== 1 && !scoped;
       if (!isStartMenuOpen) {
         playerRef.current.position.copy(simState.playerPos);
-        playerRef.current.rotation.y = simState.playerYaw;
+        playerRef.current.rotation.set(0, simState.playerYaw, 0, 'YXZ');
       }
     }
     if (gliderRef.current) {
@@ -3089,12 +3166,17 @@ export function VehicleDirector({ onHudUpdate }: Props) {
     const targetWheelSteer = !isStartMenuOpen && simState.mode === 'CAR' ? (left - right) * 0.38 + (isDrifting ? suspension.current.slip * 0.57 : 0) : 0;
     const activeRig = carRigsRef.current[activeCarIdxRef.current];
     if (activeRig) {
+      if (simState.carDamage.hp===100 && damagedCar.current) {
+        restorePanels(damagedCar.current);
+        damagedCar.current=null;
+      }
       for (const sNode of activeRig.steerNodes) {
         sNode.rotation.y = THREE.MathUtils.lerp(sNode.rotation.y, targetWheelSteer, Math.min(1, 14 * dt));
       }
       if (!isStartMenuOpen) {
         for (const wNode of activeRig.wheels) {
-          wNode.rotation.x += simState.carSpeed * dt * 2.6 * activeRig.spinSign;
+          const model=roadEVs[activeCarIdxRef.current-5]?.model;
+          wNode.rotation.x += simState.carSpeed * dt * (model ? 1/fleet[model].radius : 2.6) * activeRig.spinSign;
         }
       }
       if (activeRig.steeringWheel) {
@@ -3105,15 +3187,15 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         );
       }
       if (activeRig.brakeMat) {
-        activeRig.brakeMat.emissiveIntensity = !isStartMenuOpen && simState.mode === 'CAR' && back > 0 ? 4.8 : 1.8;
+        activeRig.brakeMat.emissiveIntensity = !isStartMenuOpen && simState.mode === 'CAR' && (back > 0 || brake || space) ? 5.8 : 1.15;
       }
     }
 
     // Supercar Brake Lights & Dual Nitrous Boost Flames
     if (taillightMatRef.current) {
-      taillightMatRef.current.emissiveIntensity = !isStartMenuOpen && simState.mode === 'CAR' && back > 0 ? 4.8 : 1.8;
+      taillightMatRef.current.emissiveIntensity = !isStartMenuOpen && simState.mode === 'CAR' && (back > 0 || brake || space) ? 5.8 : 1.15;
     }
-    const showBoostFlames = !isStartMenuOpen && simState.mode === 'CAR' && (boost || suspension.current.boost > 0 || simState.roulette === 'RED');
+    const showBoostFlames = activeCarIdxRef.current < 5 && !isStartMenuOpen && simState.mode === 'CAR' && (boost || suspension.current.boost > 0 || simState.roulette === 'RED');
     const flamePulse = 0.85 + Math.sin(t * 48) * 0.35;
     if (boostFlameLeftRef.current) {
       boostFlameLeftRef.current.visible = showBoostFlames;
@@ -3222,12 +3304,12 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         simState.boatPos.x,
         simState.boatPos.z,
         simState.boatYaw,
-        isCruise ? 9.5 : 3.2,
-        isCruise ? 2.6 : 1.15,
+        isCruise ? 9.5 : isSki ? 1.45 : 3.2,
+        isCruise ? 2.6 : isSki ? 0.5 : 1.15,
         t
       );
       const turnHeel = simState.mode === 'BOAT' && !isCruise
-        ? (left - right) * THREE.MathUtils.clamp(simState.boatSpeed / 14, -1, 1) * 0.14
+        ? (left - right) * THREE.MathUtils.clamp(simState.boatSpeed / 14, -1, 1) * (isSki ? -0.42 : 0.14)
         : 0;
       const bowLift = simState.mode === 'BOAT' && !isCruise
         ? -Math.min(0.11, Math.max(-0.04, simState.boatSpeed * 0.0028))
@@ -3236,8 +3318,18 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         hullWave.pitch * (isCruise ? 0.55 : 0.92) + bowLift -
           (simState.mode === 'BOAT' ? THREE.MathUtils.clamp(simState.boatAirVelocity * 0.029, -0.28, 0.46) : 0),
         simState.boatYaw,
-        THREE.MathUtils.damp(boatRef.current.rotation.z, hullWave.roll * (isCruise ? 0.55 : 0.92) + turnHeel, 7.5, dt)
+        THREE.MathUtils.damp(boatRef.current.rotation.z, hullWave.roll * (isCruise ? 0.55 : 0.92) + turnHeel, 7.5, dt),
+        'YXZ'
       );
+      if ((isSki || activeBoatIdxRef.current>=7) && simState.mode === 'BOAT' && playerRef.current && simState.cameraView !== 1) {
+        const rider = playerRef.current;
+        rider.visible = true;
+        rider.quaternion.copy(boatRef.current.quaternion);
+        rider.position.set(0, isSki ? .022 : activeBoatIdxRef.current===8 ? .75 : .3, isSki ? -.27 : -.38).applyQuaternion(rider.quaternion).add(simState.boatPos);
+        const rig = [rpmRigRef.current, michelleRigRef.current, soldierRigRef.current, ...coastalRigs.current.values()]
+          .find(character => character?.wrapper.visible);
+        if (rig) animateHumanoid(rig, { dt, time: t, phase: 0, speed: isSki ? simState.boatSpeed : 0, lateral: isSki ? boatRef.current.rotation.z : 0, ridePose: 'JET_SKI' });
+      }
     }
     // Spin propellers / submarine thrusters across all 6 Boat Fleet rigs
     const boatSpinRate = dt * (isStartMenuOpen ? 1.8 : 4.0 + Math.abs(simState.boatSpeed) * 1.6);
@@ -3247,16 +3339,6 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         node.rotation.z += boatSpinRate;
       }
     });
-
-    if (boatSprayRef.current) {
-      const boatSpdRatio = isStartMenuOpen ? 0 : Math.min(1.4, Math.abs(simState.boatSpeed) / 22);
-      boatSprayRef.current.visible = boatSpdRatio > 0.08;
-      boatSprayRef.current.scale.set(
-        0.8 + boatSpdRatio * 0.55,
-        0.6 + boatSpdRatio * (0.75 + Math.sin(t * 18) * 0.18),
-        0.8 + boatSpdRatio * 0.65
-      );
-    }
 
     if (planeRef.current && !isStartMenuOpen) {
       planeRef.current.scale.setScalar(1);
@@ -3553,14 +3635,14 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       if (state.camera instanceof THREE.PerspectiveCamera) {
         const targetFov = 64 + Math.min(22, (speedKmh / 128) * 22);
         if (Math.abs(state.camera.fov - targetFov) > 0.05) {
-          state.camera.fov = THREE.MathUtils.lerp(state.camera.fov, targetFov, Math.min(1, 7 * dt));
+          state.camera.fov = THREE.MathUtils.lerp(state.camera.fov, targetFov, 1 - Math.exp(-7 * dt));
           state.camera.updateProjectionMatrix();
         }
       }
     } else {
       if (coasterFpvCockpitRef.current) coasterFpvCockpitRef.current.visible = false;
       const isPara = simState.mode === 'FOOT' && simState.parachuting;
-      const isRiding = simState.mode === 'FOOT' && (Boolean(simState.activeRide) || hanging);
+      const isRiding = simState.mode === 'FOOT' && (Boolean(simState.activeRide) || hanging || cab.state === 'riding');
       const ferris = isRiding && simState.activeRide === 'FERRIS';
       const first = simState.cameraView === 1;
       const isCruiseShip = simState.mode === 'BOAT' && activeBoatIdxRef.current === 1;
@@ -3575,7 +3657,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         : isCruiseShip
         ? 22
         : simState.mode === 'BOAT'
-        ? 13
+        ? isSki ? 5.65 : 13
         : 4.4;
       const camHeight = isPara
         ? 4.4
@@ -3588,12 +3670,12 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         : isCruiseShip
         ? 7.8
         : simState.mode === 'BOAT'
-        ? 4.2
+        ? isSki ? 2.12 : 4.2
         : 1.95;
       const lookOffset = ferris ? 1.34 : isPara ? 0.65 : isCruiseShip ? 2.6 :
         simState.mode === 'FOOT' && footMotion.current.swim ? 1.54 : 1.25;
       const subject = new THREE.Vector3(activePos.x, activePos.y + lookOffset, activePos.z);
-      const warped = camTarget.current.distanceToSquared(subject) > 70 * 70;
+      const warped = camTarget.current.lengthSq() === 0 || camTarget.current.distanceToSquared(subject) > 70 * 70;
       const orbit = cameraOrbit.current;
       const yawDelta = Math.atan2(Math.sin(simState.orbitYaw - orbit.yaw), Math.cos(simState.orbitYaw - orbit.yaw));
       orbit.yaw += yawDelta * (warped ? 1 : 1 - Math.exp(-19 * dt));
@@ -3660,9 +3742,14 @@ export function VehicleDirector({ onHudUpdate }: Props) {
 
       camTarget.current.lerp(
         subject,
-        Math.min(1, 15 * camSmooth * dt)
+        1 - Math.exp(-17 * camSmooth * dt)
       );
-      state.camera.lookAt(camTarget.current);
+      // Pitch with the flight path while preserving a steady horizon in turns.
+      if (inFlight && !first) {
+        const course=Math.atan2(simState.planeVel.y,Math.max(18,simState.planeSpeed));
+        const lead=THREE.MathUtils.clamp(course,-.45,.45)*range*.58;
+        state.camera.lookAt(camTarget.current.x,camTarget.current.y+lead,camTarget.current.z);
+      } else state.camera.lookAt(camTarget.current);
       const forward = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
       const right = new THREE.Vector3(forward.z, 0, -forward.x);
       const close = cameraBlend.current;
@@ -3697,7 +3784,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         const driftPunch = simState.mode === 'CAR' ? Math.min(1, suspension.current.boost * 2.2) * 3.5 : 0;
         const targetFov = 60 + close * 3 + Math.min(13, (speedKmh / 160) * 13) + driftPunch + (inFlight && now < simState.coastal.skyBoostUntil ? 6 : 0) - adsBlend.current * 20;
         if (Math.abs(state.camera.fov - targetFov) > 0.05) {
-          state.camera.fov = THREE.MathUtils.lerp(state.camera.fov, targetFov, Math.min(1, 8 * dt));
+          state.camera.fov = THREE.MathUtils.lerp(state.camera.fov, targetFov, 1 - Math.exp(-8 * dt));
         }
         state.camera.updateProjectionMatrix();
       }
@@ -3844,6 +3931,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         activePlaneName: PLANE_NAMES[activePlaneIdxRef.current],
         activeBoatName: BOAT_NAMES[activeBoatIdxRef.current],
         vehicleHp: Math.round(simState.vehicleHp),
+        repairedHp: recentRepair.current.mode===simState.mode && performance.now()<recentRepair.current.until && simState.vehicleHp===100 ? recentRepair.current.hp : 0,
         vehicleMaxHp: simState.vehicleMaxHp,
         vehicleWrecked: simState.vehicleWrecked,
         aircraftDamage: { ...simState.aircraftDamage },
@@ -3930,8 +4018,8 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       <group ref={playerRef}>
         <group ref={worldPick} position={[0.29, 1.19, 0.36]} scale={0.89} visible={false}><Pickaxe /></group>
         <mesh ref={playerShadowRef} position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <planeGeometry args={[0.65, 0.65]} />
-          <meshBasicMaterial map={shadowTex} transparent opacity={0.21} depthWrite={false} />
+          <planeGeometry args={[1.16, 1.02]} />
+          <meshBasicMaterial map={shadowTex} transparent opacity={0.55} depthWrite={false} />
         </mesh>
 
         {/* Mounted 3 Customizable Human Archetypes */}
@@ -4149,8 +4237,8 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       {/* REAL 3D GLB SWITCHABLE 5-CAR HERO FLEET */}
       <group ref={carRef}>
         <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <planeGeometry args={[2.9, 5.4]} />
-          <meshBasicMaterial map={shadowTex} transparent opacity={0.65} depthWrite={false} />
+          <planeGeometry args={[3.35, 6.15]} />
+          <meshBasicMaterial map={carShadow} transparent opacity={0.94} depthWrite={false} />
         </mesh>
 
         <group ref={carModelsMountRef} />
@@ -4255,20 +4343,8 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       {/* REAL 3D SWITCHABLE 6-VESSEL MARITIME & CRUISE LINER FLEET */}
       <group ref={boatRef}>
         <group ref={boatModelMountRef} />
-        <group ref={boatSprayRef} position={[0, 0.25, 1.4]}>
-          <mesh position={[-1.25, 0.18, -0.4]} rotation={[0.2, 0.45, -0.5]}>
-            <coneGeometry args={[0.5, 2.6, 8]} />
-            <meshBasicMaterial color="#e0f2fe" transparent opacity={0.52} depthWrite={false} />
-          </mesh>
-          <mesh position={[1.25, 0.18, -0.4]} rotation={[0.2, -0.45, 0.5]}>
-            <coneGeometry args={[0.5, 2.6, 8]} />
-            <meshBasicMaterial color="#e0f2fe" transparent opacity={0.52} depthWrite={false} />
-          </mesh>
-        </group>
-        <mesh position={[0, 0.08, -4.4]} rotation={[-Math.PI / 2, 0, 0]}>
-          <planeGeometry args={[2.4, 4.2]} />
-          <meshBasicMaterial color="#e0f2fe" transparent opacity={0.48} />
-        </mesh>
+        <group ref={skiRef} visible={false}><MarinaSki playable /></group>
+        <MarinaSpindrift />
       </group>
 
       {/* REAL 3D SWITCHABLE 6-AIRCRAFT AVIATION FLEET */}

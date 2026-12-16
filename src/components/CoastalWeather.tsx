@@ -1,0 +1,125 @@
+import { useFrame } from '@react-three/fiber';
+import { useMemo, useRef } from 'react';
+import * as THREE from 'three';
+import { advanceWeather, weather } from '../game/coastalWeather';
+import { LOBBY_THEMES, resolveActiveThemeId } from '../game/lobbyThemes';
+import { simState } from '../game/store';
+
+const streetLighting = {
+  uAfterDark:{value:0}, uDriving:{value:0}, uCar:{value:new THREE.Vector4()}
+};
+const pavementWater = { value: 0 };
+
+// Vary the thickness of surface water in world space, including across UV seams.
+export const wetPavement: THREE.MeshStandardMaterial['onBeforeCompile'] = (shader) => {
+  Object.assign(shader.uniforms,streetLighting);
+  shader.uniforms.uWetPavement = pavementWater;
+  shader.vertexShader = 'varying vec2 vPavement;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
+    #include <begin_vertex>
+    vPavement = (modelMatrix * vec4(transformed, 1.)).xz;
+  `);
+  shader.fragmentShader = 'uniform vec4 uCar; uniform float uDriving, uAfterDark, uWetPavement; varying vec2 vPavement;\n' +
+    shader.fragmentShader.replace('#include <roughnessmap_fragment>', `
+    #include <roughnessmap_fragment>
+    if (uWetPavement > .002) {
+      float puddle = sin(vPavement.x * 1.8 + sin(vPavement.y * 2.)) *
+                     cos(vPavement.y * .86 - sin(vPavement.x * 1.2));
+      float wet = clamp(uWetPavement * (.84 + .31 * puddle), 0., 1.);
+      roughnessFactor = mix(roughnessFactor, .105, wet);
+      diffuseColor.rgb *= 1. - .39 * wet;
+    }
+  `).replace('#include <emissivemap_fragment>', `
+    #include <emissivemap_fragment>
+    if (uAfterDark>.005) {
+      vec2 p=vPavement;
+      float sx=abs(p.x);
+      float laneZ=round((p.y+180.)/28.)*28.-180.;
+      vec3 light=vec3(0.);
+      if (laneZ>=-180. && laneZ<=168. && abs(laneZ+120.)>=16. && abs(laneZ)>=17. && abs(laneZ-80.)>=16.) {
+        vec2 local=vec2(sx-15.8,p.y-laneZ)/vec2(6.3,7.5);
+        float pool=exp(-dot(local,local));
+        light+=vec3(1.,.72,.45)*pool*.6;
+      }
+      // The two opposing marquee colours are reflected toward the camera.
+      for(int i=0;i<2;i++){
+        vec2 source=i==0?vec2(-24.,-54.):vec2(24.,-77.);
+        vec3 color=i==0?vec3(1.,.08,.36):vec3(.035,.7,1.);
+        vec2 delta=(source-p)/vec2(7.,13.);
+        light+=color*.73*exp(-dot(delta,delta));
+        vec2 ray=source-cameraPosition.xz;
+        float along=clamp(dot(p-cameraPosition.xz,ray)/max(dot(ray,ray),1.),0.,1.);
+        float off=distance(cameraPosition.xz+along*ray,p);
+        float streak=exp(-off*off*.17)*smoothstep(.25,.83,along);
+        light+=color*streak*(.22+1.6*uWetPavement);
+      }
+      if(uDriving>.5){
+        vec2 rel=p-uCar.xy;
+        float forward=dot(rel,uCar.zw);
+        float across=abs(dot(rel,vec2(uCar.w,-uCar.z)));
+        float cone=smoothstep(1.65,3.6,forward)*(1.-smoothstep(7.,21.,forward));
+        float beam=(across-.72)/max(.6,.62+.17*forward);
+        light+=vec3(.64,.81,1.)*1.48*cone*exp(-beam*beam);
+        vec2 rear=vec2(across-.68,forward+2.65)/vec2(1.16,1.9);
+        light+=vec3(1.,.01,.006)*exp(-dot(rear,rear))*.8;
+      }
+      totalEmissiveRadiance+=uAfterDark*light*(.035+diffuseColor.rgb*.92);
+    }
+  `);
+};
+
+// A periodic cloud of rain advected in world space. Both ends of a drop wrap
+// together, so movement and camera cuts never draw lines across the screen.
+export function CoastalWeather() {
+  const drops = useRef<THREE.LineSegments>(null);
+  const rain = useMemo(() => {
+    const positions = new Float32Array(2400 * 6);
+    for (let i = 0; i < positions.length; i += 6) {
+      for (let j = 0; j < 3; j++) positions[i+j] = positions[i+j+3] = Math.random() * 36;
+    }
+    return {
+      positions,
+      uniforms: { uTime: { value: 0 }, uStrength: { value: 0 }, uTide: { value: 0 } },
+    };
+  }, []);
+  useFrame(({ clock }, delta) => {
+    simState.lobbyTheme = advanceWeather(delta, simState.startMenuOpen, simState.lobbyTheme, simState.worldTimeTheme);
+    pavementWater.value = weather.wetness;
+    const theme=LOBBY_THEMES[resolveActiveThemeId(simState.startMenuOpen,simState.lobbyTheme,simState.worldTimeTheme)];
+    const u=streetLighting;
+    u.uAfterDark.value=THREE.MathUtils.damp(u.uAfterDark.value,theme.windowGlow,6,delta);
+    u.uDriving.value=simState.mode==='CAR' && !simState.vehicleWrecked && simState.carPos.y<6 ? 1:0;
+    u.uCar.value.set(simState.carPos.x,simState.carPos.z,Math.sin(simState.carYaw),Math.cos(simState.carYaw));
+    if (!drops.current) return;
+    drops.current.visible = weather.rain > 0.03;
+    if (!drops.current.visible) return;
+    const count = simState.controlSettings.graphics === 'Performance' ? 920 : 2400;
+    drops.current.geometry.setDrawRange(0, 2 * Math.floor(count * weather.rain));
+    rain.uniforms.uTime.value = clock.elapsedTime;
+    rain.uniforms.uStrength.value = weather.rain;
+    rain.uniforms.uTide.value = simState.tideOffset;
+  }, -10);
+  return <lineSegments ref={drops} frustumCulled={false} renderOrder={10}>
+    <bufferGeometry>
+      <bufferAttribute attach="attributes-position" args={[rain.positions, 3]} />
+    </bufferGeometry>
+    <shaderMaterial transparent depthWrite={false} uniforms={rain.uniforms}
+      vertexShader={`
+        uniform float uTime, uStrength, uTide;
+        varying float vAlpha;
+        void main() {
+          float end = float(gl_VertexID % 2);
+          vec3 wind = vec3(3.8, -19.8, -2.25);
+          vec3 p = mod(position + wind * uTime - cameraPosition + 18., 36.) - 18.;
+          vec3 world = p + cameraPosition + wind * end * (.011 + .014 * uStrength);
+          vAlpha = smoothstep(.45, 2.4, length(p)) * (1. - smoothstep(8., 18., length(p)))
+                 * mix(.035, .36, end) * smoothstep(uTide, uTide + .6, world.y);
+          gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.);
+        }`}
+      fragmentShader={`
+        varying float vAlpha;
+        void main() {
+          gl_FragColor = vec4(.65, .83, 1., vAlpha);
+          #include <colorspace_fragment>
+        }`} />
+  </lineSegments>;
+}

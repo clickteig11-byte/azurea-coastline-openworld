@@ -571,6 +571,9 @@ export const BOAT_FLEET_SPECS: FleetVehicleSpec[] = [
   { id: 'sloop_yacht', name: 'MEDITERRANEAN SLOOP YACHT', url: '/models/sloop_yacht.glb', scale: 1.15 },
   { id: 'caique_boat', name: 'AEGEAN MOTOR YACHT', url: '/models/caique_boat.glb', scale: 1.32 },
   { id: 'submarine', name: 'DEEP-SEA EXPLORER SUBMARINE', url: '/models/submarine.glb', scale: 2.35 },
+  { id: 'jetski', name: 'MANTA RS JET SKI', url: 'PROCEDURAL_JET_SKI', scale: 1 },
+  { id: 'coral', name:'CORAL RESCUE RIB', url:'PROCEDURAL_RIB', scale:1 },
+  { id: 'solstice', name:'SOLSTICE POWER CATAMARAN', url:'PROCEDURAL_CAT', scale:1 },
 ];
 
 export interface WeaponSpec {
@@ -954,6 +957,7 @@ export interface GameHudSnapshot {
   presetName?: string;
   // Vehicle Integrity & World Rigidity Damage System
   vehicleHp?: number;
+  repairedHp?: number;
   vehicleMaxHp?: number;
   vehicleWrecked?: boolean;
   aircraftDamage?: AircraftDamage;
@@ -1151,7 +1155,7 @@ export const simState = {
   activeCheckpoint: 0,
   raceCountdown: 0,
   raceElapsed: 0,
-  raceTraffic: [] as [number, number, number][],
+  raceTraffic: [] as import("./vehicleContact").TrafficPose[],
   raceRivalDistances: [0, 0, 0],
   sectorTimes: [] as number[],
   bestSectors: [] as number[],
@@ -1159,7 +1163,7 @@ export const simState = {
   bestLapTime: null as number | null,
   lapCount: 0,
   driftScore: 0,
-  trafficPositions: [] as [number, number, number][],
+  trafficPositions: [] as import("./vehicleContact").TrafficPose[],
 
   // Battle Royale, Parachute Sky-Drop & Weapon Loadout State
   brActive: false,

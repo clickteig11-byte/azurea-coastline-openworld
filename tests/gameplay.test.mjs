@@ -1055,3 +1055,253 @@ test('Grand Finale has eighteen scheduled shells, a twelve-second active window 
   assert.equal(launchFinale(finale, 40 + FINALE_COOLDOWN - 0.001), finale);
   assert.equal(launchFinale(finale, 40 + FINALE_COOLDOWN).activeUntil, 52 + FINALE_COOLDOWN);
 });
+
+test('Grand Central paving supports both approaches and stays clear at the crossing', () => {
+  for (const x of [-17.5, 17.5]) {
+    assert.ok(Math.abs(getTravelHeight(x,26) - (getTerrainHeight(0,40.5)+.18)) < .001);
+    assert.equal(getTravelHeight(x,0),getTerrainHeight(x,0));
+  }
+});
+
+test('Marina arrival is on the dock with the rental berth in reach', async () => {
+  const { arriveAtMarina, arriveDowntown, downtown } = await import('../src/game/arrival.ts');
+  const { simState } = await import('../src/game/store.ts');
+  const { nearRental, onMarinaDock, JET_SKI } = await import('../src/game/marina.ts');
+  arriveAtMarina();
+  assert.ok(onMarinaDock(simState.playerPos.x,simState.playerPos.z));
+  assert.ok(nearRental(simState.playerPos.x,simState.playerPos.z));
+  assert.equal(simState.activeBoatIdx,JET_SKI);
+  assert.ok(!onMarinaDock(simState.boatPos.x,simState.boatPos.z));
+  arriveDowntown();
+  assert.equal(simState.mode,'FOOT');
+  assert.equal(simState.playerPos.x,downtown.spawnFootX);
+  assert.equal(simState.playerPos.z,downtown.spawnFootZ);
+});
+
+test('banked flight eases into turns and rolls out after releasing the stick', () => {
+  const tap = fixedWingStep({...airplane,grounded:false,speed:54,bankCommand:1});
+  assert.ok(tap.yawRate > 0 && tap.yawRate < .1);
+  const turn=simulateFlight({speed:54},150,2,()=>({bankCommand:1}));
+  const out=simulateFlight(turn,turn.y,1.5,()=>({bankCommand:0}));
+  assert.ok(turn.yawRate>.4 && Math.abs(out.yawRate)<.01);
+});
+
+test('each electric vehicle has four wheels and both powerboats have finite hulls',async()=>{
+  const {electricVehicle}=await import('../src/game/electricFleet.ts');
+  const {roadEVs,launchModel}=await import('../src/game/extendedFleet.ts');
+  for(const ev of roadEVs){
+    const model=electricVehicle(ev.model);
+    for(const id of ['fl','fr','rl','rr'])assert.ok(model.getObjectByName('wheel-'+id));
+  }
+  for(const cat of [true,false]){
+    const hull=launchModel(cat).children[0].geometry;
+    hull.computeBoundingSphere();
+    assert.ok(hull.boundingSphere.radius>3 && hull.boundingSphere.radius<7);
+  }
+});
+
+test('both jetties reward timing and the four-fish collection only once',async()=>{
+  const {CoastActivities, FISHING, nearActivity}=await import('../src/game/coastLife.ts');
+  const life=new CoastActivities(), wallet={chips:0};
+  let t=0;
+  for(const place of ['marina','solis']){
+    assert.equal(nearActivity(FISHING[place]),place);
+    for(const delay of [.2,.85]){
+      life.tick(place,t);
+      assert.equal(life.interact(wallet,t,0),'cast');
+      assert.equal(life.tick(place,t+1.81),'bite');
+      assert.equal(life.interact(wallet,t+1.8+delay),'catch');
+      t+=10;
+    }
+  }
+  assert.equal(wallet.chips,1600);
+  life.tick('solis',t);
+  life.interact(wallet,t,0);life.tick('solis',t+2);
+  life.interact(wallet,t+2);
+  assert.equal(wallet.chips,1780);
+});
+
+test('jet ski sprint orders gates, times the run and keeps the fastest result',async()=>{
+  const {BaySprint,BUOYS}=await import('../src/game/marina.ts');
+  const race=new BaySprint();
+  for(const dt of [1,2]){
+    race.start();
+    race.step(...BUOYS[3],dt);
+    // Return to the approach side before threading the start line.
+    race.step(BUOYS[0][0],326,dt);
+    assert.equal(race.gate,0);
+    const results=BUOYS.map(([x,z])=>race.step(x,z,dt));
+    assert.equal(results.at(-1),dt===1?'record':'finish');
+    assert.equal(race.best,BUOYS.length-1);
+    assert.equal(race.gate,-1);
+  }
+});
+
+test('Cybercab can serve each new boulevard stop through the light cycle',async()=>{
+  const {stops,cab,pickupNear,dispatchCab,stepCab,boardCab}=await import('../src/game/traffic.ts');
+  for(const stop of stops){
+    dispatchCab(pickupNear(17.5,26),stop);
+    let t=0;
+    while(t<240 && cab.state!=='arrived'){
+      if(cab.state==='waiting')boardCab();
+      stepCab(.05,t);t+=.05;
+    }
+    assert.equal(cab.state,'arrived',stop.name);
+    assert.ok(Math.abs(cab.z-stop.z)<.05,stop.name);
+  }
+});
+
+test('Bay Sprint requires a forward crossing inside the marked posts', async () => {
+  const { crossing, BERTH, GATE_HALF_WIDTH, BaySprint } = await import('../src/game/marina.ts');
+  const x = BERTH.x;
+  assert.equal(crossing(0,x,345,x,349), undefined);
+  assert.equal(crossing(0,x,351,x,345), undefined);
+  assert.equal(crossing(0,x+GATE_HALF_WIDTH+1,345,x+GATE_HALF_WIDTH+1,355), undefined);
+  assert.equal(crossing(0,x,345,x,355), .5);
+  const race = new BaySprint();
+  race.start();
+  race.step(x,349,.1);
+  race.step(x,351,.1);
+  assert.equal(race.elapsed,.05);
+  race.step(x,423,2);
+  race.step(x,425,.1);
+  assert.ok(Math.abs(race.splits[1]-2.1)<1e-6);
+  race.stop(true);
+  assert.equal(race.retry,15);
+  race.step(x,425,16);
+  assert.equal(race.retry,0);
+  race.start();
+  assert.deepEqual(race.splits,[]);
+});
+
+test('the giant duck clears every Bay Sprint approach', async () => {
+  const { course, BERTH, GATE_HALF_WIDTH } = await import('../src/game/marina.ts');
+  const { DUCK } = await import('../src/game/quirky.ts');
+  let previous = BERTH;
+  for (const g of course) {
+    const distance = Math.hypot(g.x-previous.x,g.z-previous.z);
+    const along = Math.min(distance,Math.max(0,(DUCK.x-previous.x)*g.nx+(DUCK.z-previous.z)*g.nz));
+    assert.ok(Math.hypot(previous.x+along*g.nx-DUCK.x, previous.z+along*g.nz-DUCK.z)>DUCK.radius+GATE_HALF_WIDTH);
+    previous = g;
+  }
+});
+
+test('rent, miss, restart, cancel, retry and recover at Marina Bay', async (t) => {
+  const { arriveAtMarina } = await import('../src/game/arrival.ts');
+  const { simState:s } = await import('../src/game/store.ts');
+  const { baySprint:race, BERTH } = await import('../src/game/marina.ts');
+  const { coastalPrompt, interactCoast, stepBaySprint } = await import('../src/game/coastalPlay.ts');
+  const oldWindow = globalThis.window;
+  const events = new EventTarget();
+  globalThis.window = events;
+  t.after(()=>{globalThis.window=oldWindow;race.stop();arriveAtMarina();s.boatDamage.wrecked=false;});
+  s.startMenuOpen=false;
+  s.gameMode='FREE_ROAM';
+  arriveAtMarina();
+  assert.ok(interactCoast());
+  assert.equal(s.mode,'BOAT');
+  assert.ok(interactCoast());
+  assert.equal(race.gate,0);
+  s.boatPos.set(135,0,351);
+  stepBaySprint(.05);
+  assert.match(coastalPrompt(),/Missed gate/);
+  interactCoast();
+  assert.equal(s.boatPos.z,BERTH.z);
+  s.boatPos.set(BERTH.x,0,351);
+  stepBaySprint(.05);
+  assert.equal(race.gate,1);
+  interactCoast();
+  assert.match(coastalPrompt(),/Retry/);
+  interactCoast();
+  assert.equal(race.gate,0);
+  s.boatDamage.wrecked=true;
+  let repairs=0;
+  events.addEventListener('repair-vehicle',()=>repairs++);
+  interactCoast();
+  assert.equal(repairs,1);
+  assert.equal(race.gate,-1);
+});
+
+test('glancing dock hits keep motion along the pier and head-on hits rebound', async () => {
+  const { dockContact } = await import('../src/game/marina.ts');
+  const scrape = dockContact(113.7,325,113.5,326);
+  assert.equal(scrape.slide,true);
+  assert.equal(scrape.x,113.7);
+  assert.equal(scrape.z,326);
+  assert.ok(scrape.normal < .2);
+  const direct = dockContact(114,325,113,325);
+  assert.equal(direct.slide,false);
+  assert.equal(direct.normal,1);
+  assert.equal(dockContact(114,325,114,326),undefined);
+});
+
+test('traffic resolves real bumper clearance without damaging stationary or separating vehicles', async () => {
+  const {trafficContact}=await import('../src/game/vehicleContact.ts');
+  const at=(x,z)=>new Vector3(x,3,z);
+  const car=[0,3,0,0,0,.95,2.3];
+  const contact=(a,b,target=car)=>trafficContact(a,b,0,.95,2.3,target,.05);
+  assert.equal(contact(at(2.1,0),at(2.1,0)),undefined);
+  assert.equal(contact(at(0,4.4),at(0,4.4)).closing,0);
+  assert.equal(contact(at(0,4.2),at(0,4.5)).closing,0);
+  assert.equal(contact(at(0,4),at(0,5)),undefined);
+  const hit=contact(at(0,-5),at(0,-4));
+  assert.ok(Math.abs(hit.depth-.6)<1e-6);
+  assert.equal(hit.closing,20);
+  assert.equal(hit.nz,-1);
+  const moving=[0,3,0,0,12,.95,2.3];
+  assert.ok(Math.abs(contact(at(0,-5),at(0,-4),moving).closing-8)<1e-6);
+  assert.equal(contact(at(0,-5),at(0,-4.4),moving).closing,0);
+  assert.equal(contact(at(0,-5),at(0,-4),[0,6,0,0,0,.95,2.3]),undefined);
+  const cross=contact(at(0,-4),at(0,-2),[0,3,0,Math.PI/2,0,.95,2.3]);
+  assert.ok(Math.abs(cross.depth-1.25)<1e-6);
+});
+
+test('EV impact changes only local bodywork, repair restores original positions and paint',async()=>{
+  const {electricVehicle,dentPanel,restorePanels,fleet}=await import('../src/game/electricFleet.ts');
+  for(const name of Object.keys(fleet).filter(n=>n!=='Cybercab')){
+    const model=electricVehicle(name,true);
+    const geometry=model.getObjectByName('coachwork').geometry;
+    const positions=geometry.attributes.position.array;
+    const colors=geometry.attributes.color.array;
+    const original=positions.slice(), paint=colors.slice();
+    const wheels=model.getObjectByName('wheel-fl').geometry.attributes.position.array;
+    const tyre=wheels.slice();
+    const nose=fleet[name].length*.5;
+    for(let i=0;i<4;i++)dentPanel(model,new Vector3(.2,.6,nose),.8);
+    assert.notDeepEqual(positions,original);
+    assert.notDeepEqual(colors,paint);
+    assert.deepEqual(wheels,tyre);
+    assert.ok(positions.every(Number.isFinite));
+    for(let i=2;i<positions.length;i+=3){
+      if(original[i]<0)assert.equal(positions[i],original[i]);
+      assert.ok(Math.abs(positions[i]-original[i])<=.351);
+    }
+    restorePanels(model);
+    assert.deepEqual(positions,original);
+    assert.deepEqual(colors,paint);
+    assert.ok(model.getObjectByName('stop-lamps').material.emissive.r>0);
+  }
+});
+
+test('pedestrians pass on opposite sides, yielding only to approaching walkers',async()=>{
+  const {passingOffset}=await import('../src/game/sidewalk.ts');
+  const a={kind:'STRIP',x:18,laneCoord:18,z:10,dir:1,speed:1.5};
+  const b={...a,z:12,dir:-1};
+  assert.ok(passingOffset(a,[a,b])<-.45);
+  assert.ok(passingOffset(b,[a,b])>.45);
+  assert.equal(passingOffset(a,[a,{...b,dir:1}]),0);
+  assert.equal(passingOffset(a,[a,{...b,z:8}]),0);
+  assert.equal(passingOffset(a,[a,{...b,x:20}]),0);
+  assert.equal(passingOffset({...a,kind:'CROSSWALK'},[b]),0);
+  assert.equal(passingOffset({...a,speed:0},[b]),0);
+});
+
+test('pedestrian glances are bounded and ignore distant and rear passers-by',async()=>{
+  const {glance}=await import('../src/game/sidewalk.ts');
+  assert.equal(glance(1,12,0),0);
+  assert.equal(glance(0,-2,0),0);
+  assert.ok(glance(-1,2,0)<0);
+  assert.ok(glance(1,2,0)>0);
+  assert.ok(Math.abs(glance(2,0,0))<=1.1);
+  assert.ok(Math.abs(glance(-.1,-2,Math.PI))<.1);
+});

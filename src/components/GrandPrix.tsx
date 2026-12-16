@@ -115,7 +115,7 @@ export function GrandPrixCourse() {
       if (!preview) simState.raceRivalDistances[index] = distance;
       root.position.copy(point);
       root.rotation.set(0, yaw, 0);
-      if (!preview) simState.raceTraffic.push([point.x, point.y, point.z]);
+      if (!preview) simState.raceTraffic.push([point.x, point.y, point.z, yaw, rival.speed, .95, 2.22]);
     });
   });
 

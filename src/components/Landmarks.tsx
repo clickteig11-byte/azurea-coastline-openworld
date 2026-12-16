@@ -1,3 +1,4 @@
+import { landmarkInstances } from './landmarkInstances';
 import React, { useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
@@ -402,13 +403,17 @@ export function VegasLandmarks() {
     const root = landmarkRoot.current!;
     root.updateWorldMatrix(true, true);
     const cleanup: (() => void)[] = [];
+    const batches = landmarkInstances(root, new Set<THREE.Object3D | null>([
+      ...clockMinuteHandsRef.current, ...clockHourHandsRef.current, beamRef.current, eiffelBeaconRef.current,
+    ]));
+    const tint = new THREE.Color();
     for (const structure of root.children) {
       const [x, , z] = structure.position.toArray();
       const landmark = LANDMARKS.find((entry) => Math.hypot(entry.position[0] - x, entry.position[2] - z) < 18);
       const owner = landmark?.name ?? 'Azurea Science Museum';
       structure.traverse((object) => {
         const mesh = object as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
-        if (!mesh.isMesh || Array.isArray(mesh.material) || !mesh.material.isMeshStandardMaterial ||
+        if (mesh instanceof THREE.InstancedMesh || !mesh.isMesh || Array.isArray(mesh.material) || !mesh.material.isMeshStandardMaterial ||
             (mesh.material.transparent && mesh.material.opacity < 0.22)) return;
         mesh.geometry.computeBoundingBox();
         const bounds = mesh.geometry.boundingBox;
@@ -430,6 +435,7 @@ export function VegasLandmarks() {
           owner, label: owner, material, center, rotation, halfSize: size.multiplyScalar(0.5).max(new THREE.Vector3(0.03, 0.03, 0.03)),
           hp, maxHp: hp, mesh, solid: !lowPlaza, meshSweep: !box,
           onDamage: (integrity, destroyed) => {
+            if (batches.update(mesh, destroyed, tint.copy(initialColor).lerp(soot, (1 - integrity) * 0.85))) return;
             if (destroyed) {
               mesh.visible = false;
               return;
@@ -449,7 +455,7 @@ export function VegasLandmarks() {
         });
       });
     }
-    return () => cleanup.forEach((remove) => remove());
+    return () => { batches.dispose(); cleanup.forEach((remove) => remove()); };
   }, []);
 
   return (

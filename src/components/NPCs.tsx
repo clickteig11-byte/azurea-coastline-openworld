@@ -1,3 +1,8 @@
+import { passingOffset, glance } from '../game/sidewalk';
+import { Cybercab } from './Cybercab';
+import { trafficClock, driveStep, stopDistance, canCross, cab } from '../game/traffic';
+import { electricVehicle, fleet, type Electric } from '../game/electricFleet';
+import { resolveActiveThemeId } from '../game/lobbyThemes';
 import { civilianTargets } from '../game/aim';
 import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
@@ -129,6 +134,15 @@ pedShadowGeo.rotateX(-Math.PI / 2);
 interface PedestrianAgent {
   kind: 'STRIP' | 'CROSSWALK' | 'COASTAL_X';
   modelUrl: string;
+  junction?: number;
+  activity?: 'chat' | 'busker' | 'fan' | 'jog';
+  facing?: number;
+  animationTime?: number;
+  passing?: number;
+  glance?: number;
+  greeting?: number;
+  greeted?: boolean;
+  eveningOnly?: boolean;
   paletteIndex: number;
   x: number;
   z: number;
@@ -204,15 +218,14 @@ function moveTumbling(
   return result.y;
 }
 
-const civilianLooks = ['commuter', 'tourist', 'hotel_guest', 'high_roller', 'server', 'pool_guest', 'security'];
 const combatLooks = ['rifleman', 'commander', 'medic', 'police'];
 
+const residents = [
+  COASTAL_CHARACTERS.MARCUS_VANCE, COASTAL_CHARACTERS.TRIPO_NIKE_BRUNETTE_MOTO,
+  COASTAL_CHARACTERS.LIAM_STERLING, COASTAL_CHARACTERS.TRIPO_NIKE_BLONDE_VARSITY,
+];
 function selectHumanModelUrl(index: number) {
-  if (index === 3) return COASTAL_CHARACTERS.CIVILIAN_MAN.url;
-  if (index === 7) return COASTAL_CHARACTERS.CIVILIAN_WOMAN.url;
-  if (index === 8) return COASTAL_CHARACTERS.COAST_NAVIGATOR.url;
-  if (index === 12) return COASTAL_CHARACTERS.RESCUE_PILOT.url;
-  return '/models/human_' + civilianLooks[index % civilianLooks.length] + '.glb';
+  return (index%2 ? COASTAL_CHARACTERS.CIVILIAN_WOMAN : COASTAL_CHARACTERS.CIVILIAN_MAN).url;
 }
 
 function createPedestrians(): PedestrianAgent[] {
@@ -246,24 +259,24 @@ function createPedestrians(): PedestrianAgent[] {
   }
 
   // 6 Midtown Crosswalk citizens crossing at z = 0, z = -60, and z = +60 between x = -20.5 and x = +20.5
-  const crosswalkZCoords = [0, 0, -60, -60, 60, 60];
-  for (let i = 0; i < 6; i++) {
-    const zCross = crosswalkZCoords[i] + (i % 2 === 0 ? -0.55 : 0.55);
+  const crosswalkZCoords = [0, 0, -60, -60, 80, 80, -120, -120];
+  for (let i = 0; i < crosswalkZCoords.length; i++) {
+    const zCross = crosswalkZCoords[i] + (i % 2 === 0 ? -10.25 : 10.25);
     const dir: 1 | -1 = i % 2 === 0 ? 1 : -1;
-    const xStart = i % 2 === 0 ? -18 + i * 4 : 18 - i * 4;
+    const xStart = -dir * 18;
     const idx = 10 + i;
     list.push({
-      kind: 'CROSSWALK',
+      kind: 'CROSSWALK', junction: crosswalkZCoords[i],
       modelUrl: selectHumanModelUrl(idx),
       paletteIndex: idx,
       x: xStart,
       z: zCross,
       yaw: dir > 0 ? Math.PI / 2 : -Math.PI / 2,
-      speed: 1.65 + (i % 2) * 0.2,
+      speed: 2.45 + (i % 2) * 0.08,
       phase: idx * 1.5,
       axisPos: xStart,
-      minBound: -20.5,
-      maxBound: 20.5,
+      minBound: -18,
+      maxBound: 18,
       dir,
       laneCoord: zCross,
       dodgeX: 0,
@@ -301,6 +314,25 @@ function createPedestrians(): PedestrianAgent[] {
   for (const z of [264, 273]) coastalRoute('COASTAL_X', z, -50, -29, 0.4);
   for (const x of [303, 309]) coastalRoute('STRIP', x, 26, 47, 0.6);
 
+
+  // A mix of walkers, joggers and groups meeting outside the hotels.
+  for (let i=0; i<18; i++) {
+    coastalRoute('STRIP', (i%2 ? -1 : 1) * (17.4 + (i%3)*.42), -164, 161, (i+.5)/18);
+    const p = list[list.length-1];
+    p.modelUrl = selectHumanModelUrl(i + 4);
+    if (i%4===0) { p.activity='jog'; p.speed=3.3; }
+  }
+  for (const [x,z] of [[21,-27],[-21,-35],[21,16],[-21,24],[21,105],[-21,-85],[21,-151],[24,-596]]) {
+    for (const dir of [-1,1]) {
+      coastalRoute('STRIP',x,z+.72*dir,z+.72*dir,.5);
+      const p = list[list.length-1];
+      p.speed=0;
+      p.activity = x===24 ? dir===1 ? 'busker' : 'fan' : 'chat';
+      p.facing = dir===1 ? Math.PI : 0;
+      p.modelUrl = selectHumanModelUrl(list.length);
+      p.eveningOnly = z===105 || z===-85;
+    }
+  }
   return list;
 }
 
@@ -404,6 +436,7 @@ export interface GlbVehicleSpec {
   baseSpeed: number;
   isPolice?: boolean;
   isTaxi?: boolean;
+  electric?: Electric;
 }
 
 export const TRAFFIC_GLB_SPECS: GlbVehicleSpec[] = [
@@ -567,6 +600,25 @@ export const TRAFFIC_GLB_SPECS: GlbVehicleSpec[] = [
   },
 ];
 
+// Keep work trucks and tall vehicles in the slower outside lanes.
+for (const [i, electric] of (Object.keys(fleet) as Electric[]).entries()) {
+  const spec = fleet[electric];
+  TRAFFIC_GLB_SPECS.push({
+    electric, id:'ev-'+i, url:'', label:electric, circuitKind:i%2?'OUTER':'INNER',
+    halfX:spec.width*.5, frontZ:spec.length*.5+.012, rearZ:-spec.length*.5-.012,
+    lightY:spec.height*.4-.056, shadowWidth:spec.width*1.2, shadowLength:spec.length*1.09,
+    baseSpeed:i%2 ? 13.4 : 16,
+  });
+}
+for (const [i, id] of ['van','truck','ambulance'].entries()) {
+  const length = [5.08,5.31,5.85][i];
+  TRAFFIC_GLB_SPECS.push({
+    id, url:'/models/traffic/'+id+'.glb', label:id, circuitKind:'OUTER',
+    halfX:1.09, frontZ:length/2, rearZ:-length/2, lightY:.76,
+    shadowWidth:2.6, shadowLength:length+.3, baseSpeed:13.7,
+  });
+}
+
 interface ParkedShowcaseSpec {
   id: string;
   url: string;
@@ -585,9 +637,9 @@ const PARKED_SHOWCASE_SPECS: ParkedShowcaseSpec[] = [
   {
     id: 'parked-gt3',
     url: '/models/gt3_car.glb',
-    x: -25.8,
-    z: -42,
-    yaw: 0.08,
+    x: -31,
+    z: -128,
+    yaw: Math.PI / 2,
     frontZ: 2.34,
     rearZ: -2.35,
     lightY: 0.52,
@@ -597,9 +649,9 @@ const PARKED_SHOWCASE_SPECS: ParkedShowcaseSpec[] = [
   {
     id: 'parked-casino-conv',
     url: '/models/town_car.glb',
-    x: -25.8,
-    z: -19,
-    yaw: 0.03,
+    x: -40,
+    z: 8,
+    yaw: Math.PI / 2,
     frontZ: 2.49,
     rearZ: -2.49,
     lightY: 0.58,
@@ -609,9 +661,9 @@ const PARKED_SHOWCASE_SPECS: ParkedShowcaseSpec[] = [
   {
     id: 'parked-wedge',
     url: '/models/crossover_suv.glb',
-    x: -25.8,
-    z: 22,
-    yaw: -0.06,
+    x: -32,
+    z: 88,
+    yaw: Math.PI / 2,
     frontZ: 2.28,
     rearZ: -2.28,
     lightY: 0.78,
@@ -621,9 +673,9 @@ const PARKED_SHOWCASE_SPECS: ParkedShowcaseSpec[] = [
   {
     id: 'parked-limo',
     url: '/models/yellow_cab.glb',
-    x: 25.8,
-    z: -42,
-    yaw: Math.PI - 0.05,
+    x: 31,
+    z: -112,
+    yaw: -Math.PI / 2,
     frontZ: 2.31,
     rearZ: -2.30,
     lightY: 0.62,
@@ -633,9 +685,9 @@ const PARKED_SHOWCASE_SPECS: ParkedShowcaseSpec[] = [
   {
     id: 'parked-muscle',
     url: '/models/pickup_truck.glb',
-    x: 25.8,
-    z: -19,
-    yaw: Math.PI + 0.04,
+    x: 40,
+    z: -8,
+    yaw: -Math.PI / 2,
     frontZ: 2.79,
     rearZ: -2.79,
     lightY: 0.76,
@@ -645,9 +697,9 @@ const PARKED_SHOWCASE_SPECS: ParkedShowcaseSpec[] = [
   {
     id: 'parked-police',
     url: '/models/police_cruiser.glb',
-    x: 25.8,
-    z: 22,
-    yaw: Math.PI + 0.08,
+    x: 32,
+    z: 72,
+    yaw: -Math.PI / 2,
     frontZ: 2.39,
     rearZ: -2.40,
     lightY: 0.64,
@@ -936,7 +988,7 @@ export function LivingWorldNPCs() {
       new THREE.MeshBasicMaterial({
         map: shadowTex,
         transparent: true,
-        opacity: 0.58,
+        opacity: 0.9,
         depthWrite: false,
       }),
     [shadowTex]
@@ -998,6 +1050,10 @@ export function LivingWorldNPCs() {
 
   // Mutable simulation arrays (zero React re-renders per frame)
   const pedestrians = useMemo(() => createPedestrians(), []);
+  const loadCitizen = useRef<((i: number, detail:boolean) => void) | null>(null);
+  const nearbyRigs = useRef(new Map<number,HumanoidRig>());
+  const distantRigs = useRef(new Map<number,HumanoidRig>());
+  const citizenRequested = useRef(new Set<number>());
 
   const vehicles = useMemo<TrafficVehicleState[]>(() => {
     let innerIdx = 0;
@@ -1103,7 +1159,16 @@ export function LivingWorldNPCs() {
           url,
           (gltf) => {
             const scene = gltf.scene.clone(true);
-            scene.scale.setScalar(scale);
+            const service = url.includes('/traffic/');
+            if (service) {
+              const dimensions = new THREE.Box3().setFromObject(scene).getSize(new THREE.Vector3());
+              scene.scale.set(2.22/dimensions.x, 1.45, 1.80);
+              const names = ['wheel-front-left','wheel-front-right','wheel-back-left','wheel-back-right'];
+              names.forEach((name,i) => {
+                const wheel = scene.getObjectByName(name);
+                if (wheel) wheel.name = ['wheel-fl','wheel-fr','wheel-rl','wheel-rr'][i];
+              });
+            } else scene.scale.setScalar(scale);
             scene.updateMatrixWorld(true);
 
             // Auto-grounding: flush lowest point at y = 0.0
@@ -1115,7 +1180,7 @@ export function LivingWorldNPCs() {
             scene.traverse((child) => {
               if ((child as THREE.Mesh).isMesh) {
                 const mesh = child as THREE.Mesh;
-                mesh.material = material;
+                if (!service) mesh.material = material;
                 mesh.castShadow = false;
                 mesh.receiveShadow = false;
               }
@@ -1185,26 +1250,37 @@ export function LivingWorldNPCs() {
     };
 
     // Populate Midtown and coastal pedestrians
-    pedestrians.forEach((ped, idx) => {
-      loadCachedGLTF(ped.modelUrl)
+    loadCitizen.current = (idx,detail) => {
+      const ped = pedestrians[idx];
+      citizenRequested.current.add(detail ? -idx-1 : idx);
+      const feminine=ped.modelUrl===COASTAL_CHARACTERS.CIVILIAN_WOMAN.url;
+      const local=residents[(idx%4<2?0:2)+(feminine?1:0)];
+      loadCachedGLTF(detail ? local.url : ped.modelUrl)
         .then((gltf) => {
           if (disposed) return;
           const mount = citizenModelMountRefs.current[idx];
           if (!mount) return;
-          while (mount.children.length > 0) {
-            mount.remove(mount.children[0]);
-          }
           const palette = getHumanPalette(ped.paletteIndex, false);
-          const feminine = ped.modelUrl === COASTAL_CHARACTERS.CIVILIAN_WOMAN.url ||
-            /human_(commuter|pool_guest|server)\.glb$/.test(ped.modelUrl);
-          const { wrapper, rig } = prepareHuman(gltf, palette, 1.61 + (idx * 37 % 23) * 0.01,
+          const { wrapper, rig } = prepareHuman(gltf, palette, (feminine?1.62:1.72)+(idx*37%14)*.01,
             feminine ? 'feminine' : 'athletic');
-          retargetMissingClips(rig);
+          wrapper.traverse(obj=>{
+            if(!(obj instanceof THREE.Mesh))return;
+            obj.castShadow=detail;
+            obj.receiveShadow=true;
+            if(detail && obj.material instanceof THREE.MeshStandardMaterial){
+              obj.material.metalnessMap=obj.material.roughnessMap=null;
+              obj.material.metalness=.015;
+              obj.material.roughness=.81;
+              obj.material.envMapIntensity=.46;
+            }
+          });
+          if (ped.activity === 'busker' || !rig.clips.walk) retargetMissingClips(rig);
+          wrapper.visible=false;
           mount.add(wrapper);
-          citizenStrideRigs.current[idx] = rig;
+          (detail ? nearbyRigs : distantRigs).current.set(idx,rig);
         })
         .catch(() => {});
-    });
+    };
 
     // 2. Populate 8 Armed Battle Royale Combat Bots on Open Sidewalks/Plazas with Smooth PBR Humans + 3D GLB Weapons
     const safeBotHomes: Array<{ homeX: number; homeZ: number }> = [
@@ -1274,8 +1350,9 @@ export function LivingWorldNPCs() {
 
     // 3. Populate all 12 Active AI Traffic Vehicles
     TRAFFIC_GLB_SPECS.forEach((spec, idx) => {
-      loadNormalizedVehicleTemplate(spec.url, sharedCarClearcoatMat, 1.0)
-        .then((template) => {
+      const model = spec.electric ? Promise.resolve(electricVehicle(spec.electric)) :
+        loadNormalizedVehicleTemplate(spec.url, sharedCarClearcoatMat, 1.0);
+      model.then((template) => {
           if (disposed) return;
           const mount = carModelMountRefs.current[idx];
           if (!mount) return;
@@ -1358,20 +1435,28 @@ export function LivingWorldNPCs() {
 
     return () => {
       disposed = true;
+      loadCitizen.current = null;
+      citizenRequested.current.clear();
+      nearbyRigs.current.clear();
+      distantRigs.current.clear();
     };
   }, [pedestrians]);
 
   useFrame((state, rawDelta) => {
     const dt = Math.min(rawDelta, 0.05);
     const elapsed = state.clock.elapsedTime;
+    if (!simState.startMenuOpen && !simState.controlsOpen) trafficClock.seconds += dt;
+    const evening = resolveActiveThemeId(false, simState.lobbyTheme,simState.worldTimeTheme)==='MIDNIGHT_HARBOR';
+    let loadBudget = 2;
 
     // Alternating Police Cruiser Red/Blue Strobe Flash
     const strobePhase = Math.sin(elapsed * 16.0) > 0;
     policeRedMat.emissiveIntensity = strobePhase ? 4.2 : 0.35;
     policeBlueMat.emissiveIntensity = strobePhase ? 0.35 : 4.2;
 
-    const threatX = simState.mode === 'CAR' ? simState.carPos.x : simState.playerPos.x;
-    const threatZ = simState.mode === 'CAR' ? simState.carPos.z : simState.playerPos.z;
+    const focus = cab.state==='riding' ? cab : simState.mode==='CAR' ? simState.carPos : simState.playerPos;
+    const threatX=focus.x, threatZ=focus.z;
+    const approachSpeed=cab.state==='riding'?cab.speed:Math.abs(simState.carSpeed);
     const camPos = state.camera.position;
 
     const sweep = simState.carSweep;
@@ -1391,11 +1476,37 @@ export function LivingWorldNPCs() {
     const now = performance.now() / 1000;
     const reacting = now < reaction.until;
     const fireworks = finaleIsActive(simState.coastal.finale, now);
-    for (let i = 0; i < (simState.startMenuOpen ? 0 : pedestrians.length); i++) {
+    for (let i = 0; i < pedestrians.length; i++) {
       const p = pedestrians[i];
       const crossingClosed = (simState.startMenuOpen || simState.gameMode === 'GRAND_PRIX') && p.kind === 'CROSSWALK';
-      if (citizenGroupRefs.current[i]) citizenGroupRefs.current[i]!.visible = !crossingClosed;
-      if (crossingClosed) continue;
+      const d2 = (camPos.x-p.x)**2 + (camPos.z-p.z)**2 + (camPos.y-4)**2;
+      const present = !simState.startMenuOpen && !crossingClosed && (!p.eveningOnly || evening);
+      const visible = present && d2 < (simState.touchControlsEnabled ? 88 : 118)**2;
+      const node = citizenGroupRefs.current[i];
+      if (node) {
+        node.visible = visible;
+        node.matrixWorldAutoUpdate = visible;
+      }
+      if (!present || (!visible && !p.impact && p.kind !== 'CROSSWALK')) continue;
+      const current=citizenStrideRigs.current[i];
+      const near=nearbyRigs.current.get(i), far=distantRigs.current.get(i);
+      const radius=simState.controlSettings.graphics==='Performance'?13:26;
+      const detail=visible && d2<(radius+(near && current===near?6:0))**2 && (p.kind==='STRIP'||p.kind==='CROSSWALK');
+      if (visible && loadBudget && detail && !citizenRequested.current.has(-i-1)) {
+        loadCitizen.current?.(i,true);
+        loadBudget--;
+      }
+      if (visible && loadBudget && (!detail||!near) && !citizenRequested.current.has(i)) {
+        loadCitizen.current?.(i,false);
+        loadBudget--;
+      }
+      const selected=detail ? near??far : far??near;
+      if(selected && current!==selected){
+        if(current)current.wrapper.visible=false;
+        selected.wrapper.visible=true;
+        citizenStrideRigs.current[i]=selected;
+        p.animationTime=.1;
+      }
       const model = citizenModelMountRefs.current[i];
       const group = citizenGroupRefs.current[i];
       const contact = canStrike && !p.impact &&
@@ -1434,7 +1545,9 @@ export function LivingWorldNPCs() {
       const watchingFinale = fireworks && Math.hypot(p.x - FINALE_CONSOLE.x, p.z - FINALE_CONSOLE.z) < 120;
       const cheering = watchingFinale || reacting && Math.hypot(p.x - reaction.x, p.z - reaction.z) < 26;
       const speedBoost = 1 + p.dodgeAlert * 0.85;
-      const walkingSpeed = cheering ? 0 : p.speed * speedBoost;
+      const waiting = p.junction !== undefined && (p.axisPos===p.minBound || p.axisPos===p.maxBound)
+        && !canCross(p.junction,trafficClock.seconds);
+      const walkingSpeed = waiting || (cheering && p.junction === undefined) ? 0 : p.speed * speedBoost;
       p.phase += dt * walkingSpeed * 4.4;
       p.axisPos += p.dir * walkingSpeed * dt;
       if (p.axisPos >= p.maxBound) {
@@ -1446,17 +1559,29 @@ export function LivingWorldNPCs() {
       }
 
       const alongZ = p.kind === 'STRIP';
-      const baseX = alongZ ? p.laneCoord : p.axisPos;
+      p.passing=THREE.MathUtils.damp(p.passing??0, d2<38**2?passingOffset(p,pedestrians):0,6,dt);
+      const baseX = alongZ ? p.laneCoord+p.passing : p.axisPos;
       const baseZ = alongZ ? p.axisPos : p.laneCoord;
-      p.yaw = alongZ ? (p.dir > 0 ? 0 : Math.PI) : p.dir * Math.PI / 2;
+      p.yaw = p.facing ?? (alongZ ? (p.dir > 0 ? 0 : Math.PI) : p.dir * Math.PI / 2);
 
       // Reactive dodge/sidestep when player's car or player approaches within 8.5m
       const dxThreat = baseX + p.dodgeX - threatX;
       const dzThreat = baseZ + p.dodgeZ - threatZ;
       const distSq = dxThreat * dxThreat + dzThreat * dzThreat;
-      if (!cheering && distSq < 8.5 * 8.5 && distSq > 1e-4) {
+      const driving=simState.mode==='CAR'||cab.state==='riding';
+      const alertRadius=driving ? Math.min(6,1.85+approachSpeed*.21) : 1.1;
+      const attention=!driving && simState.mode==='FOOT' && Math.abs(simState.playerPos.y-3.4)<2.3;
+      if(distSq>36)p.greeted=false;
+      p.greeting=Math.max(0,(p.greeting??0)-dt);
+      if(attention && p.activity==='chat' && i%2===0 && !p.greeted && distSq<11 && distSq>1.3){
+        p.greeted=true;
+        p.greeting=1.65;
+      }
+      if(p.greeting>0)p.yaw=Math.atan2(-dxThreat,-dzThreat);
+      p.glance=THREE.MathUtils.damp(p.glance??0,attention?glance(-dxThreat,-dzThreat,p.yaw):0,5,dt);
+      if (!cheering && distSq < alertRadius**2 && distSq > 1e-4) {
         const dist = Math.sqrt(distSq);
-        const urgency = (8.5 - dist) / 8.5;
+        const urgency = 1 - dist/alertRadius;
         const nx = dxThreat / dist;
         const nz = dzThreat / dist;
         p.dodgeX += nx * urgency * 7.5 * dt;
@@ -1479,7 +1604,9 @@ export function LivingWorldNPCs() {
       p.z = baseZ + p.dodgeZ;
 
       if (cheering) p.yaw = watchingFinale ? Math.atan2(-p.x, -827 - p.z) : Math.atan2(threatX - p.x, threatZ - p.z);
-      const groundY = getTravelHeight(p.x, p.z);
+      if (!visible) continue;
+      const downtown = Math.abs(p.x) <= 21.6 && Math.abs(p.z) < 170;
+      const groundY = getTravelHeight(p.x, p.z) + (downtown ? Math.abs(p.x)>16 ? .18 : .088 : 0);
       if (!simState.startMenuOpen) civilianTargets.push({
         x: p.x, y: groundY, z: p.z,
         impact(damage, direction, point) {
@@ -1499,15 +1626,17 @@ export function LivingWorldNPCs() {
 
       // Smooth humanoid skeletal stride animation when within 85m of camera
       const rig = citizenStrideRigs.current[i];
-      const dxCamCit = camPos.x - p.x;
-      const dzCamCit = camPos.z - p.z;
-      if (rig && dxCamCit * dxCamCit + dzCamCit * dzCamCit < 85 * 85) {
+      p.animationTime = (p.animationTime ?? 0) + dt;
+      if (rig && p.animationTime >= (d2 < 30**2 ? 0 : d2 < 65**2 ? .045 : .105)) {
+        const social = (p.greeting??0) > 0;
+        const performance = p.activity==='busker' || p.activity==='fan';
         animateHumanoid(rig, {
-          dt, time: elapsed + i * 0.57, phase: p.phase, speed: walkingSpeed,
-          emote: cheering ? 1 : 0,
-          emoteStyle: watchingFinale ? 'FLEX' : 'WAVE',
-          lookYaw: p.dodgeAlert * 0.45, lateral: p.dodgeAlert * 0.35,
+          pedestrian:true, dt:p.animationTime, time: elapsed + i * 0.57, phase: p.phase, speed: walkingSpeed,
+          emote: cheering || performance ? 1 : social ? .56 : 0,
+          emoteStyle: watchingFinale ? 'FLEX' : p.activity==='busker' ? 'DANCE' : p.activity==='fan' ? 'APPLAUSE' : 'WAVE',
+          lookYaw: p.glance + p.dodgeAlert * 0.45, lateral: p.dodgeAlert * 0.35 + p.passing*.28,
         });
+        p.animationTime = 0;
       }
     }
 
@@ -1791,34 +1920,24 @@ export function LivingWorldNPCs() {
       const fwdX = Math.sin(yawPre);
       const fwdZ = Math.cos(yawPre);
 
-      let targetSpeed =
-        minGap < 18 ? Math.min(v.baseSpeed, Math.max(4.0, leadSpeed * 0.95)) : v.baseSpeed;
-      if (minGap < 8.5) {
-        targetSpeed = Math.max(2.0, leadSpeed * 0.75);
-      }
-
-      let blockedByObstacle = false;
-      const checkObstacle = (ox: number, oz: number, lateralHalfWidth: number) => {
-        const dx = ox - _vecA.x;
-        const dz = oz - _vecA.z;
-        const forwardDist = dx * fwdX + dz * fwdZ;
-        const lateralDist = Math.abs(dx * fwdZ - dz * fwdX);
-        if (forwardDist > 0.0 && forwardDist < 9.5 && lateralDist < lateralHalfWidth) {
-          blockedByObstacle = true;
-          targetSpeed = 0;
+      let gap = Math.min(minGap-6.8,stopDistance(_vecA.z,fwdZ,v.currentSpeed,trafficClock.seconds));
+      const checkObstacle = (ox: number, oz: number, lateralHalfWidth: number, buffer: number) => {
+        const dx = ox - _vecA.x, dz = oz - _vecA.z;
+        const forward = dx*fwdX + dz*fwdZ;
+        if (forward > 0 && forward < 40 && Math.abs(dx*fwdZ-dz*fwdX)<lateralHalfWidth) {
+          gap = Math.min(gap, forward-buffer);
         }
       };
-
-      checkObstacle(simState.carPos.x, simState.carPos.z, 2.5);
-      if (simState.mode === 'FOOT') {
-        checkObstacle(simState.playerPos.x, simState.playerPos.z, 2.2);
+      checkObstacle(simState.carPos.x, simState.carPos.z, 2.5,5.8);
+      if (simState.mode === 'FOOT' && cab.state!=='riding' && simState.playerPos.y<6) {
+        checkObstacle(simState.playerPos.x, simState.playerPos.z, 1.6,4.3);
       }
-
-      const accelRate = targetSpeed < v.currentSpeed ? 7.5 : 3.2;
-      v.currentSpeed += (targetSpeed - v.currentSpeed) * Math.min(1, dt * accelRate);
-      if (v.currentSpeed < 0.05 && targetSpeed === 0) v.currentSpeed = 0;
-
-      v.isBraking = blockedByObstacle || targetSpeed < v.currentSpeed - 0.6;
+      for (const p of pedestrians) if (p.kind==='CROSSWALK') checkObstacle(p.x,p.z,1.9,4.7);
+      const turn = Math.abs(fwdZ)<.99 || (_vecA.z > 164 && fwdZ>0 || _vecA.z < -174 && fwdZ<0);
+      const cruise = turn ? 6.4 : minGap<24 ? Math.min(leadSpeed,v.baseSpeed) : v.baseSpeed;
+      const speed = driveStep(v.currentSpeed,cruise,gap,dt);
+      v.isBraking = speed < v.currentSpeed || speed < .5;
+      v.currentSpeed = speed;
       const tailMat = taillightMaterials[i];
       if (tailMat) {
         tailMat.emissiveIntensity = v.isBraking ? 4.8 : 1.3;
@@ -1836,15 +1955,18 @@ export function LivingWorldNPCs() {
       while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
       v.steerAngle = THREE.MathUtils.clamp(yawDiff * 1.4, -0.45, 0.45);
 
-      const yCenter = getTerrainHeight(_vecA.x, _vecA.z);
-      const yAhead = getTerrainHeight(_vecB.x, _vecB.z);
+      const yCenter = getTravelHeight(_vecA.x, _vecA.z);
+      const yAhead = getTravelHeight(_vecB.x, _vecB.z);
       const pitch = -Math.atan2(yAhead - yCenter, 2.2);
 
-      simState.trafficPositions[i] = [_vecA.x, yCenter + 0.02, _vecA.z];
+      const footprint = TRAFFIC_GLB_SPECS[i];
+      simState.trafficPositions[i] = [_vecA.x, yCenter + .02, _vecA.z, yaw, speed, footprint.halfX, (footprint.frontZ-footprint.rearZ)*.5];
 
       const carGroup = carRefs.current[i];
       if (carGroup) {
-        carGroup.position.set(_vecA.x, yCenter + 0.02, _vecA.z);
+        carGroup.visible = (camPos.x-_vecA.x)**2+(camPos.z-_vecA.z)**2 < 225**2;
+        if (!carGroup.visible) continue;
+        carGroup.position.set(_vecA.x, yCenter + .094, _vecA.z);
         carGroup.rotation.set(pitch, yaw, 0, 'YXZ');
       }
 
@@ -1954,7 +2076,7 @@ export function LivingWorldNPCs() {
 
   return (
     <group>
-      {/* 16 Smooth-Shaded High-Res PBR Human Citizens */}
+      <Cybercab shadow={contactShadowMat} />
       {pedestrians.map((ped, i) => (
         <group
           key={`citizen-${i}-${ped.modelUrl}`}
@@ -2153,12 +2275,12 @@ export function LivingWorldNPCs() {
             <mesh
               geometry={taillightGeo}
               material={taillightMaterials[i]}
-              position={[-lightX, spec.lightY + 0.03, spec.rearZ]}
+              position={[-lightX, spec.electric ? fleet[spec.electric].height*.57-.06 : spec.lightY + .03, spec.rearZ]}
             />
             <mesh
               geometry={taillightGeo}
               material={taillightMaterials[i]}
-              position={[lightX, spec.lightY + 0.03, spec.rearZ]}
+              position={[lightX, spec.electric ? fleet[spec.electric].height*.57-.06 : spec.lightY + .03, spec.rearZ]}
             />
 
             {spec.isPolice && (
@@ -2192,7 +2314,7 @@ export function LivingWorldNPCs() {
         return (
           <group
             key={parked.id}
-            position={[parked.x, yGround + 0.02, parked.z]}
+            position={[parked.x, yGround + .098, parked.z]}
             rotation={[0, parked.yaw, 0]}
           >
             <mesh

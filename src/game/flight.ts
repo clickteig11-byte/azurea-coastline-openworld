@@ -55,9 +55,12 @@ export function fixedWingStep(input: FixedWingInput) {
     ? (speed > 18 && pitch > 0.09 ? Math.max(0, acceleration) * 0.22 : 0)
     : trim(input.verticalSpeed + (acceleration - input.verticalSpeed * 0.115) * dt, -46, 32);
 
+  // Follow the actual roll, so a tap doesn't yaw the nose before the wings
+  // move. The coordinated turn decays naturally as the aircraft levels.
+  const bankFraction = trim(bank / .73, -1, 1);
   const yawRate = grounded
     ? input.bankCommand * (0.35 + 0.65 * authority) * Math.min(1, speed / 4)
-    : gravity * Math.tan(bank) / Math.max(speed, 17) + input.bankCommand * (0.15 + 0.29 * authority);
+    : gravity * Math.tan(bank) / Math.max(speed, 17) + bankFraction * (0.15 + 0.29 * authority);
   return { speed, pitch, bank, verticalSpeed, yawRate };
 }
 

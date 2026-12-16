@@ -1,3 +1,8 @@
+import { createWake } from './WakeTrail';
+import { avenueBlocks } from '../game/worldMath';
+import { SignalLights } from './Cybercab';
+import { weather } from '../game/coastalWeather';
+import { CoastalWeather, wetPavement } from './CoastalWeather';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
@@ -12,14 +17,13 @@ import {
 } from './Shaders';
 import {
   createLimestonePBR,
-  createNormalMapFromCanvas,
   createBarkPBR,
   createAsphaltRoadTexture,
   createAsphaltRoughnessTexture,
-  createSidewalkCobblePBR,
   createCrosswalkIntersectionPBR,
   createModernConcreteSteelPBR,
 } from './Textures';
+import { coastTile, streetStoneUV } from './CoastMaterials';
 import { VegasLandmarks } from './Landmarks';
 import {
   COAST_ROAD_HALF_WIDTH,
@@ -73,7 +77,7 @@ const ROULETTE_COLORS = {
 export function createAtmosphereTarget(): AtmosphereTarget {
   const theme = LOBBY_THEMES.SUNLIT_RIVIERA;
   return {
-    theme,
+    theme: { ...theme, oceanShallow: [...theme.oceanShallow], oceanDeep: [...theme.oceanDeep], oceanFoam: [...theme.oceanFoam] },
     zenith: new THREE.Color(theme.skyZenith),
     horizon: new THREE.Color(theme.skyHorizon),
     fogColor: new THREE.Color(theme.fogColor),
@@ -90,27 +94,69 @@ export function createAtmosphereTarget(): AtmosphereTarget {
   };
 }
 
+const stormPalette = {
+  high: new THREE.Color('#283b55'), low: new THREE.Color('#8ea2ad'),
+  fill: new THREE.Color('#bfd9ed'), sun: new THREE.Color('#d4e4fc'),
+};
+const mixColor = new THREE.Color();
+const nextSun = new THREE.Vector3();
+const oceanKeys = ['oceanShallow', 'oceanDeep', 'oceanFoam'] as const;
+const intensityKeys = ['hemiIntensity', 'dirIntensity', 'fillIntensity', 'fogNear', 'fogFar', 'exposure'] as const;
+const atmosphereColors = {
+  zenith: 'skyZenith', horizon: 'skyHorizon', fogColor: 'fogColor', sunColor: 'sunColor',
+  dirColor: 'dirColor', hemiSky: 'hemiSky', hemiGround: 'hemiGround', fillColor: 'fillColor',
+} as const;
+const colorKeys = Object.keys(atmosphereColors) as (keyof typeof atmosphereColors)[];
+const indirect = { SUNLIT_RIVIERA: 0.9, SUNSET_BOARDWALK: 0.69, TACTICAL_OVERLOOK: 0.49, MIDNIGHT_HARBOR: 0.37 };
+
 export function resolveAtmosphereTarget(out: AtmosphereTarget): AtmosphereTarget {
-  const themeId = resolveActiveThemeId(simState.startMenuOpen, simState.lobbyTheme, simState.worldTimeTheme);
-  const theme = LOBBY_THEMES[themeId];
-  out.theme = theme;
-  out.zenith.set(theme.skyZenith);
-  out.horizon.set(theme.skyHorizon);
-  out.fogColor.set(theme.fogColor);
-  out.sunColor.set(theme.sunColor);
-  out.dirColor.set(theme.dirColor);
-  out.hemiSky.set(theme.hemiSky);
-  out.hemiGround.set(theme.hemiGround);
-  out.fillColor.set(theme.fillColor);
-  out.sunDir.set(theme.sunDir[0], theme.sunDir[1], theme.sunDir[2]).normalize();
-  out.sunsetWarmth = theme.sunsetWarmth;
-  out.moonVisibility = theme.moonVisibility;
-  out.starIntensity = theme.starIntensity;
-  out.envIntensity =
-    themeId === 'SUNLIT_RIVIERA' ? 1.12
-    : themeId === 'SUNSET_BOARDWALK' ? 0.88
-    : themeId === 'TACTICAL_OVERLOOK' ? 0.56
-    : 0.42;
+  const id = resolveActiveThemeId(simState.startMenuOpen, simState.lobbyTheme, simState.worldTimeTheme);
+  const source = LOBBY_THEMES[id];
+  const dest = LOBBY_THEMES[weather.nextTime];
+  const t = weather.blend;
+  const theme = out.theme;
+  theme.id = id;
+  theme.rimLightColor = source.rimLightColor;
+  for (const key of colorKeys) {
+    const sourceKey = atmosphereColors[key];
+    out[key].set(source[sourceKey]);
+    if (t) out[key].lerp(mixColor.set(dest[sourceKey]), t);
+  }
+  for (const key of intensityKeys) theme[key] = THREE.MathUtils.lerp(source[key], dest[key], t);
+  for (const key of oceanKeys) {
+    for (let c = 0; c < 3; c++) theme[key][c] = THREE.MathUtils.lerp(source[key][c], dest[key][c], t);
+  }
+  out.sunDir.set(...source.sunDir).normalize().lerp(nextSun.set(...dest.sunDir).normalize(), t).normalize();
+  out.sunsetWarmth = THREE.MathUtils.lerp(source.sunsetWarmth, dest.sunsetWarmth, t);
+  out.moonVisibility = THREE.MathUtils.lerp(source.moonVisibility, dest.moonVisibility, t);
+  out.starIntensity = THREE.MathUtils.lerp(source.starIntensity, dest.starIntensity, t);
+  out.envIntensity = THREE.MathUtils.lerp(indirect[id], indirect[dest.id], t);
+
+  // Pull distant high-rises into the coastal haze and let the sun do more of
+  // the modelling than the environment probe on warm afternoons.
+  theme.fogNear *= .33;
+  theme.fogFar *= .78;
+  theme.dirIntensity *= 1.18;
+  theme.fillIntensity *= .68;
+  if (weather.rain > .001) {
+    const rain = weather.rain;
+    const exposure = 1 - .86 * out.moonVisibility + weather.flash * .45;
+    out.zenith.lerp(mixColor.copy(stormPalette.high).multiplyScalar(exposure), rain);
+    out.horizon.lerp(mixColor.copy(stormPalette.low).multiplyScalar(exposure), rain);
+    out.fogColor.lerp(out.horizon, rain);
+    out.hemiSky.lerp(stormPalette.fill, rain * .7);
+    out.sunColor.lerp(stormPalette.sun, rain).multiplyScalar(1 - rain * .85);
+    out.dirColor.lerp(stormPalette.sun, rain);
+    theme.fogNear *= 1 - .9 * rain;
+    theme.fogFar *= 1 - .78 * rain;
+    theme.dirIntensity *= 1 - .88 * rain;
+    theme.hemiIntensity *= 1 + .25 * rain + weather.flash * .46;
+    out.sunsetWarmth *= 1 - rain * .85;
+    out.starIntensity *= 1 - rain;
+    out.envIntensity *= 1 - .34 * rain;
+  }
+  theme.sunsetWarmth = out.sunsetWarmth;
+  theme.moonVisibility = out.moonVisibility;
 
   if (!simState.startMenuOpen) {
     if (simState.roulette === 'RED') {
@@ -139,14 +185,6 @@ function srgbTripleToLinearVec3(rgb: [number, number, number], out = new THREE.V
   return out.set(tmpSrgbColor.r, tmpSrgbColor.g, tmpSrgbColor.b);
 }
 
-function getSidewalkCobblePBR(): { map: THREE.CanvasTexture; roughnessMap?: THREE.CanvasTexture } {
-  return { map: createSidewalkCobblePBR() };
-}
-
-function getCrosswalkIntersectionPBR(): { map: THREE.CanvasTexture; roughnessMap?: THREE.CanvasTexture } {
-  return { map: createCrosswalkIntersectionPBR() };
-}
-
 function getModernConcreteSteelPBR(): { map: THREE.CanvasTexture; roughnessMap?: THREE.CanvasTexture } {
   return createModernConcreteSteelPBR();
 }
@@ -154,13 +192,13 @@ function getModernConcreteSteelPBR(): { map: THREE.CanvasTexture; roughnessMap?:
 
 
 
-function createStreetSignTexture(label: string): THREE.CanvasTexture {
+function createStreetSignTexture(label: string, background='#1d4ed8'): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 128;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#1d4ed8';
+  ctx.fillStyle = background;
   ctx.fillRect(0, 0, 512, 128);
   ctx.strokeStyle = '#f8fafc';
   ctx.lineWidth = 8;
@@ -186,12 +224,44 @@ export const REPAIR_BAY_COORDS: [number, number][] = [
   [-178, 166],
 ];
 
+// These compact textures are immutable and shared by the sky and ocean across
+// menu transitions. The shaders can render a gradient while they stream in.
+let environmentMaps: { day: THREE.Texture; sunset: THREE.Texture; ripple: THREE.Texture } | undefined;
+function environmentUniforms() {
+  if (!environmentMaps) {
+    const loader = new THREE.TextureLoader();
+    const panorama = (name: string) => {
+      const texture = loader.load('/environment/' + name + '.webp');
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.wrapS = THREE.RepeatWrapping;
+      return texture;
+    };
+    const ripple = loader.load('/environment/capillary.png');
+    ripple.wrapS = ripple.wrapT = THREE.RepeatWrapping;
+    environmentMaps = { day: panorama('riviera'), sunset: panorama('boardwalk'), ripple };
+  }
+  return {
+    uRiviera: { value: environmentMaps.day }, uBoardwalk: { value: environmentMaps.sunset },
+    uRipples: { value: environmentMaps.ripple }, uFieldsReady: { value: 0 },
+    uRain: { value: 0 }, uFlash: { value: 0 },
+  };
+}
+
+function updateEnvironment(uniforms: ReturnType<typeof environmentUniforms>, dt: number) {
+  uniforms.uRain.value = weather.rain;
+  uniforms.uFlash.value = weather.flash;
+  if (uniforms.uRiviera.value.image && uniforms.uBoardwalk.value.image) {
+    uniforms.uFieldsReady.value = Math.min(1, uniforms.uFieldsReady.value + dt * 2.5);
+  }
+}
+
 export function SkyDome() {
   const dome = useRef<THREE.Mesh>(null);
   const initialTheme = LOBBY_THEMES.SUNLIT_RIVIERA;
   const target = useMemo(createAtmosphereTarget, []);
   const uniforms = useMemo(
     () => ({
+      ...environmentUniforms(),
       uTime: { value: 0 },
       uZenith: { value: new THREE.Color(initialTheme.skyZenith) },
       uHorizon: { value: new THREE.Color(initialTheme.skyHorizon) },
@@ -205,6 +275,7 @@ export function SkyDome() {
   );
 
   useFrame((state, dt) => {
+    updateEnvironment(uniforms, dt);
     uniforms.uTime.value = state.clock.elapsedTime;
     resolveAtmosphereTarget(target);
     const damp = 1 - Math.exp(-6.0 * Math.min(dt, 0.1));
@@ -219,7 +290,7 @@ export function SkyDome() {
   });
 
   return (
-    <mesh ref={dome} frustumCulled={false} renderOrder={-10}>
+    <mesh ref={dome} frustumCulled={false} renderOrder={990}>
       <sphereGeometry args={[2200, 32, 20]} />
       <shaderMaterial
         vertexShader={skyVertexShader}
@@ -233,6 +304,8 @@ export function SkyDome() {
 }
 
 export function StylizedOcean() {
+  const trail=useMemo(createWake,[]);
+  useEffect(()=>()=>trail.texture.dispose(),[trail]);
   const meshRef = useRef<THREE.Mesh>(null);
   const initialTheme = LOBBY_THEMES.SUNLIT_RIVIERA;
   const target = useMemo(createAtmosphereTarget, []);
@@ -241,6 +314,7 @@ export function StylizedOcean() {
   const tmpFoam = useMemo(() => new THREE.Vector3(), []);
   const uniforms = useMemo(
     () => ({
+      ...environmentUniforms(),
       uTime: { value: 0 },
       uShallow: { value: srgbTripleToLinearVec3(initialTheme.oceanShallow) },
       uDeep: { value: srgbTripleToLinearVec3(initialTheme.oceanDeep) },
@@ -252,6 +326,8 @@ export function StylizedOcean() {
       uMoonVis: { value: initialTheme.moonVisibility },
       uSunsetWarmth: { value: initialTheme.sunsetWarmth },
       uCameraPos: { value: new THREE.Vector3() },
+      uFoamTrail:{value:trail.texture},
+      uSandBed:{value:coastTile('ground')},
       uBoatWake: { value: new THREE.Vector4(0, 0, 0, 0) },
     }),
     []
@@ -261,14 +337,16 @@ export function StylizedOcean() {
     const mesh = new THREE.PlaneGeometry(2, 2, 180, 180);
     mesh.rotateX(-Math.PI / 2);
     const vertices = mesh.attributes.position;
-    // Concentrate high-res Gerstner vertices across the expanded coastline, North Bay & Wonder Pier.
-    const spread = (v: number) => Math.sign(v) * (Math.abs(v) * 740 + Math.abs(v) ** 15 * 4560);
-    for (let i = 0; i < vertices.count; i++) vertices.setXYZ(i, spread(vertices.getX(i)), 0, spread(vertices.getZ(i)) - 140);
+    // Camera-relative grid with sub-metre spacing at the hull and a sparse
+    // far field. Waves are evaluated in world coordinates, including in turns.
+    const spread = (v: number) => v * 56 + v ** 5 * 720 + v ** 15 * 3100;
+    for (let i = 0; i < vertices.count; i++) vertices.setXYZ(i, spread(vertices.getX(i)), 0, spread(vertices.getZ(i)));
     mesh.computeBoundingSphere();
     return mesh;
   }, []);
 
   useFrame((state, dt) => {
+    updateEnvironment(uniforms, dt);
     uniforms.uTime.value = state.clock.elapsedTime;
     uniforms.uCameraPos.value.copy(state.camera.position);
     resolveAtmosphereTarget(target);
@@ -286,9 +364,11 @@ export function StylizedOcean() {
     uniforms.uMoonVis.value = THREE.MathUtils.lerp(uniforms.uMoonVis.value, target.moonVisibility, damp);
     uniforms.uSunsetWarmth.value = THREE.MathUtils.lerp(uniforms.uSunsetWarmth.value, target.sunsetWarmth, damp);
     const wakeSpd = !simState.startMenuOpen && simState.mode === 'BOAT' ? simState.boatSpeed : 0;
-    uniforms.uBoatWake.value.set(simState.boatPos.x, simState.boatPos.z, simState.boatYaw, wakeSpd);
+    trail.update(state.clock.elapsedTime,simState.boatPos.x,simState.boatPos.z,simState.boatYaw,
+      simState.boatPos.y<simState.tideOffset+1.1 ? wakeSpd : 0);
+    uniforms.uBoatWake.value.set(simState.boatPos.x, simState.boatPos.z, simState.boatYaw, simState.boatPos.y<simState.tideOffset+1.1 ? wakeSpd : 0);
     if (meshRef.current) {
-      meshRef.current.position.y = simState.tideOffset;
+      meshRef.current.position.set(state.camera.position.x, simState.tideOffset, state.camera.position.z);
     }
   });
 
@@ -297,6 +377,8 @@ export function StylizedOcean() {
       <shaderMaterial
         vertexShader={waterVertexShader}
         fragmentShader={waterFragmentShader}
+        side={THREE.DoubleSide}
+        forceSinglePass
         uniforms={uniforms}
         transparent
         depthWrite={false}
@@ -354,7 +436,9 @@ export function IslandTerrain() {
   const tmpSunLight = useMemo(() => new THREE.Color(), []);
   const tmpAmbient = useMemo(() => new THREE.Color(), []);
   const uniforms = useMemo(
-    () => THREE.UniformsUtils.merge([THREE.UniformsLib.lights, {
+    () => ({
+      ...THREE.UniformsUtils.clone(THREE.UniformsLib.lights),
+      uGroundDetail: { value: coastTile('ground') },
       uSunDir: { value: new THREE.Vector3(...initialTheme.sunDir).normalize() },
       uHorizonCol: { value: new THREE.Color(initialTheme.skyHorizon) },
       uSunLightCol: { value: new THREE.Color(initialTheme.dirColor).multiplyScalar(initialTheme.dirIntensity * 0.50) },
@@ -365,9 +449,11 @@ export function IslandTerrain() {
       uCameraPos: { value: new THREE.Vector3() },
       uActorPos: { value: new THREE.Vector3() },
       uTime: { value: 0 },
-    }]),
+    }),
     []
   );
+
+  useEffect(() => () => uniforms.uGroundDetail.value.dispose(), [uniforms]);
 
   const geometries = useMemo(() => {
     const across = 640;
@@ -402,15 +488,32 @@ export function IslandTerrain() {
     };
     const main = makeTerrain(width, depth, across, along, 0, z0 + depth / 2);
     const source = main.index!.array;
-    const indices = new Uint32Array(source.length);
-    let count = 0;
-    for (let row = 0; row < along; row++) for (let col = 0; col < across; col++) {
-      if (spans.some((p) => col >= p.col0 && col < p.col1 && row >= p.row0 && row < p.row1)) continue;
-      const offset = (row * across + col) * 6;
-      for (let i = 0; i < 6; i++) indices[count++] = source[offset + i];
+    // Share vertices and border normals. Each tile has its own index buffer
+    // and bounds so Three can skip the landscape behind the camera.
+    const tiles: THREE.BufferGeometry[] = [];
+    const point = new THREE.Vector3();
+    for (let y = 0; y < along; y += 86) for (let x = 0; x < across; x += 80) {
+      const indices: number[] = [];
+      const bounds = new THREE.Box3();
+      for (let row = y; row < Math.min(y+86,along); row++) {
+        for (let col = x; col < Math.min(x+80,across); col++) {
+          if (spans.some(p => col >= p.col0 && col < p.col1 && row >= p.row0 && row < p.row1)) continue;
+          const offset = (row * across + col) * 6;
+          for (let i = 0; i < 6; i++) {
+            const index = source[offset+i];
+            indices.push(index);
+            bounds.expandByPoint(point.fromBufferAttribute(main.attributes.position,index));
+          }
+        }
+      }
+      if (!indices.length) continue;
+      const tile = new THREE.BufferGeometry();
+      tile.attributes = main.attributes;
+      tile.setIndex(indices);
+      tile.boundingSphere = bounds.getBoundingSphere(new THREE.Sphere());
+      tiles.push(tile);
     }
-    main.setIndex(new THREE.BufferAttribute(indices.subarray(0, count), 1));
-    return [main, ...spans.map(({ col0, col1, row0, row1 }) =>
+    return [...tiles, ...spans.map(({ col0, col1, row0, row1 }) =>
       makeTerrain((col1 - col0) * dx, (row1 - row0) * dz, (col1 - col0) * 3, (row1 - row0) * 3,
         (col0 + col1) * dx / 2 - width / 2, z0 + (row0 + row1) * dz / 2))];
   }, []);
@@ -446,6 +549,7 @@ export function IslandTerrain() {
   return (
     <>
       <WorldRimLighting />
+      <CoastalWeather />
       {geometries.map((geometry) => <mesh key={geometry.uuid} geometry={geometry} material={material} receiveShadow />)}
       <InstancedGrassMeadows parentUniforms={uniforms} />
     </>
@@ -687,6 +791,7 @@ function InstancedGrassMeadows({ parentUniforms }: { parentUniforms: Record<stri
     for (let i = 0; i < 14000 && mats.length < 26000; i++) {
       const x = (rand() - 0.5) * 190;
       const z = -388 - rand() * 114; // z in [-502, -388] -> completely clear of Wonder Pier entrance arch & apron at z <= -505!
+      if (z < -411 && ((x > -82 && x < -39) || (x > 39 && x < 73))) continue;
       if (Math.abs(x) < 19.5) continue; // Clear of Island II boulevard, curbs, and arrival promenade pergolas
       const y = getTerrainHeight(x, z);
       if (y < 2.0 || y > 7.6) continue;
@@ -754,13 +859,40 @@ function InstancedGrassMeadows({ parentUniforms }: { parentUniforms: Record<stri
     return { bladeGeo: geo, matrices: mats, oatsGeo, oats };
   }, []);
 
-  useEffect(() => {
-    for (const [mesh, transforms] of [[meshRef.current, matrices], [oatRef.current, oats]] as const) {
-      if (!mesh) continue;
-      transforms.forEach((transform, i) => mesh.setMatrixAt(i, transform));
-      mesh.instanceMatrix.needsUpdate = true;
+  // The vertex shader fades blades to zero at 140m. Compact nearby cells
+  // into the original two buffers, with enough margin for motion between updates.
+  const meadows = useMemo(() => [matrices, oats].map(transforms => {
+    const cells = new Map<string, {x:number; z:number; items:THREE.Matrix4[]}>();
+    for (const matrix of transforms) {
+      const x = 32 * Math.floor(matrix.elements[12] / 32) + 16;
+      const z = 32 * Math.floor(matrix.elements[14] / 32) + 16;
+      const key = x + ',' + z;
+      if (!cells.has(key)) cells.set(key, {x, z, items:[]});
+      cells.get(key)!.items.push(matrix);
     }
-  }, [matrices, oats]);
+    return {cells: Array.from(cells.values()), last: new THREE.Vector3(Infinity,0,0)};
+  }), [matrices, oats]);
+
+  useFrame(({camera}) => {
+    const eye = camera.position;
+    for (let i = 0; i < meadows.length; i++) {
+      const mesh = i ? oatRef.current : meshRef.current;
+      const {cells,last} = meadows[i];
+      if (!mesh || last.distanceToSquared(eye) < 25) continue;
+      last.copy(eye);
+      let count = 0;
+      for (const cell of cells) {
+        if ((eye.x-cell.x)**2 + (eye.z-cell.z)**2 > 168**2) continue;
+        for (const item of cell.items) mesh.setMatrixAt(count++,item);
+      }
+      mesh.count = count;
+      mesh.instanceMatrix.clearUpdateRanges();
+      if (count) {
+        mesh.instanceMatrix.addUpdateRange(0,count*16);
+        mesh.instanceMatrix.needsUpdate = true;
+      }
+    }
+  });
 
   const grassUniforms = useMemo(() => ({ ...parentUniforms, uSeaOats: { value: 0 } }), [parentUniforms]);
   const oatUniforms = useMemo(() => ({ ...parentUniforms, uSeaOats: { value: 1 } }), [parentUniforms]);
@@ -1083,7 +1215,7 @@ export function VegasStripDetails() {
     });
   }, []);
 
-  // Procedural Metropolis Roadway, Sidewalk, Crosswalk, Limestone & Steel PBR Textures
+  // Metropolis roadway, sidewalk, crosswalk and stone finishes
   const mainAsphaltTex = useMemo(() => {
     const t = createAsphaltRoadTexture();
     t.repeat.set(1, 16);
@@ -1144,15 +1276,21 @@ export function VegasStripDetails() {
     busKioskMat.dispose();
   }, [mainAsphaltTex, crossAsphaltTex, mainAsphaltRough, crossAsphaltRough, streetLampBulbMat, busLedMat, busKioskMat]);
 
-  const { map: sidewalkTex, roughnessMap: sidewalkRough } = useMemo(() => getSidewalkCobblePBR(), []);
-  const { map: crosswalkTex, roughnessMap: crosswalkRough } = useMemo(() => getCrosswalkIntersectionPBR(), []);
+  const paving = useMemo(() => ({
+    sidewalkTex: coastTile('pavers'),
+    sidewalkRough: coastTile('pavers-rough'),
+    sidewalkNormal: coastTile('pavers-normal'),
+    crosswalkTex: createCrosswalkIntersectionPBR(),
+    crosswalkRough: coastTile('crossroads-rough'),
+    limestoneTex: createLimestonePBR(),
+    limestoneNormal: coastTile('shellstone-normal', 3, 3),
+  }), []);
+  useEffect(() => () => Object.values(paving).forEach(texture => texture.dispose()), [paving]);
+  const { sidewalkTex, sidewalkRough, sidewalkNormal, crosswalkTex, crosswalkRough, limestoneTex, limestoneNormal } = paving;
   const { map: steelConcreteTex, roughnessMap: steelConcreteRough } = useMemo(() => getModernConcreteSteelPBR(), []);
 
-  const limestoneTex = useMemo(() => createLimestonePBR(), []);
-  const limestoneNormal = useMemo(
-    () => createNormalMapFromCanvas(limestoneTex.image as HTMLCanvasElement, 2.5, 3, 3),
-    [limestoneTex]
-  );
+  const serviceSign = useMemo(()=>createStreetSignTexture('AUTO SERVICE','#006054'),[]);
+  useEffect(()=>()=>serviceSign.dispose(),[serviceSign]);
 
   // Street Sign Textures for the 4 Major Signalized Intersections
   const gantryIntersections = useMemo(
@@ -1396,12 +1534,7 @@ export function VegasStripDetails() {
   const rampY = getTerrainHeight(14.5, 115);
 
   // Sidewalk Z segments along Grand Central Avenue (split cleanly at z = -120, 0, +80 cross-streets)
-  const grandAveSidewalkSegments: [number, number][] = [
-    [-205, -134.2],
-    [-105.8, -15.2],
-    [15.2, 65.8],
-    [94.2, 185],
-  ];
+  const grandAveSidewalkSegments = avenueBlocks;
 
   // Cross-Town Boulevard specs (split into West and East wings outside Grand Central Ave x = ±16)
   const crossBoulevards = [
@@ -1410,8 +1543,8 @@ export function VegasStripDetails() {
     { z: 80, width: 20, westMin: -145, eastMax: 145, name: 'South Cross Boulevard' },
   ];
 
-  // 6 Zebra Crosswalk Intersection Pad Z-positions along Grand Central Avenue
-  const crosswalkZList = [-120, -60, 0, 40, 80, 130];
+  // Only place turning lanes and four-way crossings at actual intersections.
+  const crosswalkZList = crossBoulevards.map(({ z }) => z);
 
   return (
     <group>
@@ -1500,7 +1633,7 @@ export function VegasStripDetails() {
         <planeGeometry args={[NORTH_BAY_BRIDGE.halfWidth * 2, coastRoadRadius(0) - NORTH_BAY_BRIDGE.approach]} />
         <meshStandardMaterial
           map={mainAsphaltTex}
-          roughnessMap={mainAsphaltRough}
+          onBeforeCompile={wetPavement} roughnessMap={mainAsphaltRough}
           roughness={0.82}
           metalness={0.05}
           polygonOffset
@@ -1523,10 +1656,10 @@ export function VegasStripDetails() {
                 receiveShadow
                 castShadow
               >
-                <boxGeometry args={[5.5, 0.14, segLen]} />
+                <boxGeometry onUpdate={streetStoneUV} args={[5.5, 0.14, segLen]} />
                 <meshStandardMaterial
-                  map={sidewalkTex}
-                  roughnessMap={sidewalkRough}
+                  map={sidewalkTex} normalMap={sidewalkNormal}
+                  onBeforeCompile={wetPavement} roughnessMap={sidewalkRough}
                   roughness={0.76}
                   metalness={0.06}
                 />
@@ -1539,12 +1672,10 @@ export function VegasStripDetails() {
                 receiveShadow
                 castShadow
               >
-                <boxGeometry args={[0.45, 0.18, segLen]} />
+                <boxGeometry onUpdate={streetStoneUV} args={[0.45, 0.18, segLen]} />
                 <meshStandardMaterial
                   map={limestoneTex}
                   normalMap={limestoneNormal}
-                  bumpMap={limestoneTex}
-                  bumpScale={0.1}
                   roughness={0.62}
                 />
               </mesh>
@@ -1574,7 +1705,7 @@ export function VegasStripDetails() {
               <planeGeometry args={[westLen, blvd.width]} />
               <meshStandardMaterial
                 map={crossAsphaltTex}
-                roughnessMap={crossAsphaltRough}
+                onBeforeCompile={wetPavement} roughnessMap={crossAsphaltRough}
                 roughness={0.82}
                 metalness={0}
                 envMapIntensity={0.12}
@@ -1589,7 +1720,7 @@ export function VegasStripDetails() {
               <planeGeometry args={[eastLen, blvd.width]} />
               <meshStandardMaterial
                 map={crossAsphaltTex}
-                roughnessMap={crossAsphaltRough}
+                onBeforeCompile={wetPavement} roughnessMap={crossAsphaltRough}
                 roughness={0.82}
                 metalness={0}
                 envMapIntensity={0.12}
@@ -1599,11 +1730,11 @@ export function VegasStripDetails() {
             {[-1, 1].flatMap((side) => [-1, 1].map((end) => (
               <group key={side + ':' + end} position={[side * 18.88, by, blvd.z + end * swOffset]}>
                 <mesh position-y={0.075} castShadow receiveShadow>
-                  <boxGeometry args={[5.68, 0.21, 4.2]} />
-                  <meshStandardMaterial map={sidewalkTex} roughnessMap={sidewalkRough} roughness={0.78} />
+                  <boxGeometry onUpdate={streetStoneUV} args={[5.68, 0.21, 4.2]} />
+                  <meshStandardMaterial map={sidewalkTex} normalMap={sidewalkNormal} onBeforeCompile={wetPavement} roughnessMap={sidewalkRough} roughness={0.78} />
                 </mesh>
                 <mesh position={[0, 0.106, -end * 2.0]} receiveShadow>
-                  <boxGeometry args={[5.68, 0.16, 0.38]} />
+                  <boxGeometry onUpdate={streetStoneUV} args={[5.68, 0.16, 0.38]} />
                   <meshStandardMaterial map={limestoneTex} normalMap={limestoneNormal} roughness={0.65} />
                 </mesh>
               </group>
@@ -1620,10 +1751,10 @@ export function VegasStripDetails() {
                     position={[wing.xCenter, by + 0.12, blvd.z + dz]}
                     receiveShadow
                   >
-                    <boxGeometry args={[wing.len, 0.12, 3.8]} />
+                    <boxGeometry onUpdate={streetStoneUV} args={[wing.len, 0.12, 3.8]} />
                     <meshStandardMaterial
-                      map={sidewalkTex}
-                      roughnessMap={sidewalkRough}
+                      map={sidewalkTex} normalMap={sidewalkNormal}
+                      onBeforeCompile={wetPavement} roughnessMap={sidewalkRough}
                       roughness={0.78}
                       metalness={0.05}
                     />
@@ -1635,7 +1766,7 @@ export function VegasStripDetails() {
                     position={[wing.xCenter, by + 0.12, blvd.z + dz]}
                     receiveShadow
                   >
-                    <boxGeometry args={[wing.len, 0.16, 0.38]} />
+                    <boxGeometry onUpdate={streetStoneUV} args={[wing.len, 0.16, 0.38]} />
                     <meshStandardMaterial
                       map={limestoneTex}
                       normalMap={limestoneNormal}
@@ -1649,7 +1780,7 @@ export function VegasStripDetails() {
         );
       })}
 
-      {/* 3. Textured Zebra Crosswalk Intersection Pads at (0, -120), (0, -60), (0, 0), (0, 40), (0, 80), and (0, 130) */}
+      {/* 3. Textured Zebra Crosswalk Intersection Pads along Grand Central Avenue */}
       {crosswalkZList.map((cz) => {
         const iy = getTerrainHeight(0, cz);
         return (
@@ -1662,7 +1793,7 @@ export function VegasStripDetails() {
             <planeGeometry args={[32, 24]} />
             <meshStandardMaterial
               map={crosswalkTex}
-              roughnessMap={crosswalkRough}
+              onBeforeCompile={wetPavement} roughnessMap={crosswalkRough}
               roughness={0.78}
               metalness={0.05}
               polygonOffset
@@ -1718,21 +1849,7 @@ export function VegasStripDetails() {
                         <boxGeometry args={[0.46, 1.28, 0.34]} />
                         <meshStandardMaterial color="#0f172a" metalness={0.75} roughness={0.28} />
                       </mesh>
-                      {/* Red LED Aspect */}
-                      <mesh position={[0, 0.36, 0.18]}>
-                        <sphereGeometry args={[0.12, 10, 10]} />
-                        <meshStandardMaterial color="#ef4444" emissive="#ef4444" emissiveIntensity={1.6} />
-                      </mesh>
-                      {/* Amber LED Aspect */}
-                      <mesh position={[0, 0, 0.18]}>
-                        <sphereGeometry args={[0.12, 10, 10]} />
-                        <meshStandardMaterial color="#f59e0b" emissive="#f59e0b" emissiveIntensity={1.4} />
-                      </mesh>
-                      {/* Green LED Aspect */}
-                      <mesh position={[0, -0.36, 0.18]}>
-                        <sphereGeometry args={[0.12, 10, 10]} />
-                        <meshStandardMaterial color="#22c55e" emissive="#22c55e" emissiveIntensity={2.2} />
-                      </mesh>
+                      <SignalLights z={inter.z} side={side} />
                     </group>
                   ))}
                 </group>
@@ -1887,6 +2004,7 @@ export function VegasStripDetails() {
         {REPAIR_BAY_COORDS.map(([rx, rz], bIdx) => {
           const ry = getTerrainHeight(rx, rz);
           const isAirfield = rx < -150 && rz > 135;
+          const curb = Math.abs(rx)>30 ? -4.2 : Math.sign(rx)*4.2;
           // Align E-W cross-street bays (|rx| > 30) along X axis, N-S avenue bays along Z axis
           const rotY = Math.abs(rx) > 30 ? Math.PI / 2 : 0;
           return (
@@ -1928,9 +2046,8 @@ export function VegasStripDetails() {
                 </>
               ) : (
                 <>
-                  {/* Two Slim Dark-Steel Side Pylons & Street Bollards (x = ±4.2, outside lane) */}
-                  {[-4.2, 4.2].map((px) => (
-                    <group key={`pylon-${px}`} position={[px, 0, 0]}>
+                  {/* Keep the service station on the curb, clear of traffic and chase cameras. */}
+                  <group position={[curb, 0, 0]}>
                       {/* Concrete & Steel Plinth */}
                       <mesh position={[0, 0.28, 0]} castShadow receiveShadow>
                         <boxGeometry args={[0.72, 0.56, 0.92]} />
@@ -1942,7 +2059,7 @@ export function VegasStripDetails() {
                         <meshStandardMaterial color="#0f172a" metalness={0.84} roughness={0.22} />
                       </mesh>
                       {/* Vertical Emerald Accent Strip */}
-                      <mesh position={[px > 0 ? -0.19 : 0.19, 2.25, 0]}>
+                      <mesh position={[curb > 0 ? -0.19 : 0.19, 2.25, 0]}>
                         <boxGeometry args={[0.06, 3.6, 0.16]} />
                         <meshStandardMaterial
                           color="#34d399"
@@ -1967,28 +2084,18 @@ export function VegasStripDetails() {
                           </mesh>
                         </group>
                       ))}
-                    </group>
+                  </group>
+
+                  {[-1,1].map(side=>(
+                    <mesh key={side} position={[curb,3.85,side*.26]} rotation-y={side>0?0:Math.PI}>
+                      <planeGeometry args={[3.5,.875]}/>
+                      <meshBasicMaterial map={serviceSign} toneMapped={false}/>
+                    </mesh>
                   ))}
-
-                  {/* Overhead Dark-Steel Gantry Crossbar & Illuminated Emerald Service Light Bar (y = 4.2m) */}
-                  <mesh position={[0, 4.42, 0]} castShadow>
-                    <boxGeometry args={[8.9, 0.32, 0.48]} />
-                    <meshStandardMaterial color="#0f172a" metalness={0.85} roughness={0.2} />
-                  </mesh>
-                  <mesh position={[0, 4.2, 0]}>
-                    <boxGeometry args={[8.1, 0.16, 0.36]} />
-                    <meshStandardMaterial
-                      color="#34d399"
-                      emissive="#34d399"
-                      emissiveIntensity={2.4}
-                      roughness={0.18}
-                    />
-                  </mesh>
-
                 </>
               )}
               {/* Rotating Floating Emerald Cross / Repair Beacon */}
-              <group name="repair-beacon" position={isAirfield ? [0, 2.25, -6.6] : [0, 5.45, 0]}>
+              <group name="repair-beacon" position={isAirfield ? [0, 2.25, -6.6] : [curb, 5.45, 0]}>
                 <mesh>
                   <boxGeometry args={[1.35, 0.34, 0.34]} />
                   <meshStandardMaterial
@@ -2394,7 +2501,7 @@ export function ChipCollectibles() {
     groupRef.current.children.forEach((child, idx) => {
       const node = simState.chipNodes[idx];
       if (!node) return;
-      child.visible = !node.collected;
+      child.visible = !node.collected && (!node.isAerial || simState.mode === 'PLANE');
       if (!node.collected) {
         child.rotation.y = t * 1.8 + idx;
         if (!node.isAerial) {
@@ -2423,8 +2530,10 @@ export function ChipCollectibles() {
 }
 
 export function LandmarkBeacons() {
+  const beacons=useRef<THREE.Group>(null);
+  useFrame(()=>{ if (beacons.current) beacons.current.visible=simState.gameMode==='WORLD_TOUR'; });
   return (
-    <group>
+    <group ref={beacons}>
       {LANDMARKS.map((lm) => (
         <mesh key={lm.id} position={[lm.position[0], 115, lm.position[2]]}>
           <cylinderGeometry args={[0.35, 0.35, 220, 8]} />

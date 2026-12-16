@@ -181,18 +181,20 @@ const skyHoopMarker = new THREE.ConeGeometry(0.53, 1.25, 4);
 
 function SkyHoop({ hoop, index }: { hoop: typeof SKY_HOOPS[number]; index: number }) {
   const lights = useRef<THREE.Group>(null);
+  const gate=useRef<THREE.Group>(null);
   const rimRadius = hoop.radius + 0.84;
   const outline = useMemo(() => new THREE.TorusGeometry(rimRadius, 0.6, 12, 96), [rimRadius]);
   const edge = useMemo(() => new THREE.TorusGeometry(hoop.radius, 0.36, 12, 96), [hoop.radius]);
   useFrame(({ clock }) => {
     if (lights.current) {
+      if (gate.current) gate.current.visible = simState.mode === 'PLANE' || simState.gliding;
       const combo = simState.coastal.skyCombo;
       const cleared = coastalNow() < combo.until && combo.visited.includes(index);
       lights.current.rotation.z = clock.elapsedTime * (cleared ? 0.24 : 0.77) + index;
       lights.current.visible = !cleared || Math.sin(clock.elapsedTime * 4) > -0.48;
     }
   });
-  return <group position={[hoop.x, hoop.y, hoop.z]} rotation-y={hoop.yaw} name={hoop.name + ' sky hoop'}>
+  return <group ref={gate} position={[hoop.x, hoop.y, hoop.z]} rotation-y={hoop.yaw} name={hoop.name + ' sky hoop'}>
     <mesh geometry={outline} material={skyHoopRim} />
     <mesh geometry={edge} material={skyHoopEnergy} />
     <group ref={lights}>

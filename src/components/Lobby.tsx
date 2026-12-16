@@ -1,3 +1,4 @@
+import { roadEVs, launches } from '../game/extendedFleet';
 import { SUNBURST_RELICS, ZIPLINES } from '../game/worldActivities';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
@@ -134,6 +135,7 @@ const CAR_FLEET = [
   { idx: 2, label: '80s Wedge', codeName: '80S WEDGE SUPERCAR', paint: '#f8fafc', spec: 'V12 · Retro Exotic' },
   { idx: 3, label: 'Classic Muscle', codeName: '60S CLASSIC MUSCLE', paint: '#f59e0b', spec: 'Big-Block · Drift' },
   { idx: 4, label: 'Stretch Limo', codeName: 'VEGAS VIP STRETCH LIMO', paint: '#18181b', spec: 'VIP · Strip Cruiser' },
+  ...roadEVs,
 ] as const;
 
 const BOAT_LABELS = [
@@ -143,6 +145,8 @@ const BOAT_LABELS = [
   'Sailboat',
   'Motor Yacht',
   'Submarine',
+  'Manta RS Jet Ski',
+  ...launches.map(v=>v.label),
 ] as const;
 
 const PLANE_LABELS = [
@@ -743,7 +747,7 @@ export function Lobby({
                 <div className="wh-fleet-group">
                   <div className="wh-fleet-head">
                     <Car size={14} />
-                    <span>Concours Turntable (5 3D Cars)</span>
+                    <span>Concours Turntable (10 cars)</span>
                   </div>
                   <div className="wh-fleet-grid">
                     {CAR_FLEET.map((car) => (
@@ -787,7 +791,7 @@ export function Lobby({
                 <div className="wh-fleet-group">
                   <div className="wh-fleet-head">
                     <Ship size={14} />
-                    <span>Marina Slip (6 3D Vessels)</span>
+                    <span>Marina · 9 vessels</span>
                   </div>
                   <div className="wh-fleet-grid">
                     {BOAT_FLEET_SPECS.map((boat, idx) => (

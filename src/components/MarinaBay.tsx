@@ -1,0 +1,301 @@
+import { memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useFrame } from '@react-three/fiber';
+import { useGLTF } from '@react-three/drei';
+import * as THREE from 'three';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { baySprint, BERTH, course, GATE_HALF_WIDTH, DOCK_Y, DOCKS, JET_SKI, KIOSK } from '../game/marina';
+import { getTerrainHeight, getWaveHeight } from '../game/worldMath';
+import { registerWorldSection } from '../game/worldDamage';
+import { simState } from '../game/store';
+import { createBoardwalkWoodPBR } from './Textures';
+import { MarinaBatch, MarinaSki } from './MarinaSki';
+import { CoastalPalm } from './BotanicalFoliage';
+
+const cream = '#fff1cf', dark = '#152637', teal = '#08747b', coral = '#ef5838', steel = '#b8c3c2';
+const pi = Math.PI;
+type Point = [number,number,number];
+
+function fittings() {
+  const kit = new MarinaBatch();
+  const light = new MarinaBatch();
+  // Deck plinths, rubbing strips, posts, mooring ropes and cleats.
+  for (const {x,z,width,depth} of DOCKS) {
+    kit.box('#695041',[x,.93,z],[width,.47,depth]);
+    kit.box('#292f35',[x,.71,z],[width+.06,.18,depth+.04]);
+    kit.box('#c99969',[x,1.19,z],[width+.015,.19,depth+.02]);
+    for (let i=0; i<=Math.floor(depth/5); i++) for(const side of [-1,1]) {
+      const px=x+side*(width*.5-.13), pz=z-depth/2+.2+i*(depth-.4)/Math.floor(depth/5);
+      if (x===110 && pz>307 && pz<319 || x===94.7 && side===1 || x===116.3 && side===-1) continue;
+      kit.rod('#66483a',[px,-.51,pz],.178,5.17);
+      kit.rod('#eee7d7',[px,2.078,pz],.187,.20,undefined,.075);
+      kit.rod(teal,[px,1.88,pz],.185,.17);
+      for(let n=0;n<4;n++) kit.add(new THREE.TorusGeometry(.185,.021,6,12),'#d4b997',[px,1.51+n*.045,pz],[pi/2,0,0]);
+      if(i%2===0) {
+        kit.rod(dark,[px,2.19,pz],.09,.09);
+        light.rod(cream,[px,2.29,pz],.078,.15);
+        kit.rod(dark,[px,2.39,pz],.098,.045);
+      }
+      if (x===110 && i>0 && (pz<307 || pz>325 && side<0)) {
+        const end=pz-(depth-.4)/Math.floor(depth/5);
+        kit.pipe('#c9a982',[[px,1.68,pz],[px,1.39,(pz+end)/2],[px,1.68,end]],.029);
+      }
+      if(x===110 && pz>318 || x===96) {
+        kit.box(steel,[px,1.36,pz-1],[.16,.12,.11]);
+        kit.rod(steel,[px,1.44,pz-1],.044,.49,[pi/2,0,0]);
+        kit.rod(cream,[px+side*.31,.75,pz-.72],.125,.76);
+        kit.pipe('#dbbd8a',[[px,1.42,pz-1],[px+side*.34,1.34,pz-.85],[px+side*.31,1.11,pz-.72]],.016);
+      }
+    }
+  }
+
+  const {x,z}=KIOSK;
+  // Recessed boathouse with glazed pegboard, counter, weatherboarding and folded standing-seam roof.
+  kit.box('#163947',[x,2.81,z-2.28],[4.8,3,.12]);
+  for(let i=0;i<18;i++){
+    const color=['#238682','#26736e','#2d8380','#267a78'][i%4];
+    const h=1.40+i*.166;
+    for(const s of [-1,1]) kit.box(color,[x+2.33*s,h,z-.94],[.16,.157,2.7]);
+    if(i<6) {
+      kit.box(color,[x,h,z+2.17],[4.68,.156,.12]);
+      for(const s of [-1,1]) kit.box(color,[x+s*2.32,h,z+1.24],[.16,.157,1.8]);
+    }
+  }
+  for(const side of [-1,1]) {
+    for(const depth of [-2.23,.41,2.17]) kit.box(cream,[x+side*2.34,2.83,z+depth],[.19,3.1,.19]);
+    kit.box('#29878c',[x+side*1.43,4.78,z],[3.02,.14,5.84],[0,0,-side*.31]);
+    kit.box(cream,[x+side*1.43,4.68,z+2.93],[3.04,.18,.14],[0,0,-side*.31]);
+    for(let j=0;j<18;j++) kit.box('#155e67',[x+side*1.43,4.88,z-2.85+j*.33],[3,.042,.042],[0,0,-side*.31]);
+  }
+  kit.box('#18818b',[x,5.287,z],[.21,.14,5.91]);
+  kit.box('#1a544e',[x,4.24,z],[4.86,.22,4.57]);
+  kit.box('#8e5432',[x,2.38,z+2.18],[5.15,.16,.75]);
+  kit.box('#ae7144',[x,2.4,z-1.88],[4.6,.1,.55]);
+  kit.rod(steel,[x,3.77,z-1.98],.025,4.61,[0,0,pi/2]);
+  for(let i=0;i<11;i++) {
+    const j=x-1.89+i*.37;
+    kit.box([coral,'#ff9d16',teal][i%3],[j,3.19,z-1.88],[.29,.66,.27],[0,-.38,0]);
+    for (const h of [3.05,3.27]) kit.box(dark,[j,h,z-1.87],[.3,.053,.29],[0,-.38,0]);
+    kit.pipe(steel,[[j,3.5,z-1.9],[j,3.79,z-1.99],[j,3.77,z-2.05]],.011);
+  }
+  for(const side of [-1,1]) {
+    const sx=x+side*2.23;
+    kit.add(new THREE.TorusGeometry(.35,.082,10,28),coral,[sx,1.81,z+2.33]);
+    for(let k=0;k<4;k++) kit.add(new THREE.TorusGeometry(.35,.084,8,5,.33),cream,[sx,1.81,z+2.33],[0,0,pi/2*k-.16]);
+    kit.box(dark,[x+1.43*side,2.52,z+2.24],[.46,.14,.33]);
+    kit.box('#00807c',[x+1.43*side,2.69,z+2.24],[.42,.28,.06],[-.37,0,0]);
+  }
+  // Signal pennants across the jetty, with low-intensity bulbs on a sagging catenary.
+  for(const z0 of [310,300,290]) {
+    kit.rod(dark,[107.47,2.87,z0],.048,3.17);
+    kit.rod(dark,[112.53,2.87,z0],.048,3.17);
+    kit.pipe(dark,[[107.47,4.41,z0],[110,3.96,z0],[112.53,4.41,z0]],.014);
+    for(let i=0;i<13;i++) {
+      const u=i-6, h=3.96+u*u*.0107;
+      if (i%2===0) {
+        light.add(new THREE.SphereGeometry(.053,8,6),cream,[110+u*.39,h-.066,z0]);
+      } else kit.rod([teal,coral,'#ffbf3b'][i%3],[110+u*.39,h-.17,z0],.005,.34,[0,.2*i,.14],.177);
+    }
+  }
+  // Juice stand terrace umbrellas, slatted tables & stools.
+  for(const xx of [88.4,100.65,104.6]) {
+    kit.rod(steel,[xx,2.66,311],.038,2.75);
+    kit.rod('#ab7244',[xx,2.28,311],.67,.09);
+    for(let i=0;i<12;i++){
+      kit.add(new THREE.CylinderGeometry(.04,1.55,.6,1,1,true,pi*i/6,pi/6),i%2===0?cream:xx===100.65?teal:coral,[xx,3.85,311]);
+      if(i%3===0) {
+        const px=xx+Math.sin(i*pi/6),pz=311+Math.cos(i*pi/6);
+        kit.rod(steel,[px,1.62,pz],.048,.62);
+        kit.rod('#ba7750',[px,1.94,pz],.235,.085);
+      }
+    }
+  }
+  return [kit.finish(),light.finish()];
+}
+
+function Sign({text, sub, position, yaw = 0}: {text:string;sub:string;position:Point;yaw?:number}) {
+  const map = useMemo(()=>{
+    const canvas = document.createElement('canvas');
+    canvas.width=1024; canvas.height=224;
+    const ctx=canvas.getContext('2d')!;
+    ctx.fillStyle='#083b43'; ctx.fillRect(0,0,1024,224);
+    ctx.strokeStyle='#e3b877';ctx.lineWidth=5;ctx.strokeRect(9,9,1006,206);
+    ctx.fillStyle='#fff2cd';ctx.textAlign='center';ctx.font='italic 900 109px sans-serif';
+    ctx.fillText(text,512,124,932);
+    ctx.fillStyle='#ffcc7e';ctx.font='700 43px sans-serif';ctx.fillText(sub,512,186,900);
+    const tex=new THREE.CanvasTexture(canvas);
+    tex.colorSpace=THREE.SRGBColorSpace;
+    tex.anisotropy=4;
+    return tex;
+  },[text,sub]);
+  useEffect(()=>()=>map.dispose(),[map]);
+  return <mesh position={position} rotation-y={yaw}>
+    <boxGeometry args={[4.65,1.016,.13]}/>
+    <meshStandardMaterial map={map} emissiveMap={map} emissive="white" emissiveIntensity={.34}/>
+  </mesh>;
+}
+
+function Pontoon() {
+  const [kit,lights]=useMemo(fittings,[]);
+  const deck=useMemo(()=>{
+    const map = createBoardwalkWoodPBR();
+    map.repeat.set(1,1);
+    map.anisotropy=8;
+    return map;
+  },[]);
+  useEffect(()=>()=>deck.dispose(),[deck]);
+  useLayoutEffect(()=>{
+    const remove=registerWorldSection({
+      owner:'Marina Bay',label:'Rental counter',material:'wood',permanent:true,hp:100,maxHp:100,
+      center:new THREE.Vector3(KIOSK.x,2.76,KIOSK.z),halfSize:new THREE.Vector3(KIOSK.width/2,1.47,KIOSK.depth/2),
+    });
+    return ()=>{remove();};
+  },[]);
+  return <>
+    <mesh geometry={kit} castShadow receiveShadow>
+      <meshStandardMaterial vertexColors roughness={.68} side={THREE.DoubleSide}/>
+    </mesh>
+    <mesh geometry={lights}><meshBasicMaterial color="#ffe1aa" toneMapped={false}/></mesh>
+    {DOCKS.map(({x,z,width,depth})=><mesh key={x} position={[x,DOCK_Y,z]} rotation-x={-pi/2} receiveShadow>
+      <planeGeometry args={[width,depth]} ref={geo=>{
+        if(!geo || geo.userData.tiled)return;
+        geo.userData.tiled=true;
+        const uv=geo.attributes.uv;
+        for(let i=0;i<uv.count;i++)uv.setXY(i, uv.getX(i)*width/4,uv.getY(i)*depth/2.7);
+      }}/>
+      <meshStandardMaterial map={deck} bumpMap={deck} bumpScale={.041} roughness={.71}/>
+    </mesh>)}
+    <Sign text="MARINA BAY" sub="JET SKI RENTALS    /    PIER 01" position={[115.75,4.04,317.59]} />
+    <Sign text="MARINA BAY" sub="JET SKI RENTALS    /    PIER 01" position={[115.75,3.74,312.29]} yaw={pi}/>
+    {[[106,286],[114,290],[117,285],[101,290],[103,281],[118,277]].map(([x,z],i)=>
+      <CoastalPalm key={x} position={[x,getTerrainHeight(x,z)-.35,z]} scale={.79+.09*(i%3)} yaw={i*1.42}/>)}
+  </>;
+}
+
+function Local({model, at, yaw, size=1}:{model:string;at:Point;yaw:number;size?:number}) {
+  const {scene,animations}=useGLTF('/models/'+model+'.glb',false);
+  const actor=useMemo(()=>{
+    const obj=clone(scene);
+    obj.traverse(n=>{if ((n as THREE.Mesh).isMesh) n.castShadow=true;});
+    return obj;
+  },[scene]);
+  const person=model.startsWith('human_');
+  const mixer=useMemo(()=>person?new THREE.AnimationMixer(actor):null,[actor,person]);
+  useEffect(()=>{
+    const idle=animations.find(c=>c.name==='Idle');
+    if(!idle || !mixer)return;
+    mixer.clipAction(idle).play();
+    mixer.setTime(at[0]%idle.duration);
+    return ()=>{mixer.stopAllAction();mixer.uncacheRoot(actor);};
+  },[mixer,actor,animations,at[0]]);
+  const root=useRef<THREE.Group>(null);
+  useFrame(({clock,camera},dt)=>{
+    if(camera.position.distanceToSquared(root.current!.position)>150**2)return;
+    if(mixer) {
+      mixer.update(dt);
+      const target=simState.mode==='BOAT'?simState.boatPos:simState.playerPos;
+      const dx=target.x-at[0],dz=target.z-at[2];
+      const interest=1-THREE.MathUtils.smoothstep(Math.hypot(dx,dz),3,9);
+      const turn=THREE.MathUtils.euclideanModulo(Math.atan2(dx,dz)-yaw+pi,2*pi)-pi;
+      root.current!.rotation.y=THREE.MathUtils.damp(root.current!.rotation.y,yaw+interest*THREE.MathUtils.clamp(turn,-1.1,1.1),4,dt);
+    }
+    else {
+      const t=clock.elapsedTime;
+      const wave=getWaveHeight(at[0],at[2],t);
+      root.current!.position.y=at[1]+simState.tideOffset+.42*wave;
+      root.current!.rotation.x=.026*wave;
+      root.current!.rotation.z=.034*Math.sin(t+at[0]);
+    }
+  });
+  return <group ref={root} position={at} rotation={[0,yaw,0]} scale={size}><primitive object={actor}/></group>;
+}
+
+function RentalCraft({x,z,primary=false}:{x:number;z:number;primary?:boolean}) {
+  const root=useRef<THREE.Group>(null);
+  useFrame(({clock})=>{
+    const t=clock.elapsedTime;
+    const p=simState.boatPos;
+    root.current!.visible=!primary || (simState.activeBoatIdx!==JET_SKI && Math.hypot(p.x-x,p.z-z)>4.5);
+    root.current!.position.y=.10+simState.tideOffset+getWaveHeight(x,z,t)*.84;
+    root.current!.rotation.z=.06*Math.sin(t+x);
+    root.current!.rotation.x=.035*Math.sin(t*.82+z);
+  });
+  return <group ref={root} position={[x,0,z]}><MarinaSki paint={primary?'#ffb00d':'#ed5326'} /></group>;
+}
+
+function Course() {
+  const active=useRef<THREE.Group>(null),next=useRef<THREE.Group>(null);
+  const lights=useRef<THREE.MeshBasicMaterial>(null);
+  const [shell,trim]=useMemo(()=>{
+    const kit=new MarinaBatch(), leds=new MarinaBatch();
+    const navy='#102237', gold='#ffad12';
+    for(const side of [-1,1]) {
+      const x=side*GATE_HALF_WIDTH;
+      kit.rod(navy,[x,.13,0],1.05,.48,undefined,.92);
+      kit.rod('#f65821',[x,.86,0],.9,1.12,undefined,.53);
+      kit.rod(cream,[x,.8,0],.79,.22,undefined,.72);
+      kit.rod(navy,[x,3.42,0],.38,4.1,undefined,.18);
+      kit.rod(cream,[x,5.52,0],.25,.14);
+      kit.box(navy,[x+side*.84,3.61,0],[1.65,3.65,.14]);
+      for(let row=0;row<2;row++) for(let col=0;col<4;col++) {
+        if((col+row)%2===0) kit.box(cream,[x+side*(.22+.41*col),2+row*.41,0],[.41,.41,.16]);
+      }
+      for(const y of [3.35,4.56]) for(const sign of [-1,1])
+        leds.box(gold,[x+side*.84,y+sign*.23,0],[1.14,.24,.18],[0,0,side*sign*.48]);
+      leds.rod(gold,[x,5.8,0],.19,.42);
+      leds.rod(gold,[x,1.42,0],.56,.19);
+      for(let i=1;i<6;i++) leds.box(gold,[x-side*i*1.13,.32,0],[.74,.1,.2]);
+    }
+    return [kit.finish(),leds.finish()];
+  },[]);
+  useFrame(({clock})=>{
+    if(baySprint.gate<0) {
+      active.current!.visible=next.current!.visible=false;
+      return;
+    }
+    lights.current!.color.setScalar(1.35+.32*Math.sin(clock.elapsedTime*5));
+    for(let i=0;i<2;i++) {
+      const g=i===0?active.current!:next.current!;
+      const gate=course[baySprint.gate+i];
+      g.visible=!!gate;
+      if(!gate) continue;
+      const {x,z,yaw}=gate;
+      g.position.set(x,simState.tideOffset+getWaveHeight(x,z,clock.elapsedTime)*.56,z);
+      g.rotation.y=yaw;
+    }
+  });
+  return <>
+    <group ref={active} visible={false}>
+      <mesh geometry={shell}><meshStandardMaterial vertexColors roughness={.52}/></mesh>
+      <mesh geometry={trim}><meshBasicMaterial ref={lights} vertexColors toneMapped={false}/></mesh>
+    </group>
+    <group ref={next} visible={false}>
+      <mesh geometry={shell}><meshStandardMaterial vertexColors/></mesh>
+      <mesh geometry={trim}><meshStandardMaterial vertexColors color="#82776c"/></mesh>
+    </group>
+  </>;
+}
+
+export const MarinaBay = memo(function MarinaBay() {
+  const [near,setNear]=useState(false);
+  useFrame(({camera})=>{
+    const dx=camera.position.x-110,dz=camera.position.z-315;
+    if(near ? dx*dx+dz*dz>245**2 : dx*dx+dz*dz<190**2)setNear(!near);
+  });
+  return <group name="Marina Bay • South waterfront">
+    <Pontoon/>
+    <Course/>
+    {near && <>
+      <RentalCraft x={BERTH.x} z={BERTH.z} primary/>
+      <RentalCraft x={114.1} z={321.5}/>
+      <Suspense fallback={null}>
+        <Local model="human_server" at={[115.66,DOCK_Y,316.19]} yaw={-.24}/>
+        <Local model="human_tourist" at={[114.49,DOCK_Y-.05,318.38]} yaw={2.58}/>
+        <Local model="human_pool_guest" at={[107.98,DOCK_Y,315.85]} yaw={-.99}/>
+        <Local model="human_hotel_guest" at={[101.83,DOCK_Y,312.81]} yaw={-1.87}/>
+        <Local model="sloop_yacht" at={[102.42,-.47,321]} yaw={.05} size={1.24}/>
+        <Local model="motorboat" at={[90,-.29,320.15]} yaw={pi} size={1.35}/>
+        <Local model="caique_boat" at={[79.72,.04,320.44]} yaw={.15} size={1.11}/>
+      </Suspense>
+    </>}
+  </group>;
+});

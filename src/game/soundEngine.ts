@@ -1,5 +1,5 @@
-import { RouletteOutcome, VehicleMode } from './worldMath';
-import { WeaponId } from './store';
+import type { RouletteOutcome, VehicleMode } from './worldMath';
+import type { WeaponId } from './store';
 
 const ENGINE_PROFILES: Record<Exclude<VehicleMode, 'FOOT'>, { type: OscillatorType; base: number; span: number; cutoff: number; vol: number }> = {
   CAR: { type: 'sawtooth', base: 52, span: 110, cutoff: 340, vol: 0.045 },
@@ -331,6 +331,23 @@ class SoundEngine {
     if (!ctx) return;
     [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
       this.tone(ctx, f, 'sine', i * 0.055, 0.18, 0.09);
+    });
+  }
+
+  public clubBeat(step: number) {
+    const ctx=this.ensureContext();
+    if(!ctx)return;
+    const note=[55,65.41,73.42,49][Math.floor(step/8)%4];
+    if(step%2===0)this.tone(ctx,49,'sine',0,.16,.17);
+    this.tone(ctx,note*(step%2?4:2),'triangle',0,.19,.059);
+    if(step%4===1)this.tone(ctx,note*6,'sine',0,.32,.038);
+  }
+  public piano(){
+    const ctx=this.ensureContext();
+    if(!ctx)return;
+    [220,329.63,440,493.88,523.25,659.25,587.33,493.88,329.63,440].forEach((f,i)=>{
+      this.tone(ctx,f,'triangle',i*.17,.61,.063);
+      this.tone(ctx,f*2,'sine',i*.17,.23,.025);
     });
   }
 

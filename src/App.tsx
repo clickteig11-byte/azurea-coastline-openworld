@@ -1,3 +1,8 @@
+import { CoastCamera } from './components/CoastCamera';
+import { AvenueHUD, DanceFloor } from './components/AvenueLife';
+import { arriveAtMarina } from './game/arrival';
+import { CybercabHUD } from './components/Cybercab';
+import { CoastLifeScene, CoastLifeHUD } from './components/CoastLife';
 import { SkidMarks } from './components/SkidMarks';
 import { construction } from './game/building';
 import { LobbyStage } from './components/LobbyStage';
@@ -46,6 +51,7 @@ function PerformanceGovernor() {
   const dpr = useRef(viewport.dpr);
 
   useFrame((_, delta) => {
+    if (viewport.dpr < .75) return;
     const quality = simState.controlSettings.graphics;
     const maximum = quality === 'Performance' ? 0.85 : quality === 'High' ? 1.35 : 1.12;
     if (dpr.current > maximum) {
@@ -109,7 +115,7 @@ function CoastalLighting() {
     if (hemiRef.current) {
       hemiRef.current.color.lerp(atm.hemiSky, damp);
       hemiRef.current.groundColor.lerp(atm.hemiGround, damp);
-      hemiRef.current.intensity = THREE.MathUtils.lerp(hemiRef.current.intensity, theme.hemiIntensity, damp);
+      hemiRef.current.intensity = THREE.MathUtils.lerp(hemiRef.current.intensity, theme.hemiIntensity * .82, damp);
     }
 
     sunDirRef.current.lerp(atm.sunDir, damp).normalize();
@@ -130,7 +136,7 @@ function CoastalLighting() {
       fogRef.current.far = THREE.MathUtils.lerp(fogRef.current.far, theme.fogFar, damp);
     }
 
-    gl.toneMappingExposure = THREE.MathUtils.lerp(gl.toneMappingExposure, theme.exposure, damp);
+    gl.toneMappingExposure = THREE.MathUtils.lerp(gl.toneMappingExposure, theme.exposure * .96, damp);
     scene.environmentIntensity = THREE.MathUtils.lerp(scene.environmentIntensity, atm.envIntensity, damp);
 
     if (!light.current || !target.current) return;
@@ -181,6 +187,14 @@ function CoastalLighting() {
   );
 }
 
+function District({x,z,radius,children}:React.PropsWithChildren<{x:number;z:number;radius:number}>) {
+  const group=useRef<THREE.Group>(null);
+  useFrame(({camera})=>{
+    if(group.current) group.current.visible=Math.hypot(camera.position.x-x,camera.position.z-z)<radius+camera.position.y;
+  });
+  return <group ref={group}>{children}</group>;
+}
+
 const GameWorld = React.memo(function GameWorld({ onHudUpdate }: { onHudUpdate: (hud: GameHudSnapshot) => void }) {
   return (
     <>
@@ -191,11 +205,13 @@ const GameWorld = React.memo(function GameWorld({ onHudUpdate }: { onHudUpdate: 
       <SkyDome />
       <IslandTerrain />
       <CoastRoad />
-      <NorthBay />
+      <District x={0} z={-510} radius={510}><NorthBay /></District>
       <CoastalDestinations />
+      <CoastLifeScene />
+      <DanceFloor />
       <WorldActivities />
       <QuirkyWorld />
-      <AmusementPark />
+      <District x={0} z={-600} radius={440}><AmusementPark /></District>
       <CoastalCity />
       <GrandPrixCourse />
       <WorldEffects />
@@ -210,11 +226,12 @@ const GameWorld = React.memo(function GameWorld({ onHudUpdate }: { onHudUpdate: 
       <LandmarkBeacons />
       <LivingWorldNPCs />
       <VehicleDirector onHudUpdate={onHudUpdate} />
+      <CoastCamera />
     </>
   );
 });
 
-export function App() {
+export function App({loading,onSceneCreated}: {loading?:boolean; onSceneCreated?: () => void}) {
   const [softwareRenderer, setSoftwareRenderer] = useState(false);
   const [hud, setHud] = useState<GameHudSnapshot>({
     mode: 'FOOT',
@@ -512,11 +529,18 @@ export function App() {
     document.addEventListener('pointerlockchange', onPointerLockChange);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
+    function transfer(event:Event){
+      arriveAtMarina();
+      if((event as CustomEvent<boolean>).detail) interactCoast();
+      window.dispatchEvent(new CustomEvent('mode-switched',{detail:simState.mode}));
+    }
+    window.addEventListener('avenue-marina',transfer);
     window.addEventListener('blur', onWindowBlur);
     return () => {
       document.removeEventListener('pointerlockchange', onPointerLockChange);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('avenue-marina',transfer);
       window.removeEventListener('blur', onWindowBlur);
     };
   }, [switchMode]);
@@ -524,8 +548,10 @@ export function App() {
   return (
     <div className="fixed inset-0 h-[100dvh] w-[100dvw] overflow-hidden bg-slate-950">
       <Canvas
+        frameloop={loading ? "never" : "always"}
         shadows={softwareRenderer ? false : 'percentage'}
         onCreated={({ gl }) => {
+          onSceneCreated?.();
           const context = gl.getContext();
           const gpu = context.getExtension('WEBGL_debug_renderer_info');
           const device = gpu ? context.getParameter(gpu.UNMASKED_RENDERER_WEBGL) : '';
@@ -534,7 +560,7 @@ export function App() {
             setSoftwareRenderer(true);
           }
         }}
-        dpr={[0.85, 1.15]}
+        dpr={softwareRenderer ? .65 : [0.85, 1.15]}
         camera={{ fov: 60, near: 0.22, far: 3400, position: [0, 12, 38] }}
         gl={{
           antialias: !window.matchMedia('(pointer: coarse)').matches,
@@ -547,6 +573,9 @@ export function App() {
       </Canvas>
 
       <HUD hud={hud} onSelectMode={switchMode} />
+      <CybercabHUD />
+      <CoastLifeHUD />
+      <AvenueHUD />
     </div>
   );
 }

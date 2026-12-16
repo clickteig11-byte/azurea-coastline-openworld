@@ -1,0 +1,60 @@
+import * as THREE from 'three';
+
+// Ray-box intersections in the local coordinates of each instanced pane.
+// A single material supplies recessed rooms without modeling every interior.
+export function shopWindows(){
+  const glass=new THREE.MeshStandardMaterial({metalness:.32,roughness:.21});
+  glass.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec3 windowRay; varying vec3 pane; varying float unitId;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      mat4 frame=modelMatrix*instanceMatrix;
+      vec3 ray=(frame*vec4(position,1.)).xyz-cameraPosition;
+      windowRay=vec3(dot(ray,normalize(frame[0].xyz)), dot(ray,normalize(frame[1].xyz)),dot(ray,normalize(frame[2].xyz)));
+      pane=position;
+      unitId=fract(sin(dot(frame[3].xy+frame[3].zz,vec2(11.7,21.8)))*3571.);
+    `);
+    shader.fragmentShader='varying vec3 windowRay; varying vec3 pane; varying float unitId;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',`
+      #include <emissivemap_fragment>
+      vec3 dir=normalize(windowRay);
+      vec3 v=vec3(dir.xy,-abs(dir.z));
+      vec3 hit=(sign(v)*.5-vec3(pane.xy,.499))/ (v+vec3(.00001));
+      vec3 room=vec3(pane.xy,.499)+v*min(hit.x,min(hit.y,hit.z));
+      float curtain=smoothstep(.31,.36,abs(pane.x)+unitId*.09);
+      float pleat=.6+.4*cos(130.*pane.x);
+      float shade=.26+.38*step(.495,abs(room.x))+.26*step(.495,abs(room.y));
+      float lamp=exp(-9.*length(room.xy-vec2(unitId*.42-.21,.21)));
+      float warm=step(.32,unitId);
+      vec3 light=mix(vec3(.04,.13,.18),vec3(1.,.53,.21),warm);
+      vec3 inside=light*(shade*.34+lamp*1.75);
+      inside=mix(inside,light*(.11+pleat*.14),curtain);
+      float edge=smoothstep(.0,.06,.5-max(abs(pane.x),abs(pane.y)));
+      float clear=pow(abs(dir.z),.6)*edge;
+      totalEmissiveRadiance+=inside*clear;
+      diffuseColor.rgb*=.25+.55*edge;
+    `);
+  };
+  return glass;
+}
+
+type Footprint={position:number[],size:number[]};
+export function groundShadows(beds:Footprint[],faces:Footprint[]){
+  const shapes=[...beds.map(({position:[x,y,z],size:[w]})=>[x,y-.27,z,w*2.45,w*2.45]),
+    ...faces.map(({position:[x,y,z],size:[d,h,w]})=>[x-Math.sign(x)*d*.5,y-h*.5+.03,z,10,w*1.38])];
+  const material=new THREE.ShaderMaterial({
+    transparent:true,depthWrite:false,
+    vertexShader:`varying vec2 p;
+      void main(){ p=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.); }`,
+    fragmentShader:`varying vec2 p;
+      void main(){
+        float f=1.-smoothstep(.18,1.,length(p));
+        gl_FragColor=vec4(.076,.044,.14,.51*f*f);
+      }`,
+  });
+  const mesh=new THREE.InstancedMesh(new THREE.PlaneGeometry(),material,shapes.length);
+  const o=new THREE.Object3D();
+  shapes.forEach(([x,y,z,w,d],i)=>{
+    o.position.set(x,y,z);o.rotation.x=-Math.PI/2;o.scale.set(w,d,1);
+    o.updateMatrix();mesh.setMatrixAt(i,o.matrix);
+  });
+  return mesh;
+}

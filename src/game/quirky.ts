@@ -1,4 +1,4 @@
-export const DUCK = { x: 136, z: 330, radius: 19, reward: 250 };
+export const DUCK = { x: 343, z: 466, radius: 19, reward: 250 };
 export const PRIZE_WHEEL = { x: 29, z: -558, radius: 5.6, duration: 3.2 };
 export const PERFORMER = { x: 16, z: -575 };
 export const TRAMPOLINE_RADIUS = 2.55;

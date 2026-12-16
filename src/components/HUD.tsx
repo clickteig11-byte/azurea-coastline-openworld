@@ -1,3 +1,6 @@
+import { roadEVs, launches } from '../game/extendedFleet';
+import { SURF_DESTINATION, FISHING } from '../game/coastLife';
+import { arriveAtMarina, marina, downtown } from '../game/arrival';
 import { Lobby, persistChips, restoreChips } from './Lobby';
 import { PlaySettings } from './PlaySettings';
 import { Reticle, shouldShowReticle } from './Reticle';
@@ -218,6 +221,7 @@ const CAR_FLEET_MENU = [
   { idx: 2, label: '80s Wedge', codeName: '80S WEDGE SUPERCAR' },
   { idx: 3, label: 'Classic Muscle', codeName: '60S CLASSIC MUSCLE' },
   { idx: 4, label: 'Stretch Limo', codeName: 'EXECUTIVE STRETCH LIMO' },
+  ...roadEVs,
 ];
 
 const BOAT_FLEET_MENU = [
@@ -227,6 +231,8 @@ const BOAT_FLEET_MENU = [
   { idx: 3, label: 'Sloop Yacht', codeName: 'MEDITERRANEAN SLOOP YACHT' },
   { idx: 4, label: 'Motor Yacht', codeName: 'AEGEAN MOTOR YACHT' },
   { idx: 5, label: 'Submarine', codeName: 'DEEP-SEA EXPLORER SUBMARINE' },
+  { idx: 6, label: 'Manta RS Jet Ski', codeName: 'MANTA RS JET SKI' },
+  ...launches,
 ];
 
 const PLANE_FLEET_MENU = [
@@ -536,12 +542,23 @@ for (const [id, label, spawn] of [
   });
 }
 
+WORLD_LANDMARK_DESTINATIONS.splice(1,0,downtown, marina, SURF_DESTINATION,
+  ...Object.entries(FISHING).map(([key,{name,x,z}])=>({
+    ...marina,id:'fishing-'+key,shortLabel:name+' fishing',menuLabel:name+' · Fishing',
+    fullTitle:name+' fishing dock',note:'Cast a line with N, then reel in when the float dips.',
+    x,z,spawnFootX:x,spawnFootZ:z,warpLookAt:(key==='marina'?[x,z+10]:[x+10,z]) as [number,number]
+  })),
+  ...([['volt','Volt Nightclub',1,-77],['nova','Nova Piano Bar',-1,-54],['palma','Palma Boutique',-1,26],['orbit','Orbit EV Gallery',1,-49]] as const).map(([id,name,side,z])=>({
+    ...downtown,id,shortLabel:name,menuLabel:name,fullTitle:name,x:26.3*side,z,
+    note:'Walk through the center door and press N to interact.',spawnFootX:21*side,spawnFootZ:z,
+    spawnCarX:12*side,spawnCarZ:z,warpLookAt:[31*side,z] as const,
+  })));
 const WORLD_TOUR_STOPS = WORLD_LANDMARK_DESTINATIONS.filter((d) => d.isWorldWonder);
 
 export function HUD({ hud, onSelectMode }: Props) {
   const [muted, setMuted] = useState(simState.controlSettings.audioMuted);
   const [, setUiTick] = useState(0);
-  const [selectedLandmarkId, setSelectedLandmarkId] = useState<string>('empire');
+  const [selectedLandmarkId, setSelectedLandmarkId] = useState<string>(simState.playerPos.z === marina.z ? marina.id : simState.playerPos.z === downtown.z ? downtown.id : 'empire');
   const [mobileTeleportOpen, setMobileTeleportOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [controlsOpen, setControlsOpen] = useState(simState.controlsOpen);
@@ -803,6 +820,11 @@ export function HUD({ hud, onSelectMode }: Props) {
       }
     }
 
+    if (matched?.id === 'marina') {
+      arriveAtMarina();
+      setUiTick(t=>t+1);
+      return;
+    }
     if (matched?.id === 'harbor' || (x > 195 && Math.abs(z + 95) < 25)) {
       simState.boatPos.set(234, 0.45, -95);
       simState.boatYaw = -1.15;
@@ -850,7 +872,7 @@ export function HUD({ hud, onSelectMode }: Props) {
       simState.playerPos.set(footX, footY, footZ);
       simState.playerYaw = footYaw;
       simState.orbitYaw = matched.id === 'solis' ? 0.21 : 0;
-      simState.orbitPitch = matched.id === 'solis' ? -0.53 : matched.id === 'azureaatoll' ? -0.31 : 0;
+      simState.orbitPitch = matched.id === 'downtown' ? -.41 : matched.id === 'solis' ? -0.53 : matched.id === 'azureaatoll' ? -0.31 : 0;
       simState.playerVel.set(0, 0, 0);
 
       const carY = Math.max(getTravelHeight(carX, carZ), 0) + 0.1;
@@ -1426,7 +1448,7 @@ export function HUD({ hud, onSelectMode }: Props) {
                           : 'text-neutral-200 hover:bg-white/10'
                       }`}
                     >
-                      <span>{lm.menuLabel}</span>
+                      <span>{lm.id==='marina'?'Marina Bay · Jet skis':lm.menuLabel}</span>
                       <span
                         className="h-2 w-2 rounded-full"
                         style={{ backgroundColor: lm.color }}
@@ -2400,7 +2422,8 @@ export function HUD({ hud, onSelectMode }: Props) {
               >
                 {vehicleHp}%
               </span>
-              {(vehicleHp < 95 || vehicleWrecked) && (
+              {!!hud.repairedHp && <span role="status" className="text-xs font-semibold text-emerald-200">Repaired +{hud.repairedHp}%</span>}
+              {(vehicleHp < 100 || vehicleWrecked) && (
                 <button
                   type="button"
                   onClick={() => window.dispatchEvent(new CustomEvent('repair-vehicle'))}
@@ -2488,7 +2511,8 @@ export function HUD({ hud, onSelectMode }: Props) {
 
               {hud.mode === 'PLANE' && (
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-medium text-neutral-400">Throttle</span>
+                  <span className="text-[10px] font-medium text-neutral-300">Power {throttlePct}%</span>
+                  <span className="font-mono text-[10px] text-sky-200">{simState.planeVel.y>=0?'↑':'↓'}{Math.abs(simState.planeVel.y).toFixed(1)} m/s</span>
                   <div className="h-1.5 flex-1 min-w-[88px] overflow-hidden rounded-full bg-white/10">
                     <div
                       style={{ width: `${throttlePct}%` }}

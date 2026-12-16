@@ -1,3 +1,4 @@
+import { baySprint, BERTH, course, BUOYS, DOCK_Y, gateVector, JET_SKI, nearRental } from './marina';
 import * as THREE from 'three';
 import { requestGamePointerLock, simState } from './store';
 import { soundEngine } from './soundEngine';
@@ -145,8 +146,95 @@ export function driveThroughTurboPad(from: Point3, to: Point3, speed: number, no
   return speed;
 }
 
+function missedGate() {
+  const g = course[baySprint.gate];
+  const {x,z} = simState.boatPos;
+  return g && (x-g.x)*g.nx + (z-g.z)*g.nz >= 0;
+}
+
+function marinaAction() {
+  if (simState.mode === 'FOOT' && !simState.activeRide && !simState.gliding) {
+    const { x, y, z } = simState.playerPos;
+    if (nearRental(x, z) && y < 4) return 'Rent jet ski · Free';
+  }
+  if (simState.mode !== 'BOAT' || simState.activeBoatIdx !== JET_SKI) return;
+  const { x, z } = simState.boatPos;
+  if (simState.boatDamage.wrecked) return 'Recover jet ski · Marina Bay';
+  if (baySprint.gate >= 0) {
+    if (missedGate()) return 'Missed gate · Restart';
+    const { distance, arrow } = gateVector(x, z, simState.boatYaw, baySprint.gate);
+    const progress = baySprint.gate === 0 ? 'Start' : `${baySprint.gate}/${BUOYS.length - 1} · ${baySprint.elapsed.toFixed(1)}s`;
+    const last = baySprint.gate-1;
+    const delta = baySprint.splits[last] - baySprint.bestSplits[last];
+    const gap = last > 0 && Number.isFinite(delta) ? ` · ${delta>0?'+':''}${delta.toFixed(2)}s` : '';
+    return `${arrow} ${Math.round(distance)}m · ${progress}${gap} · Quit`;
+  }
+  if (baySprint.retry > 0 && (Math.abs(simState.boatSpeed) >= 5 || Math.hypot(x-BERTH.x,z-BERTH.z) >= 12)) return 'Retry Bay Sprint';
+  if (Math.hypot(x - BERTH.x, z - BERTH.z) < 12 && Math.abs(simState.boatSpeed) < 5) {
+    return Math.cos(simState.boatYaw) < 0 ? 'Return jet ski' : 'Race · Bay Sprint';
+  }
+}
+
+function interactMarina() {
+  const action = marinaAction();
+  if (!action) return false;
+  if (baySprint.gate >= 0 && simState.mode === 'BOAT' && !simState.boatDamage.wrecked && !missedGate()) {
+    baySprint.stop(true);
+    return true;
+  }
+  const damaged = simState.boatDamage.hp < 100;
+  baySprint.stop();
+  simState.boatOnRamp = false;
+  simState.boatSpeed = simState.boatAirVelocity = simState.orbitYaw = simState.orbitPitch = simState.cameraView = 0;
+  simState.boatPos.set(BERTH.x, simState.tideOffset + 0.14, BERTH.z);
+  simState.boatYaw = 0;
+  simState.playerVel.set(0, 0, 0);
+  if (simState.mode === 'FOOT') {
+    simState.activeBoatIdx = JET_SKI;
+    simState.mode = 'BOAT';
+    simState.playerPos.copy(simState.boatPos);
+    discover('hydro', 'Manta RS', 'Ride freely or start a race · Face shore to return');
+  } else if (simState.boatDamage.wrecked) {
+    window.dispatchEvent(new Event('repair-vehicle'));
+    discover('hydro', 'Dock service', 'Jet ski recovered · Hull restored');
+  } else if (action === 'Return jet ski') {
+    if (damaged) {
+      window.dispatchEvent(new Event('repair-vehicle'));
+      discover('hydro', 'Dock service', 'Hull repaired · Ready to rent');
+    }
+    simState.mode = 'FOOT';
+    simState.playerPos.set(110, DOCK_Y + 0.08, 324);
+    simState.playerYaw = Math.PI;
+  } else {
+    if (damaged) window.dispatchEvent(new Event('repair-vehicle'));
+    baySprint.start();
+    discover('hydro', 'Bay Sprint', damaged ? 'Hull repaired · Cross the gold line' : 'Cross the gold line to start the clock');
+    return true;
+  }
+  window.dispatchEvent(new CustomEvent('mode-switched', { detail: simState.mode }));
+  return true;
+}
+
+export function stepBaySprint(dt: number) {
+  if (baySprint.gate < 0 && !baySprint.retry) return;
+  if (simState.mode !== 'BOAT' || simState.activeBoatIdx !== JET_SKI ||
+    simState.startMenuOpen || simState.vehicleWrecked) return baySprint.stop();
+  if (!dt) return;
+  const result = baySprint.step(simState.boatPos.x, simState.boatPos.z, dt);
+  if (result === 'gate') soundEngine.playChipPickup(false);
+  else if (result) {
+    const record = result === 'record';
+    discover('hydro', record ? 'Bay Sprint · New best' : 'Bay Sprint · Finish',
+      `${baySprint.elapsed.toFixed(2)}s · Best ${baySprint.best.toFixed(2)}s`, record ? 750 : 350);
+    soundEngine.playChipPickup(true);
+    coastalBurst('jackpot', simState.boatPos.x, 0.8, simState.boatPos.z);
+  }
+}
+
 export function coastalPrompt() {
   if (coastal.scope || coastal.zipline) return;
+  const marina = marinaAction();
+  if (marina) return marina;
   const activity = nearbyActivity();
   if (activity?.kind === 'zipline') return 'Ride Zipline';
   if (activity?.kind === 'scope') return 'Look Through Scope';
@@ -167,6 +255,7 @@ export function interactCoast(emote = false) {
   const now = coastalNow();
   if (coastal.zipline) return true;
   if (coastal.scope) return !emote && closeScope();
+  if (!emote && interactMarina()) return true;
   const activity = emote ? undefined : nearbyActivity();
   if (activity?.kind === 'scope') {
     coastal.scope = { site: activity.scope, yaw: 0, pitch: 0 };
