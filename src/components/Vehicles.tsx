@@ -1,3 +1,4 @@
+import { holdGun, holdBars, holdPick } from '../game/grip';
 import { trafficContact } from '../game/vehicleContact';
 import { electricVehicle, fleet, dentPanel, restorePanels } from '../game/electricFleet';
 import { roadEVs, launches, launchModel } from '../game/extendedFleet';
@@ -466,6 +467,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
   const propRef = useRef<THREE.Mesh>(null);
   const gliderRef = useRef<THREE.Group>(null);
   const parachuteRef = useRef<THREE.Group>(null);
+  const muzzlePoint = useRef(new THREE.Vector3());
   const weaponMountRef = useRef<THREE.Group>(null);
   const carWeaponMountRef = useRef<THREE.Group>(null);
   const weaponMeshesRef = useRef<(THREE.Object3D | null)[]>([null, null, null, null, null]);
@@ -751,6 +753,10 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         gunObj.getWorldQuaternion(new THREE.Quaternion())
       );
       muzzle.add(barrelFwd);
+      if (foot && gunObj===weaponMountRef.current && gunObj.parent && muzzlePoint.current.lengthSq()) {
+        muzzle.copy(muzzlePoint.current);
+        gunObj.parent.localToWorld(muzzle);
+      }
     } else {
       muzzle.copy(foot ? simState.playerPos : simState.mode === 'CAR' ? simState.carPos :
         simState.mode === 'BOAT' ? simState.boatPos : simState.planePos).addScaledVector(UP, foot ? 1.32 : 1.4);
@@ -2447,7 +2453,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         airborne: isCustomizerOpen || motion.swim ? undefined : simState.parachuting ? 'parachute' as const :
           simState.gliding ? 'glide' as const : motion.airborne ? 'jump' as const : undefined,
         ridePose: hanging ? 'ZIPLINE' as const : simState.activeRide ?? undefined,
-        fallSpeed: simState.playerVel.y, landing: motion.landing, aim: aim && groundedNow ? 1 : 0,
+        fallSpeed: simState.playerVel.y, landing: motion.landing, aim: (aim || mouseOrbitRef.current!==null) && !motion.swim && !simState.gliding && !simState.parachuting ? 1 : 0,
         recoil: simState.firingTimer / 0.13,
         emote: simState.lobbyEmoteTimer,
         emoteStyle: simState.activeEmote,
@@ -3074,12 +3080,15 @@ export function VehicleDirector({ onHudUpdate }: Props) {
     }
 
     // Sync Active 3D Weapon Visibility & Recoil Kickback (also show in Lobby when inspecting Arsenal or Battle Royale)
-    const recoilOffset = -Math.max(0, simState.firingTimer - 0.16) * 1.1;
+    const recoilOffset = -.055 * THREE.MathUtils.smoothstep(simState.firingTimer,0,.13);
     const showLobbyWeapon =
       isStartMenuOpen &&
       (simState.gameMode === 'BATTLE_ROYALE' ||
         simState.lobbyFocus === 'ARSENAL' ||
         simState.lobbyTab === 'ARSENAL');
+    const heldRig = simState.mode==='FOOT' || showLobbyWeapon ?
+      [rpmRigRef.current, michelleRigRef.current, soldierRigRef.current, ...coastalRigs.current.values()]
+        .find(character=>character?.wrapper.visible) : undefined;
     if (weaponMountRef.current) {
       weaponMountRef.current.visible =
         showLobbyWeapon ||
@@ -3095,7 +3104,11 @@ export function VehicleDirector({ onHudUpdate }: Props) {
             simState.firingTimer > 0 ||
             simState.gameMode === 'BATTLE_ROYALE'));
       weaponMountRef.current.position.set(-0.13, 1.23, 0.42 + (isStartMenuOpen ? 0 : recoilOffset));
-      weaponMountRef.current.rotation.x = isStartMenuOpen ? 0 : simState.orbitPitch * 0.45;
+      if (weaponMountRef.current.visible && heldRig && !showLobbyWeapon) {
+        const tip=holdGun(heldRig,weaponMountRef.current,simState.activeWeaponIdx,simState.orbitPitch,
+          -recoilOffset/.055,Math.max(.25,heldRig.aim));
+        if (tip) muzzlePoint.current.copy(tip);
+      } else weaponMountRef.current.rotation.x=0;
     }
     if (carWeaponMountRef.current) {
       carWeaponMountRef.current.visible =
@@ -3329,6 +3342,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         const rig = [rpmRigRef.current, michelleRigRef.current, soldierRigRef.current, ...coastalRigs.current.values()]
           .find(character => character?.wrapper.visible);
         if (rig) animateHumanoid(rig, { dt, time: t, phase: 0, speed: isSki ? simState.boatSpeed : 0, lateral: isSki ? boatRef.current.rotation.z : 0, ridePose: 'JET_SKI' });
+        if (isSki && rig) holdBars(rig,boatRef.current);
       }
     }
     // Spin propellers / submarine thrusters across all 6 Boat Fleet rigs
@@ -3817,7 +3831,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
     if (worldPick.current) {
       worldPick.current.visible = !isMenuOpen && !scoped && !hanging && simState.cameraView !== 1 && construction.pickaxe && !construction.active &&
         !footMotion.current.swim && !simState.parachuting && !simState.gliding;
-      worldPick.current.rotation.set(-0.93 + 1.85 * swing, 0.08, -0.54 + 0.43 * swing);
+      if (worldPick.current.visible && heldRig) holdPick(heldRig,worldPick.current,swing);
     }
     const viewRoot = viewModel.current;
     if (viewRoot) {

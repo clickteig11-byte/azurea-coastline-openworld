@@ -3,9 +3,10 @@ import { useFrame } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { baySprint, BERTH, course, GATE_HALF_WIDTH, DOCK_Y, DOCKS, JET_SKI, KIOSK } from '../game/marina';
+import { baySprint, exitDirection, PRECISION_RADIUS, BERTH, course, GATE_HALF_WIDTH, DOCK_Y, DOCKS, JET_SKI, KIOSK } from '../game/marina';
 import { getTerrainHeight, getWaveHeight } from '../game/worldMath';
 import { registerWorldSection } from '../game/worldDamage';
+import { createHumanoidRig, animateHumanoid } from '../game/humanoid';
 import { simState } from '../game/store';
 import { createBoardwalkWoodPBR } from './Textures';
 import { MarinaBatch, MarinaSki } from './MarinaSki';
@@ -179,24 +180,34 @@ function Local({model, at, yaw, size=1}:{model:string;at:Point;yaw:number;size?:
     return obj;
   },[scene]);
   const person=model.startsWith('human_');
-  const mixer=useMemo(()=>person?new THREE.AnimationMixer(actor):null,[actor,person]);
-  useEffect(()=>{
-    const idle=animations.find(c=>c.name==='Idle');
-    if(!idle || !mixer)return;
-    mixer.clipAction(idle).play();
-    mixer.setTime(at[0]%idle.duration);
-    return ()=>{mixer.stopAllAction();mixer.uncacheRoot(actor);};
-  },[mixer,actor,animations,at[0]]);
+  const resident=useMemo(()=>{
+    if(!person) return null;
+    const wrapper=new THREE.Group();
+    wrapper.add(actor);
+    return createHumanoidRig(wrapper,actor,animations);
+  },[actor,animations,person]);
+  const greeting=useRef({armed:true,remaining:0,look:0});
   const root=useRef<THREE.Group>(null);
   useFrame(({clock,camera},dt)=>{
     if(camera.position.distanceToSquared(root.current!.position)>150**2)return;
-    if(mixer) {
-      mixer.update(dt);
+    if(resident) {
       const target=simState.mode==='BOAT'?simState.boatPos:simState.playerPos;
       const dx=target.x-at[0],dz=target.z-at[2];
       const interest=1-THREE.MathUtils.smoothstep(Math.hypot(dx,dz),3,9);
       const turn=THREE.MathUtils.euclideanModulo(Math.atan2(dx,dz)-yaw+pi,2*pi)-pi;
-      root.current!.rotation.y=THREE.MathUtils.damp(root.current!.rotation.y,yaw+interest*THREE.MathUtils.clamp(turn,-1.1,1.1),4,dt);
+      const state=greeting.current;
+      const step=Math.min(.05,dt);
+      const distance=Math.hypot(dx,dz);
+      if(distance>9) state.armed=true;
+      if(state.armed && model==='human_server' && distance<5 && simState.mode==='FOOT'){
+        state.armed=false;
+        state.remaining=1.6;
+      }
+      state.remaining=Math.max(0,state.remaining-step);
+      state.look=THREE.MathUtils.damp(state.look,interest*THREE.MathUtils.clamp(turn,-1.45,1.45),6,step);
+      root.current!.rotation.y=THREE.MathUtils.damp(root.current!.rotation.y,yaw+state.look*.58,4,step);
+      animateHumanoid(resident,{dt:step,time:clock.elapsedTime+at[0],phase:at[2],speed:0,
+        pedestrian:true,lookYaw:state.look*.68,emote:state.remaining,emoteStyle:'WAVE'});
     }
     else {
       const t=clock.elapsedTime;
@@ -206,7 +217,7 @@ function Local({model, at, yaw, size=1}:{model:string;at:Point;yaw:number;size?:
       root.current!.rotation.z=.034*Math.sin(t+at[0]);
     }
   });
-  return <group ref={root} position={at} rotation={[0,yaw,0]} scale={size}><primitive object={actor}/></group>;
+  return <group ref={root} position={at} rotation={[0,yaw,0]} scale={size}><primitive object={resident?.wrapper??actor}/></group>;
 }
 
 function RentalCraft({x,z,primary=false}:{x:number;z:number;primary?:boolean}) {
@@ -222,7 +233,60 @@ function RentalCraft({x,z,primary=false}:{x:number;z:number;primary?:boolean}) {
   return <group ref={root} position={[x,0,z]}><MarinaSki paint={primary?'#ffb00d':'#ed5326'} /></group>;
 }
 
+// A single camera-facing race panel. Repaint only on a split or restart.
+function racePanel() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 768;
+  canvas.height = 192;
+  const ctx = canvas.getContext('2d')!;
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  let previous = '';
+  function update(index:number, hits:number) {
+    const key = index + ':' + hits;
+    if (key === previous) return;
+    previous = key;
+    const direction = exitDirection(index);
+    const finish = direction === 'FINISH';
+    const accent = finish ? '#50ffca' : '#ffbf31';
+    ctx.clearRect(0,0,768,192);
+    ctx.fillStyle = '#051729';
+    ctx.beginPath();
+    ctx.roundRect(6,6,756,164,28);
+    ctx.fill();
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 9;
+    ctx.stroke();
+    ctx.fillStyle = accent;
+    ctx.textAlign = 'center';
+    ctx.font = '900 90px sans-serif';
+    ctx.fillText(index === 0 ? 'START' : finish ? 'FINISH' : index + '/' + (course.length-1), 185,119);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 62px sans-serif';
+    ctx.fillText(({LEFT:'← LEFT', RIGHT:'RIGHT →', STRAIGHT:'↑ AHEAD', FINISH:'GOAL'})[direction], 551,83);
+    ctx.fillStyle = '#60ffef';
+    ctx.font = 'bold 41px sans-serif';
+    ctx.fillText(index === 0 ? 'CLOCK STARTS' : index === 1 ? 'CENTER +25' : hits+' CENTERED',551,139);
+    map.needsUpdate = true;
+  }
+  return {map,update};
+}
+
 function Course() {
+  const panel = useMemo(racePanel,[]);
+  useEffect(()=>()=>panel.map.dispose(),[panel]);
+  const center = useRef<THREE.Mesh>(null);
+  const precision = useMemo(()=>{
+    const marks = new MarinaBatch();
+    for (const side of [-1,1]) {
+      const x = side*PRECISION_RADIUS;
+      marks.rod('#062938',[x,.72,0],.21,1.86);
+      marks.rod('#31ffed',[x,1.43,0],.25,.65);
+      marks.rod('#31ffed',[x,.6,0],.25,.3);
+      for(let i=0;i<4;i++) marks.box('#31ffed',[side*PRECISION_RADIUS*(i+.5)/4,.72,0],[.72,.23,.25]);
+    }
+    return marks.finish();
+  },[]);
   const active=useRef<THREE.Group>(null),next=useRef<THREE.Group>(null);
   const lights=useRef<THREE.MeshBasicMaterial>(null);
   const [shell,trim]=useMemo(()=>{
@@ -252,6 +316,8 @@ function Course() {
       active.current!.visible=next.current!.visible=false;
       return;
     }
+    panel.update(baySprint.gate,baySprint.centers);
+    center.current!.visible = baySprint.gate > 0;
     lights.current!.color.setScalar(1.35+.32*Math.sin(clock.elapsedTime*5));
     for(let i=0;i<2;i++) {
       const g=i===0?active.current!:next.current!;
@@ -265,6 +331,10 @@ function Course() {
   });
   return <>
     <group ref={active} visible={false}>
+      <sprite position={[0,7.25,0]} scale={[13,3.25,1]}>
+        <spriteMaterial map={panel.map} toneMapped={false} depthWrite={false}/>
+      </sprite>
+      <mesh ref={center} geometry={precision}><meshBasicMaterial vertexColors toneMapped={false}/></mesh>
       <mesh geometry={shell}><meshStandardMaterial vertexColors roughness={.52}/></mesh>
       <mesh geometry={trim}><meshBasicMaterial ref={lights} vertexColors toneMapped={false}/></mesh>
     </group>

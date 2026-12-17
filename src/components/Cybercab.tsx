@@ -30,7 +30,7 @@ function leave() {
   }
 }
 export function Cybercab({shadow}: {shadow: THREE.Material}) {
-  const car = useMemo(() => electricVehicle('Cybercab'), []);
+  const car = useMemo(() => electricVehicle('Cybercab',true), []);
   const door = useMemo(() => car.getObjectByName('door')!, [car]);
   const wheels = useMemo(() => ['fl','fr','rl','rr'].map(id => car.getObjectByName('wheel-'+id)!), [car]);
   useFrame((_,delta) => {
@@ -46,6 +46,8 @@ export function Cybercab({shadow}: {shadow: THREE.Material}) {
     if (riding && cab.state === 'arrived') leave();
     car.position.set(cab.x, getTravelHeight(cab.x, cab.z)+.095, cab.z);
     car.rotation.y = cab.yaw;
+    const brakes=car.getObjectByName('stop-lamps') as THREE.Mesh<THREE.BufferGeometry,THREE.MeshStandardMaterial>;
+    brakes.material.emissiveIntensity=THREE.MathUtils.damp(brakes.material.emissiveIntensity,cab.speed<1?3.6:.7,10,dt);
     door.visible = cab.door > .01;
     door.rotation.set(cab.door*.95, cab.door*.70,0);
     wheels.forEach(wheel => {wheel.rotation.x += dt*cab.speed/.36;});

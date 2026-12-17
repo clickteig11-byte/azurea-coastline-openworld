@@ -1,4 +1,4 @@
-import { memo, useMemo, useRef } from 'react';
+import { memo, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -67,6 +67,12 @@ function manta(paint: string) {
   skin('#304863',[[.62,.31,.68,1.01],[.79,.30,.63,.94],[.99,.21,.6,.76]]);
   for(const s of [-1,1]) {
     boat.pipe(rubber,[[.42*s,.15,-1.6],[.565*s,.13,-1.32],[.6*s,.13,.28],[.54*s,.22,1],[.31*s,.36,1.5],[0,.41,1.76]],.04);
+    // Edge beading, stepped grip sleeves, brake levers and seat seams.
+    boat.pipe('#eef7f4',[[s*.48,.196,-1.45],[s*.558,.217,-1.24],[s*.597,.23,.13],[s*.598,.303,.66],[s*.52,.49,1.03]],.014);
+    boat.pipe('#183856',[[s*.576,.18,-1.2],[s*.612,.205,.16],[s*.59,.283,.696]],.025);
+    boat.pipe(silver,[[s*.243,.996,.38],[s*.28,.946,.448],[s*.384,.94,.445]],.009);
+    for(let n=0;n<7;n++) boat.rod('#393e42',[s*(.28+n*.019),.997,.38],.037,.006,[0,0,Math.PI/2]);
+    boat.pipe('#927353',[[s*.228,.611,-.96],[s*.267,.56,-.62],[s*.224,.535,-.35],[s*.186,.55,.14]],.008);
     boat.box(rubber,[s*.423,.27,-.38],[.224,.04,1.46]);
     for(let i=0;i<12;i++) boat.box('#38434b',[s*.42,.294,-1.05+i*.115],[.19,.012,.014]);
     boat.pipe(silver,[[s*.22,.56,-.85],[s*.34,.62,-1.08],[s*.28,.42,-1.28]],.025);
@@ -77,6 +83,7 @@ function manta(paint: string) {
     boat.box('#ff4932',[.36*s,.19,-1.596],[.13,.045,.025]);
   }
   boat.pipe(silver,[[-.35,1,.38],[-.19,.98,.4],[0,.865,.5],[.19,.98,.4],[.35,1,.38]],.022);
+  for(let n=0;n<6;n++) boat.box('#efffff',[(n-2.5)*.026,1.011,.416],[.014,.008,.025+n*.006],[.44,0,0]);
   boat.box(dark,[0,.944,.46],[.26,.13,.18],[.44,0,0]);
   boat.box('#50d9d7',[0,.997,.422],[.20,.017,.106],[.44,0,0]);
   boat.rod('#334756',[0,-.056,-1.62],.13,.25,[Math.PI/2,0,0]);
@@ -100,6 +107,19 @@ export const MarinaSki = memo(function MarinaSki({paint='#ffb00d',playable=false
 
 export function MarinaSpindrift() {
   const spray=useRef<THREE.Points>(null);
+  const droplet=useMemo(()=>{
+    const canvas=document.createElement('canvas');
+    canvas.width=canvas.height=32;
+    const ctx=canvas.getContext('2d')!;
+    const fade=ctx.createRadialGradient(16,16,0,16,16,16);
+    fade.addColorStop(0,'#fff');
+    fade.addColorStop(.38,'rgba(255,255,255,.74)');
+    fade.addColorStop(1,'rgba(255,255,255,0)');
+    ctx.fillStyle=fade;
+    ctx.fillRect(0,0,32,32);
+    return new THREE.CanvasTexture(canvas);
+  },[]);
+  useEffect(()=>()=>droplet.dispose(),[droplet]);
   const geometry=useMemo(()=>{
     const g=new THREE.BufferGeometry();
     g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(3*390),3).setUsage(THREE.DynamicDrawUsage));
@@ -121,6 +141,6 @@ export function MarinaSpindrift() {
     p.needsUpdate=true;
   });
   return <points geometry={geometry} ref={spray} frustumCulled={false}>
-    <pointsMaterial color="#e2fcff" transparent opacity={.52} size={.065} depthWrite={false}/>
+    <pointsMaterial color="#e2fcff" transparent map={droplet} opacity={.65} size={.085} depthWrite={false}/>
   </points>;
 }

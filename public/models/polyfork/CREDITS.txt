@@ -1,0 +1,16 @@
+Traffic models by Polyfork. Distributed under CC BY 4.0.
+https://creativecommons.org/licenses/by/4.0/
+Original GLBs with in-game materials and wheel animation.
+
+Ambulance Van by Polyfork — https://polyfork.dev/asset/ambulance-van-29919a
+Black Hire Minivan by Polyfork — https://polyfork.dev/asset/black-hire-minivan-7994f2
+Boxy Sedan 70S by Polyfork — https://polyfork.dev/asset/boxy-sedan-70s-7d55f7
+Camper Van by Polyfork — https://polyfork.dev/asset/camper-van-8d10e2
+Delivery Van by Polyfork — https://polyfork.dev/asset/delivery-van-84f155
+Family Minivan by Polyfork — https://polyfork.dev/asset/family-minivan-924de0
+Hatchback 80S by Polyfork — https://polyfork.dev/asset/hatchback-80s-e95554
+Kei Van by Polyfork — https://polyfork.dev/asset/kei-van-211ed5
+Police Patrol Car by Polyfork — https://polyfork.dev/asset/police-patrol-car-1ad7b3
+Saloon Car by Polyfork — https://polyfork.dev/asset/saloon-car-06e7d9
+Small Hatchback Car by Polyfork — https://polyfork.dev/asset/small-hatchback-car-7e8ab3
+Tow Truck by Polyfork — https://polyfork.dev/asset/tow-truck-7d04f8

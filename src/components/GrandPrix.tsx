@@ -2,10 +2,12 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { GRAND_PRIX_LENGTH, previewRaceDistance, raceRivals, sampleGrandPrix } from '../game/grandPrix';
+import { GRAND_PRIX_LENGTH, previewRaceDistance, advanceRival, gridState, startSignal, raceRivals, sampleGrandPrix } from '../game/grandPrix';
 import { simState } from '../game/store';
 import { getTravelHeight } from '../game/worldMath';
 import { WorldSectionBatch, type WorldFinish, type Vec3, type WorldPart } from './WorldSections';
+
+import { rivalRig } from '../game/rivalRig';
 
 const racers = raceRivals;
 const concrete: WorldFinish = { material: 'masonry', roughness: 0.75 };
@@ -36,14 +38,73 @@ function makeBarriers() {
   };
 }
 
+function StartFinish() {
+  const [banner, paint] = useMemo(() => {
+    function texture(width:number, height:number, draw:(ctx:CanvasRenderingContext2D)=>void) {
+      const canvas=document.createElement('canvas');
+      canvas.width=width;
+      canvas.height=height;
+      draw(canvas.getContext('2d')!);
+      const map=new THREE.CanvasTexture(canvas);
+      map.colorSpace=THREE.SRGBColorSpace;
+      map.anisotropy=4;
+      return map;
+    }
+    const sign=texture(2048,128,ctx=>{
+      ctx.fillStyle='#101d31';
+      ctx.fillRect(0,0,2048,128);
+      ctx.fillStyle='#ff633d';
+      ctx.fillRect(0,119,2048,9);
+      ctx.fillStyle='#fff4df';
+      ctx.font='italic 900 82px sans-serif';
+      ctx.fillText('AZUREA',38,93);
+      ctx.fillText('COASTLINE   /   GRAND PRIX',812,93);
+      for(let i=0;i<5;i++) for(let j=0;j<4;j++) if((i+j)%2===0) ctx.fillRect(1898+i*30,j*30,30,30);
+    });
+    const road=texture(1024,1024,ctx=>{
+      ctx.fillStyle='#fff6da';
+      for(let i=0;i<40;i++) for(let j=0;j<3;j++) {
+        ctx.fillStyle=(i+j)%2===0?'#fff6da':'#18212a';
+        ctx.fillRect(i*25.6,65+j*25.6,26,26);
+      }
+      ctx.strokeStyle='#fff6da';
+      ctx.lineWidth=7;
+      for (const [x,z] of [[-7,143],...racers.map(r=>[-7-r.lane,143-r.grid])]) {
+        const u=(x+15)*51.2,v=(z-135-2.6)*51.2;
+        ctx.beginPath();
+        ctx.moveTo(u-70,v+78);ctx.lineTo(u-70,v);ctx.lineTo(u+70,v);ctx.lineTo(u+70,v+78);
+        ctx.stroke();
+      }
+    });
+    return [sign,road];
+  },[]);
+  useEffect(()=>()=>{banner.dispose();paint.dispose();},[banner,paint]);
+  return <>
+    <mesh position={[0,5.84,.29]}>
+      <planeGeometry args={[31,1.94]}/>
+      <meshBasicMaterial map={banner}/>
+    </mesh>
+    <mesh position={[0,5.84,-.29]} rotation={[0,Math.PI,0]}>
+      <planeGeometry args={[31,1.94]}/>
+      <meshBasicMaterial map={banner}/>
+    </mesh>
+    <mesh receiveShadow position={[-5,.078,8]} rotation={[-Math.PI/2,0,0]}>
+      <planeGeometry args={[20,20]}/>
+      <meshStandardMaterial map={paint} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-2} alphaTest={.45} roughness={.83}/>
+    </mesh>
+  </>;
+}
+
 export function GrandPrixCourse() {
   const [visible, setVisible] = useState(() => simState.startMenuOpen || simState.gameMode === 'GRAND_PRIX');
   const models = useRef<(THREE.Group | null)[]>([]);
   const barriers = useMemo(makeBarriers, []);
   const point = useMemo(() => new THREE.Vector3(), []);
-  const lookAhead = useMemo(() => new THREE.Vector3(), []);
+
   const startLights = useRef<THREE.MeshStandardMaterial[]>([]);
-  const activity = useRef({ elapsed: 0, rival: racers.map(({ grid }) => ({ distance: grid, speed: 0, lane: 0 })) });
+  const activity = useRef({ elapsed: 0, rival: racers.map(gridState) });
+  const rigs = useRef<ReturnType<typeof rivalRig>[]>([]);
+  const bounds = useRef(racers.map(()=>({width:.89,length:2.175})));
   const [cars, setCars] = useState<(THREE.Object3D | null)[]>([]);
   useEffect(() => {
     let disposed = false;
@@ -54,6 +115,7 @@ export function GrandPrixCourse() {
         const box = new THREE.Box3().setFromObject(scene);
         const size = box.getSize(new THREE.Vector3());
         const scale = Math.min(1.65, 4.6 / Math.max(size.x, size.z));
+        bounds.current[index] = {width:size.x*scale/2,length:size.z*scale/2};
         const center = box.getCenter(new THREE.Vector3());
         scene.scale.multiplyScalar(scale);
         scene.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
@@ -63,6 +125,7 @@ export function GrandPrixCourse() {
           mesh.castShadow = true;
           mesh.receiveShadow = true;
         });
+        rigs.current[index]=rivalRig(scene);
         setCars((current) => {
           const incoming = [...current];
           incoming[index] = scene;
@@ -85,37 +148,27 @@ export function GrandPrixCourse() {
     const reset = !preview && (countdown > 0 || seconds < stats.elapsed);
     if (!preview) stats.elapsed = seconds;
     startLights.current.forEach((light, index) => {
-      const red = countdown > 0 && (3 - Math.floor(countdown)) >= index;
-      const green = countdown === 0 && seconds < 2.5;
-      light.emissive.set(green ? '#54ff99' : red ? '#ff3219' : '#321d29');
-      light.emissiveIntensity = red || green ? 3.6 : 0.18;
+      const signal = startSignal(countdown,seconds,index);
+      light.emissive.set(signal === 'green' ? '#24ff87' : signal === 'red' ? '#ff1504' : '#101626');
+      light.emissiveIntensity = signal === 'off' ? .14 : 2.4;
     });
     racers.forEach((spec, index) => {
       const root = models.current[index];
       if (!root) return;
       const rival = stats.rival[index];
       if (reset) {
-        rival.distance = spec.grid;
-        rival.speed = 0;
-        rival.lane = spec.lane;
+        Object.assign(rival,gridState(spec));
       } else if (!preview) {
-        const heading = sampleGrandPrix(rival.distance, point, spec.lane);
-        const approaching = sampleGrandPrix(rival.distance + 26, lookAhead, spec.lane);
-        const curve = Math.acos(THREE.MathUtils.clamp(Math.cos(approaching - heading), -1, 1));
-        const target = spec.pace / (1 + curve * 1.85) + Math.sin(seconds * 0.67 + index) * 1.3;
-        const nearby = stats.rival.some((other, j) => j !== index && Math.abs(other.lane - rival.lane) < 2.6 &&
-          THREE.MathUtils.euclideanModulo(other.distance - rival.distance, GRAND_PRIX_LENGTH) < 12);
-        const step = Math.min(0.045, delta);
-        rival.lane = THREE.MathUtils.damp(rival.lane, nearby ? (spec.lane > 0 ? -0.9 : 1.1) : spec.lane, 1.6, step);
-        rival.speed += THREE.MathUtils.clamp(target - rival.speed, -24 * step, 9.5 * step);
-        rival.distance += rival.speed * step;
+        advanceRival(stats.rival,index,seconds,Math.min(.05,delta),
+          simState.mode==='CAR' ? simState.carPos : null,simState.carYaw,simState.carSpeed);
       }
       const distance = preview ? previewRaceDistance(seconds, index) : rival.distance;
-      const yaw = sampleGrandPrix(distance, point, preview ? spec.lane : rival.lane);
+      const yaw = sampleGrandPrix(distance, point, preview ? spec.lane : rival.lane) + (preview ? 0 : rival.steer);
       if (!preview) simState.raceRivalDistances[index] = distance;
+      rigs.current[index]?.(distance,yaw,preview ? 29 : rival.speed,Math.min(delta,.05),reset);
       root.position.copy(point);
       root.rotation.set(0, yaw, 0);
-      if (!preview) simState.raceTraffic.push([point.x, point.y, point.z, yaw, rival.speed, .95, 2.22]);
+      if (!preview) simState.raceTraffic.push([point.x, point.y, point.z, yaw, rival.speed, bounds.current[index].width, bounds.current[index].length]);
     });
   });
 
@@ -137,13 +190,14 @@ export function GrandPrixCourse() {
     <group>
       <WorldSectionBatch parts={curb} finish={concrete} />
       <group position={[0, getTravelHeight(0, 137), 137]}>
+        <StartFinish/>
         <mesh position={[0, 5.5, 0]}><boxGeometry args={[31, 0.7, 0.54]} /><meshStandardMaterial color="#353d42" metalness={0.55} /></mesh>
         {[-15.4, 15.4].map((x) => (
           <mesh key={x} position={[x, 2.6, 0]} castShadow><boxGeometry args={[0.31, 5.2, 0.38]} /><meshStandardMaterial color="#535e61" metalness={0.65} /></mesh>
         ))}
         {[0, 1, 2].map((index) => (
-          <mesh key={index} position={[-8.4 + index * 1.4, 5.38, 0.32]}>
-            <boxGeometry args={[0.7, 0.43, 0.16]} />
+          <mesh key={index} position={[-8.4 + index * 1.4, 5.8, 0.4]}>
+            <boxGeometry args={[.94, .84, .18]} />
             <meshStandardMaterial color="#301f22" ref={(light) => { if (light) startLights.current[index] = light; }} />
           </mesh>
         ))}
@@ -152,6 +206,17 @@ export function GrandPrixCourse() {
       <WorldSectionBatch parts={barriers.reflectors} finish={steel} />
       {racers.map((spec, i) => (
         <group key={spec.file} ref={(group) => { models.current[i] = group; }}>
+          <mesh rotation={[-Math.PI/2,0,0]}>
+            <planeGeometry args={[2.72,5.48]}/>
+            <shaderMaterial transparent depthWrite={false}
+              vertexShader={`varying vec2 pad;
+                void main(){pad=uv*2.-1.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`}
+              fragmentShader={`varying vec2 pad;
+                void main(){
+                  float mask=length(max(abs(pad)-vec2(.42,.62),0.)*vec2(1.7,2.6));
+                  gl_FragColor=vec4(.012,.018,.026,.62*(1.-smoothstep(.08,1.,mask)));
+                }`}/>
+          </mesh>
           {cars[i] ? <primitive object={cars[i]!} /> : (
             <mesh position={[0, 0.55, 0]} castShadow>
               <boxGeometry args={[1.78, 0.76, 4.35]} />

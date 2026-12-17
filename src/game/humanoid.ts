@@ -1,3 +1,4 @@
+import { relaxPalm } from './palm';
 import * as THREE from 'three';
 import type { AmusementRideId } from './worldMath';
 
@@ -19,6 +20,8 @@ export interface HumanoidRig {
   joints: Record<string, Joint>;
   legs: LegRig[];
   gait: number;
+  pace?: number;
+  release?: Map<THREE.Bone, THREE.Quaternion>;
   aim: number;
   air: number;
   swim: number;
@@ -537,6 +540,15 @@ export function animateHumanoid(rig: HumanoidRig, motion: Pose) {
     sprinting = false, swimWave = 0 } = motion;
   const joints = rig.joints;
 
+  // Keep a short memory of the solved arm pose while holstering.
+  if (rig.aim>.01 && aim===0 && !motion.ridePose) {
+    if (!rig.release) rig.release = new Map();
+    for(const part of ['RightArm','LeftArm','RightForeArm','LeftForeArm','RightHand','LeftHand']) {
+      const bone=rig.joints[part]?.bone;
+      if(bone && !rig.release.has(bone)) rig.release.set(bone,bone.quaternion.clone());
+    }
+  } else if (rig.release?.size) rig.release.clear();
+  relaxPalm(rig,dt);
   if (motion.ridePose) {
     rig.gait = rig.aim = rig.air = rig.swim = rig.freestyle = rig.emoteElapsed = rig.emoteBlend = 0;
     animateRide(rig, motion.ridePose, time, lookPitch, lookYaw, lateral, Math.min(1,Math.abs(speed)/36));
@@ -578,7 +590,8 @@ export function animateHumanoid(rig: HumanoidRig, motion: Pose) {
   const lookDriftYaw = Math.sin(time * 0.52) * 0.085 + Math.sin(time * 0.23) * 0.05;
   const lookDriftPitch = Math.sin(time * 0.41 + 1.1) * 0.032;
 
-  const run = THREE.MathUtils.smoothstep(speed, 2.7, 5.8);
+  rig.pace=THREE.MathUtils.damp(rig.pace??speed,speed,12,dt);
+  const run = THREE.MathUtils.smoothstep(rig.pace, 2.7, 5.8);
   const sprint = THREE.MathUtils.clamp(
     Math.max(sprinting && speed > 4.2 ? 0.85 : 0, THREE.MathUtils.smoothstep(speed, 6.0, 9.0)),
     0,
@@ -619,8 +632,8 @@ export function animateHumanoid(rig: HumanoidRig, motion: Pose) {
     }
     const totalWeight = idleW + walkW + runW + clipEmoteW;
     for (const action of [rig.clips.walk!, rig.clips.run!]) {
-      action.paused = Boolean(ground) || totalWeight < 0.004;
-      if (ground && totalWeight >= 0.004) {
+      action.paused = Boolean(ground || motion.pedestrian) || totalWeight < 0.004;
+      if ((ground || motion.pedestrian) && totalWeight >= 0.004) {
         const direction = reverse ? -1 : 1;
         action.time = THREE.MathUtils.euclideanModulo((direction * phase) / (Math.PI * 2), 1) * action.getClip().duration;
       }
@@ -1086,6 +1099,9 @@ export function animateHumanoid(rig: HumanoidRig, motion: Pose) {
     setPose(joints.LeftArm, -1.48 + follow * 0.94, -0.37, 0.31, blend);
     setPose(joints.RightForeArm, -1.14 + follow * 0.42, 0, 0, blend);
     setPose(joints.LeftForeArm, -0.76, 0, 0, blend);
+  }
+  if (rig.release?.size) {
+    for(const [bone,pose] of rig.release) bone.quaternion.slerp(pose,rig.aim*rig.aim);
   }
   if (ground && swimmingBlend < 0.08) {
     const waveStance = (motion.emoteStyle ?? 'WAVE') === 'WAVE' ? procEmoteWeight : 0;

@@ -1,5 +1,5 @@
 import { MarinaBay } from './MarinaBay';
-import { BAY_RAMP } from '../game/marina';
+import { BAY_RAMP, STUNT_PIER } from '../game/marina';
 import { memo, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -401,7 +401,7 @@ function Ramp({ ramp, index }: { ramp: typeof AZUREA_RAMPS[number] | typeof BAY_
     geometry.computeVertexNormals();
     return geometry;
   }, [length, width, x, z, index]);
-  const bays = [-17, -11.5, -5.5, 0, 6, 12, 18, 23.2, length - 0.08];
+  const bays = ramp===STUNT_PIER ? [-17,0,14,length-.08] : [-17, -11.5, -5.5, 0, 6, 12, 18, 23.2, length - 0.08];
   return <group name="Azurea open-truss stunt pier">
     <group position={[x, 0, z]}>
       <mesh geometry={surface} material={rampColors} castShadow receiveShadow />
@@ -680,7 +680,7 @@ const DestinationScene = memo(function DestinationScene() {
     <group ref={solis}><Solis /></group>
     <group ref={atoll}><Azurea /></group>
     <group ref={village}><SurfVillage /></group>
-    <MarinaBay /><Ramp ramp={BAY_RAMP} index={0} />
+    <MarinaBay /><Ramp ramp={BAY_RAMP} index={0} /><Ramp ramp={STUNT_PIER} index={1} />
   </>;
 });
 

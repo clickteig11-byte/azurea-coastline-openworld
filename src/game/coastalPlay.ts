@@ -208,7 +208,7 @@ function interactMarina() {
   } else {
     if (damaged) window.dispatchEvent(new Event('repair-vehicle'));
     baySprint.start();
-    discover('hydro', 'Bay Sprint', damaged ? 'Hull repaired · Cross the gold line' : 'Cross the gold line to start the clock');
+    discover('hydro', 'Bay Sprint', damaged ? 'Hull repaired · Cross the gold line' : 'Center each cyan zone for +25 at finish');
     return true;
   }
   window.dispatchEvent(new CustomEvent('mode-switched', { detail: simState.mode }));
@@ -225,7 +225,7 @@ export function stepBaySprint(dt: number) {
   else if (result) {
     const record = result === 'record';
     discover('hydro', record ? 'Bay Sprint · New best' : 'Bay Sprint · Finish',
-      `${baySprint.elapsed.toFixed(2)}s · Best ${baySprint.best.toFixed(2)}s`, record ? 750 : 350);
+      `${baySprint.elapsed.toFixed(2)}s · Best ${baySprint.best.toFixed(2)}s · ${baySprint.centers}/${course.length-1} centered`, (record ? 750 : 350) + baySprint.bonus);
     soundEngine.playChipPickup(true);
     coastalBurst('jackpot', simState.boatPos.x, 0.8, simState.boatPos.z);
   }

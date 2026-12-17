@@ -1000,7 +1000,7 @@ export interface ControlSettings {
 
 export const DEFAULT_CONTROL_SETTINGS: ControlSettings = {
   aimAssist: 'Off', reticle: 'Classic Cross', reticleColor: '#e9f8fd', reticleSize: 18,
-  mouseSensitivity: 1, blood: false, graphics: 'Balanced', audioMuted: false,
+  mouseSensitivity: 1, blood: true, graphics: 'Balanced', audioMuted: false,
   steeringSensitivity: 1.0,
   throttleSensitivity: 1.0,
   cameraSmoothness: 1.0,
@@ -1022,7 +1022,7 @@ function loadControlSettings(): ControlSettings {
       reticleColor: /^#[a-f0-9]{6}$/i.test(parsed.reticleColor ?? '') ? parsed.reticleColor! : '#e9f8fd',
       reticleSize: typeof parsed.reticleSize === 'number' ? THREE.MathUtils.clamp(parsed.reticleSize, 10, 30) : 18,
       mouseSensitivity: typeof parsed.mouseSensitivity === 'number' ? THREE.MathUtils.clamp(parsed.mouseSensitivity, 0.3, 2.3) : 1,
-      blood: parsed.blood === true,
+      blood: typeof parsed.blood === "boolean" ? parsed.blood : DEFAULT_CONTROL_SETTINGS.blood,
       graphics: parsed.graphics === 'High' || parsed.graphics === 'Performance' ? parsed.graphics : 'Balanced',
       audioMuted: parsed.audioMuted === true,
       steeringSensitivity:

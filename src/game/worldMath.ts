@@ -1,4 +1,4 @@
-import { BAY_RAMP, DOCK_Y, onMarinaDock } from './marina';
+import { BAY_RAMP, STUNT_PIER, DOCK_Y, onMarinaDock } from './marina';
 import * as THREE from 'three';
 
 export const COAST_SUN = new THREE.Vector3(-0.61, 0.54, -0.58).normalize();
@@ -582,7 +582,7 @@ export const AZUREA_RAMPS = [
   { x: -459, z: -370, width: 12, length: 27, rise: 6.5 },
 ] as const;
 
-const MARINE_RAMPS = [...AZUREA_RAMPS, BAY_RAMP];
+const MARINE_RAMPS = [...AZUREA_RAMPS, BAY_RAMP, STUNT_PIER];
 
 type CoastalAtoll = typeof COASTAL_ATOLLS[keyof typeof COASTAL_ATOLLS];
 

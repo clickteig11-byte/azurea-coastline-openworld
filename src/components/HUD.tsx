@@ -943,8 +943,9 @@ export function HUD({ hud, onSelectMode }: Props) {
     simState.raceCountdown = 3;
     simState.raceElapsed = 0;
     simState.raceRivalDistances.fill(0);
-    simState.carDamage.hp = 100;
-    simState.carDamage.wrecked = false;
+    if (simState.carDamage.hp < 100 || simState.vehicleWrecked) {
+      window.dispatchEvent(new Event('repair-vehicle'));
+    }
     simState.carYaw = Math.PI;
     simState.carSpeed = 0;
     simState.carVel.set(0, 0, 0);

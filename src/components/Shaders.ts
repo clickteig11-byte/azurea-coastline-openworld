@@ -545,7 +545,11 @@ export const waterFragmentShader = /* glsl */ `
         float centerProp = exp(-pow(sideDist / (0.75 + wakeLen * 0.98), 2.0)) * (1.0 - wakeLen * 0.62);
         float wakeTurb = .62 + .6 * spindrift + .22 * sin(behind * 2.4 - uTime * 9.8 + windFine * 5.2);
         float speedFactor = clamp(wakeSpeed / 22.0, 0.0, 1.0);
-        wakeFoam = (armMask * 0.80 + centerProp * 0.90) * (1.0 - wakeLen) * wakeTurb * speedFactor;
+        float spread = smoothstep(-1.74,.46,behind+(windFine-.5)*.65);
+        float wash = smoothstep(.8,2.4,behind);
+        float crest=1.-smoothstep(.04,.38,abs(sideDist-.57-.225*abs(behind)));
+        float bow=crest*(1.-smoothstep(1.,6.,abs(behind)))*(.48+foamWeb);
+        wakeFoam = (bow * spread + armMask * .68 * spread + centerProp * .86 * wash) * (1.0 - wakeLen) * wakeTurb * speedFactor;
       }
     }
 
@@ -553,6 +557,18 @@ export const waterFragmentShader = /* glsl */ `
     if (all(lessThan(abs(wakeUV-.5),vec2(.498)))) {
       float history=texture2D(uFoamTrail,wakeUV).a;
       wakeFoam=max(wakeFoam*(1.-smoothstep(3.,14.,distance(p,uBoatWake.xy))),history*(.52+foamWeb*.78));
+    }
+    // Broken reflections from the two jet ski pontoons and their support piles.
+    if (p.y>295. && p.y<399. && p.x>57. && p.x<132.) {
+      vec2 surface=p+(chop.xy-.5)*.75;
+      float dockExcess=max(abs(surface.x-110.)-2.76,abs(surface.y-311.)-21.);
+      float edge=abs(dockExcess);
+      float pier=min(abs(surface.x-72.),abs(surface.x-114.4));
+      float shade=(1.-smoothstep(4.,8.,pier))*smoothstep(343.,350.,p.y)*(1.-smoothstep(389.,396.,p.y));
+      col*=1.-.32*shade-.24*(1.-smoothstep(0.,2.,dockExcess));
+      col+=vec3(.03,.13,.12)*daySun*(1.-smoothstep(.3,4.,edge))*foamWeb;
+      pilingFoam+=.54*(1.-smoothstep(.06,.44,edge))*(.4+foamWeb);
+
     }
     col*=1.-dockShade*.59;
     col = mix(col, uFoam, clamp(pilingFoam*.57+shoreFoam * (.43 + spindrift * .53) + whitecap + wakeFoam, .0, .93));

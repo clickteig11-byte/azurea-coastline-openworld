@@ -88,6 +88,12 @@ export const cityPlots = (() => {
       plots.push({ x, z, y, w, d, style: (style + profiles.length) % profiles.length });
     }
   }
+  // South Promenade, past the runway clearance strip and inside the ring road.
+  for (const [x,style] of [[46,4],[65,8],[84,4]]) {
+    const z=202;
+    const y=Math.max(...[-8,8].flatMap(dx=>[-8,8].map(dz=>getTerrainHeight(x+dx,z+dz))));
+    plots.push({x,z,y,w:12,d:11,style});
+  }
   return plots;
 })();
 
@@ -565,8 +571,15 @@ function makeCity() {
     }
   });
 
+  owner = 'South Promenade';
+  for(const x of [39,55,75,91]){
+    const y=getTerrainHeight(x,210);
+    add('Plaza palm planter','stone','#e2d1af',[x,y+.26,210],[1.65,.55,1.65],110);
+    add('Plaza planter shrub','plant','#486b42',[x,y+.62,210],[1.51,.25,1.51],30,0,false);
+    palms.push({position:[x,y+.57,210],scale:x===55?1.34:1.1,yaw:x*.3});
+  }
   owner = 'Beach promenade';
-  for (const [x, z, yaw] of [[-56, 263, 0], [-19, 262, 0], [300, 22, Math.PI / 2], [301, 67, Math.PI / 2]]) {
+  for (const [x, z, yaw] of [[47,210,0],[83,210,0],[-56, 263, 0], [-19, 262, 0], [300, 22, Math.PI / 2], [301, 67, Math.PI / 2]]) {
     const y = getTerrainHeight(x, z);
     add('Timber seating deck', 'wood', '#a17b53', [x, y + 0.12, z], [5.8, 0.25, 3.65], 150, yaw);
     add('Boardwalk bench seat', 'wood', '#c69a69', [x, y + 0.68, z], [2.45, 0.17, 0.67], 85, yaw);

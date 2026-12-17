@@ -48,3 +48,22 @@ Coverage includes forward gate crossings, sub-frame timing, route clearance, doc
 
 ### Downtown lighting and pedestrians
 Balanced and High use depth contact shading and soft glow where supported. Performance skips the extra passes. Look for wet pavement light pools, planted medians and nearby rigged pedestrians around the hotel. Walk toward groups and check glances, greetings and passing. Verify frame pacing on mobile hardware and watch model transitions when driving past crowds. Expand outfit variety and bring the same treatment to marina and interior crowds next.
+
+### Bay Sprint precision pass
+- Local 515a1a5 and GitHub squash 610a51e had identical trees before this pass. Preserve both histories.
+- After renting, interact again to race. Cross cyan centers within 4 m for 25 extra chips each, paid on finish only. Arrows show the exit turn. Matched start and fourth gate captures in /workspace/work/buoyA and buoyC used 241 → 242 and 548 → 550 draw calls. Run buoyC.py against the instrumented capture copy on port 5273 with an empty capture directory.
+- Tested scripted gate crossings, payout, retry and two staged race cameras. Next check a continuous manual lap, mobile readability, and the downtown traffic queue near x=10 z=45. The 75-update downtown run held 100% integrity behind a slower vehicle. Grand Prix corner contact remains unverified.
+
+### Downtown Grand Prix launch
+- Stationary red car, Grand Prix start, capture harness in /workspace/work/gridD.py and capture/src/Capture.tsx. Previously at update 112 the white rival had shoved the player 12.1 m and reduced integrity to 91%. Rechecks held z=143 with 100%. Grid uses three one-second reds. Restarts send damaged cars through the normal repair path. Test a wrecked restart in a live session next.
+- Rivals stay in their assigned lanes. Test safe passing around a slow or stopped player before adding lane changes again. Blocked first bend covered at 20 and 60 simulation steps per second. Free roam drive still follows slower traffic near z=45 without damage. Continuous marina lap and hardware performance remain open.
+
+### Grand Prix passing
+- At x=-4.5 z=119 heading north, stationary player, the GT3 used to stop 5.1 m behind. At 3.61 s it now clears by 16.27 m with 100% player integrity. Compare /workspace/work/passA and passC. Refresh capture/src/game/grandPrix.ts before rerunning passC.py to include the final closing-speed merge check.
+- Passes target slow players on straights only. Test a moving cut-in mid-pass and wrecked restart live next. Wheel pivots and brake lens shading depend on the three shipped GLBs. Hardware FPS and a continuous marina lap still unverified.
+
+### Hand placement and south waterfront
+- Third-person grips use two-bone reach and separate targets for five weapon profiles, harvesting tools and ski handlebars. Check the downtown side view during a sprint to aim to holster transition. Wrist-only characters use a mesh curl approximation. Check heavy weapons across outfits next, then tackle the separate first-person arms.
+- South Promenade spans x=46–84 near z=202. From the marina rental, ride south to the higher western ramp at x=72, z=366 or follow the original sprint line. Check a full-speed landing and a continuous timed lap on hardware. Software renders verify camera views only.
+- Twelve traffic models by [Polyfork](https://polyfork.dev/) under CC BY 4.0. Asset links and attribution are in public/models/polyfork/CREDITS.txt. Test frame times with a full intersection on a mobile GPU.
+- Blood effects default on for new settings. Saved opt-outs persist. Shield-only hits should never spawn blood.

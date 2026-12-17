@@ -18,6 +18,22 @@ const up = new THREE.Vector3(0, 0, 1);
 const smokeColors = { glass: '#657f8b', metal: '#5e5955', masonry: '#817463', wood: '#7f684e', road: '#524b43' };
 const fragments = { glass: '#a6dfec', metal: '#c3b7aa', masonry: '#b4a592', wood: '#997448', road: '#746d63' };
 
+function bloodTexture() {
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=256;
+  const ctx=canvas.getContext('2d')!;
+  ctx.fillStyle='#fff';
+  for(let i=0;i<92;i++) {
+    const theta=i*2.399963;
+    const distance=10+101*(i/92)**1.6;
+    const radius=(1-distance/128)**3*23+1.3;
+    ctx.beginPath();
+    ctx.ellipse(128+distance*Math.cos(theta),128+distance*Math.sin(theta),radius*1.4,radius,theta,0,Math.PI*2);
+    ctx.fill();
+  }
+  return new THREE.CanvasTexture(canvas);
+}
+
 function scarTexture(glass: boolean) {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 128;
@@ -1049,7 +1065,7 @@ export function WorldEffects() {
   const plumes = useRef<{ point: THREE.Vector3; life: number; nextPuff: number }[]>([]);
   const previousDamage = useRef(100);
   const previousAircraft = useRef(-1);
-  const [stone, glass] = useMemo(() => [scarTexture(false), scarTexture(true)], []);
+  const [stone, glass, blood] = useMemo(() => [scarTexture(false), scarTexture(true), bloodTexture()], []);
   const pool = useMemo(() => {
     const positions = new Float32Array(poolSize * 3);
     const tint = new Float32Array(poolSize * 3);
@@ -1087,8 +1103,9 @@ export function WorldEffects() {
       pool.geometry.dispose();
       stone.dispose();
       glass.dispose();
+      blood.dispose();
     },
-    [pool, stone, glass]
+    [pool, stone, glass, blood]
   );
 
   const color = useMemo(() => new THREE.Color(), []);
@@ -1205,6 +1222,12 @@ export function WorldEffects() {
       }
     }
 
+    for (const mark of bloodDecals.current) {
+      if(!mark?.visible) continue;
+      mark.userData.life-=dt;
+      mark.visible=mark.userData.life>0;
+      (mark.material as THREE.MeshBasicMaterial).opacity=.8*THREE.MathUtils.smoothstep(mark.userData.life,0,5);
+    }
     if (!simState.controlSettings.blood) {
       bloodDecals.current.forEach((item) => {
         if (item) item.visible = false;
@@ -1219,7 +1242,9 @@ export function WorldEffects() {
         if (mark && floor > simState.tideOffset && point.y - floor < 2.8) {
           mark.position.set(point.x + motionX * 0.055, floor + 0.102, point.z + motionZ * 0.055);
           mark.scale.setScalar(0.39 + 0.39 * energy);
-          mark.rotation.z += 0.78;
+          mark.rotation.z = Math.atan2(-motionZ,motionX);
+          mark.userData.life=16;
+          (mark.material as THREE.MeshBasicMaterial).opacity=.8;
           mark.visible = true;
         }
       }
@@ -1255,7 +1280,7 @@ export function WorldEffects() {
           particle,
           tint,
           0.22 + Math.random() * (dust ? 0.89 : 0.52),
-          0.065 + Math.random() * (particle === 0 ? 0.33 : 0.19),
+          particle===4 ? .026+Math.random()*.065 : 0.065 + Math.random() * (particle === 0 ? 0.33 : 0.19),
           water && particle === 0 ? 0.57 : 0.85
         );
       }
@@ -1383,7 +1408,7 @@ export function WorldEffects() {
           }}
         >
           <planeGeometry args={[1, 0.72]} />
-          <meshBasicMaterial color="#852a30" map={glass} transparent opacity={0.59} depthWrite={false} polygonOffset polygonOffsetFactor={-2} />
+          <meshBasicMaterial color="#711420" map={blood} transparent opacity={0.59} depthWrite={false} polygonOffset polygonOffsetFactor={-2} />
         </mesh>
       ))}
       <instancedMesh ref={shardMesh} args={[shardShape, undefined, shardCount]} count={0} frustumCulled={false}>

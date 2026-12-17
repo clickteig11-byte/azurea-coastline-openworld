@@ -1,7 +1,8 @@
+import { holdGun } from '../game/grip';
 import { passingOffset, glance } from '../game/sidewalk';
 import { Cybercab } from './Cybercab';
 import { trafficClock, driveStep, stopDistance, canCross, cab } from '../game/traffic';
-import { electricVehicle, fleet, type Electric } from '../game/electricFleet';
+
 import { resolveActiveThemeId } from '../game/lobbyThemes';
 import { civilianTargets } from '../game/aim';
 import React, { useEffect, useMemo, useRef } from 'react';
@@ -9,7 +10,7 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { GLTFLoader, GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { animateHumanoid, createHumanoidRig, retargetMixamoClips, type HumanoidRig, type RigPosture } from '../game/humanoid';
+import { animateHumanoid, strideDistance, createHumanoidRig, retargetMixamoClips, type HumanoidRig, type RigPosture } from '../game/humanoid';
 import { getTerrainHeight, getTravelHeight, getWaveHeight, SURF_VILLAGE } from '../game/worldMath';
 import { simState, COASTAL_CHARACTERS } from '../game/store';
 import { pedestrianContact } from '../game/vehicleContact';
@@ -137,6 +138,7 @@ interface PedestrianAgent {
   junction?: number;
   activity?: 'chat' | 'busker' | 'fan' | 'jog';
   facing?: number;
+  pace?: number;
   animationTime?: number;
   passing?: number;
   glance?: number;
@@ -333,6 +335,7 @@ function createPedestrians(): PedestrianAgent[] {
       p.eveningOnly = z===105 || z===-85;
     }
   }
+  for(const fraction of [.08,.38,.63,.91]) coastalRoute('COASTAL_X',213,40,90,fraction);
   return list;
 }
 
@@ -436,7 +439,7 @@ export interface GlbVehicleSpec {
   baseSpeed: number;
   isPolice?: boolean;
   isTaxi?: boolean;
-  electric?: Electric;
+
 }
 
 export const TRAFFIC_GLB_SPECS: GlbVehicleSpec[] = [
@@ -560,19 +563,6 @@ export const TRAFFIC_GLB_SPECS: GlbVehicleSpec[] = [
     baseSpeed: 14.4,
   },
   {
-    id: 'town_car',
-    label: 'Midtown Commuter Sedan',
-    url: '/models/town_car.glb',
-    circuitKind: 'OUTER',
-    halfX: 0.99,
-    frontZ: 2.49,
-    rearZ: -2.49,
-    lightY: 0.58,
-    shadowWidth: 2.35,
-    shadowLength: 5.35,
-    baseSpeed: 14.6,
-  },
-  {
     id: 'pickup_truck',
     label: 'Utility Pickup Truck',
     url: '/models/pickup_truck.glb',
@@ -600,22 +590,27 @@ export const TRAFFIC_GLB_SPECS: GlbVehicleSpec[] = [
   },
 ];
 
-// Keep work trucks and tall vehicles in the slower outside lanes.
-for (const [i, electric] of (Object.keys(fleet) as Electric[]).entries()) {
-  const spec = fleet[electric];
+// Dimensions measured from the source models, including mirrors.
+const importedTraffic = [
+  ['saloon-car-06e7d9',2.09,4.71,.67],
+  ['hatchback-80s-e95554',1.97,4.21,.59],
+  ['small-hatchback-car-7e8ab3',1.95,3.89,.58],
+  ['police-patrol-car-1ad7b3',2.02,4.86,.68],
+  ['boxy-sedan-70s-7d55f7',2.07,4.88,.65],
+  ['black-hire-minivan-7994f2',2.18,4.98,.76],
+  ['camper-van-8d10e2',2.20,4.68,.69],
+  ['kei-van-211ed5',1.76,3.23,.64],
+  ['delivery-van-84f155',2.41,5.5,.75],
+  ['family-minivan-924de0',2.41,4.99,.67],
+  ['tow-truck-7d04f8',2.11,5.91,.82],
+  ['ambulance-van-29919a',2.25,6,.82],
+] as const;
+for (const [id,width,length,lightY] of importedTraffic) {
+  const small = width<2.12 && length<5;
   TRAFFIC_GLB_SPECS.push({
-    electric, id:'ev-'+i, url:'', label:electric, circuitKind:i%2?'OUTER':'INNER',
-    halfX:spec.width*.5, frontZ:spec.length*.5+.012, rearZ:-spec.length*.5-.012,
-    lightY:spec.height*.4-.056, shadowWidth:spec.width*1.2, shadowLength:spec.length*1.09,
-    baseSpeed:i%2 ? 13.4 : 16,
-  });
-}
-for (const [i, id] of ['van','truck','ambulance'].entries()) {
-  const length = [5.08,5.31,5.85][i];
-  TRAFFIC_GLB_SPECS.push({
-    id, url:'/models/traffic/'+id+'.glb', label:id, circuitKind:'OUTER',
-    halfX:1.09, frontZ:length/2, rearZ:-length/2, lightY:.76,
-    shadowWidth:2.6, shadowLength:length+.3, baseSpeed:13.7,
+    id, url:'/models/polyfork/'+id+'.glb', label:id.slice(0,-7).replace(/-/g,' '),
+    circuitKind:small?'INNER':'OUTER', halfX:width/2, frontZ:length/2, rearZ:-length/2,
+    lightY, shadowWidth:width+.32, shadowLength:length+.35, baseSpeed:small?15.6:13.7,
   });
 }
 
@@ -1333,7 +1328,10 @@ export function LivingWorldNPCs() {
                 }
               });
               gunClone.rotation.set(0, bot.gunUrl.includes('gun_sniper') ? -Math.PI / 2 : 0, 0);
-              gunClone.scale.setScalar(1.15);
+              gunClone.scale.setScalar(.85);
+              const box = new THREE.Box3().setFromObject(gunClone);
+              const center=box.getCenter(new THREE.Vector3());
+              gunClone.position.set(-center.x,-box.min.y,-center.z);
 
               const gunMount = botGunMountRefs.current[idx];
               if (gunMount) {
@@ -1350,8 +1348,7 @@ export function LivingWorldNPCs() {
 
     // 3. Populate all 12 Active AI Traffic Vehicles
     TRAFFIC_GLB_SPECS.forEach((spec, idx) => {
-      const model = spec.electric ? Promise.resolve(electricVehicle(spec.electric)) :
-        loadNormalizedVehicleTemplate(spec.url, sharedCarClearcoatMat, 1.0);
+      const model = loadNormalizedVehicleTemplate(spec.url, sharedCarClearcoatMat, 1.0);
       model.then((template) => {
           if (disposed) return;
           const mount = carModelMountRefs.current[idx];
@@ -1547,8 +1544,10 @@ export function LivingWorldNPCs() {
       const speedBoost = 1 + p.dodgeAlert * 0.85;
       const waiting = p.junction !== undefined && (p.axisPos===p.minBound || p.axisPos===p.maxBound)
         && !canCross(p.junction,trafficClock.seconds);
-      const walkingSpeed = waiting || (cheering && p.junction === undefined) ? 0 : p.speed * speedBoost;
-      p.phase += dt * walkingSpeed * 4.4;
+      const desired = waiting || (cheering && p.junction === undefined) ? 0 : p.speed * speedBoost;
+      p.pace = waiting ? 0 : THREE.MathUtils.damp(p.pace??desired,desired,8,dt);
+      const walkingSpeed = p.pace;
+      p.phase += dt * walkingSpeed * Math.PI*2 / strideDistance(walkingSpeed);
       p.axisPos += p.dir * walkingSpeed * dt;
       if (p.axisPos >= p.maxBound) {
         p.axisPos = p.maxBound;
@@ -1890,6 +1889,14 @@ export function LivingWorldNPCs() {
       if (rig && !bot.fall && Math.hypot(camPos.x - bot.x, camPos.z - bot.z) < 86) {
         animateHumanoid(rig, { dt, time: elapsed, phase: ai.phase, speed: visualSpeed, lateral, aim,
           airborne: bot.parachuting ? 'parachute' : undefined, recoil: bot.muzzleFlash / 0.115 });
+        if (gun?.visible) {
+          const index=['ar','shotgun','sniper','minigun','rpg'].findIndex(key=>bot.gunUrl.endsWith('_'+key+'.glb'));
+          const tip=holdGun(rig,gun,index,(1-rig.aim)*.48,bot.muzzleFlash/.115,1);
+          if(muzzle && tip) {
+            muzzle.position.copy(tip);
+            muzzle.quaternion.copy(gun.quaternion);
+          }
+        }
       }
     }
 
@@ -2275,12 +2282,12 @@ export function LivingWorldNPCs() {
             <mesh
               geometry={taillightGeo}
               material={taillightMaterials[i]}
-              position={[-lightX, spec.electric ? fleet[spec.electric].height*.57-.06 : spec.lightY + .03, spec.rearZ]}
+              position={[-lightX, spec.lightY + .03, spec.rearZ]}
             />
             <mesh
               geometry={taillightGeo}
               material={taillightMaterials[i]}
-              position={[lightX, spec.electric ? fleet[spec.electric].height*.57-.06 : spec.lightY + .03, spec.rearZ]}
+              position={[lightX, spec.lightY + .03, spec.rearZ]}
             />
 
             {spec.isPolice && (

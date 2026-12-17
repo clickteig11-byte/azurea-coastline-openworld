@@ -11,6 +11,8 @@ export const DOCKS = [
 ] as const;
 export const KIOSK = { x: 115.75, z: 314.7, width: 4.8, depth: 4.6 };
 export const BAY_RAMP = { x: BERTH.x, z: 363, width: 12, length: 27, rise: 4.3 };
+// Separate stunt lane west of the timed course.
+export const STUNT_PIER = { x: 72, z: 366, width: 11, length: 27, rise: 6.25 };
 export const BUOYS = [
   [114.4, 350], [114.4, 424], [160, 465], [237, 461],
   [298, 416], [281, 358], [224, 336], [177, 370], [120, 372], [114.4, 343],
@@ -62,7 +64,17 @@ export function crossing(i:number, px:number,pz:number,x:number,z:number) {
   if (Math.abs(side) <= GATE_HALF_WIDTH) return t;
 }
 
+export const PRECISION_RADIUS = 4;
+export function exitDirection(index: number) {
+  const g = course[index], next = course[index+1];
+  if (!next) return 'FINISH';
+  const turn = Math.atan2(g.nz*next.nx-g.nx*next.nz, g.nx*next.nx+g.nz*next.nz);
+  return Math.abs(turn) < .32 ? 'STRAIGHT' : turn > 0 ? 'LEFT' : 'RIGHT';
+}
+
 export class BaySprint {
+  centers = 0;
+  get bonus() { return this.centers * 25; }
   gate = -1;
   elapsed = 0;
   best = Infinity;
@@ -74,7 +86,7 @@ export class BaySprint {
   start() {
     this.px = BERTH.x;
     this.pz = BERTH.z;
-    this.gate = this.elapsed = this.retry = 0;
+    this.centers = this.gate = this.elapsed = this.retry = 0;
     this.splits = [];
   }
   stop(offerRetry = false) {
@@ -87,6 +99,12 @@ export class BaySprint {
       return;
     }
     const t = crossing(this.gate,this.px,this.pz,x,z);
+    // Score at the same swept intersection as the split, never at the frame end.
+    if (t !== undefined && this.gate > 0) {
+      const g = course[this.gate];
+      const offset = (this.px+(x-this.px)*t-g.x)*g.nz - (this.pz+(z-this.pz)*t-g.z)*g.nx;
+      if (Math.abs(offset) <= PRECISION_RADIUS) this.centers++;
+    }
     this.px = x;
     this.pz = z;
     if (t === undefined) {

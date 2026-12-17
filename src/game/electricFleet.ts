@@ -42,7 +42,9 @@ export function electricVehicle(name: Electric, detailed=false) {
   const h = length / 2, base = truck ? .32 : .175;
   const w = width / 2;
   // z ratio (rear to front), shoulder elevation, roof elevation, silhouette width.
-  const profile = truck
+  const profile = cab
+    ? [[-1,.48,.48,.77],[-.962,.61,.61,.92],[-.8,.64,.64,.985],[-.51,.68,.86,1],[-.18,.67,1,.98],[.04,.65,.998,.98],[.24,.61,.92,.99],[.53,.57,.59,1],[.75,.54,.55,.99],[.95,.44,.44,.88],[1,.34,.34,.74]]
+    : truck
     ? [[-1,.68,.68,.96],[-.85,.70,.70,1],[-.44,.77,.78,1],[-.1,.81,.95,1],[.07,.82,1,1],[.74,.64,.65,1],[1,.56,.56,.98]]
     : [[-1,.57,.57,.82],[-.955,.655,.655,.95],[-.75,.693,.70,1],[-.45,.67,.907,1],[-.21,.643,.99,.99],[0,.63,1,.98],[.19,.62,.96,.98],[.54,.586,.59,1],[.79,.55,.557,.98],[.96,.48,.48,.87],[1,.4,.4,.78]];
   const stations = new Set(profile.map(p => p[0] * h));
@@ -178,6 +180,11 @@ export function electricVehicle(name: Electric, detailed=false) {
   const body=shell.mesh();
   body.name='coachwork';
   body.castShadow=body.receiveShadow=true;
+  if (cab) {
+    body.material.metalness=.64;
+    body.material.roughness=.23;
+    body.material.envMapIntensity=1.45;
+  }
   car.add(body);
 
   // Merge the tyre, machined rim and radial spokes into one mesh per wheel.
@@ -188,7 +195,7 @@ export function electricVehicle(name: Electric, detailed=false) {
     wheel.face(p(1,a,-.127),p(1,b,-.127),p(1,b,.1),p(1,a,.1),black);
     wheel.face(p(1,a,.10),p(1,b,.10),p(.78,b,.136),p(.78,a,.136),'#27282e');
     wheel.face(p(.78,a,.136),p(.78,b,.136),p(.71,b,.136),p(.71,a,.136),chrome);
-    wheel.face(p(.71,a,.136),p(.71,b,.136),p(.17,b,.14),p(.17,a,.14),cab?'#c1842c':'#141720');
+    wheel.face(p(.71,a,.136),p(.71,b,.136),p(.17,b,.14),p(.17,a,.14),cab?'#392b23':'#141720');
     if (i%4 === 0) wheel.face(p(.74,a,.14),p(.74,b,.14),p(.12,b+.43,.151),p(.12,a+.1,.151),cab?color:chrome);
     wheel.face(p(.18,a,.153),p(.18,b,.153),p(0,b,.153),p(0,a,.153),black);
   }

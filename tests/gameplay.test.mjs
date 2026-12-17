@@ -1305,3 +1305,262 @@ test('pedestrian glances are bounded and ignore distant and rear passers-by',asy
   assert.ok(Math.abs(glance(2,0,0))<=1.1);
   assert.ok(Math.abs(glance(-.1,-2,Math.PI))<.1);
 });
+
+test('Bay Sprint cues follow steering and precision scores the swept line only', async () => {
+  const { BaySprint, BUOYS, exitDirection } = await import('../src/game/marina.ts');
+  assert.equal(exitDirection(0), 'STRAIGHT');
+  assert.equal(exitDirection(1), 'LEFT');
+  assert.equal(exitDirection(7), 'RIGHT');
+  assert.equal(exitDirection(9), 'FINISH');
+  const race = new BaySprint();
+  race.start();
+  race.step(...BUOYS[0], .05);
+  assert.equal(race.bonus, 0);
+  race.step(108.4, 423, .05);
+  race.step(120.4, 425, .05);
+  assert.equal(race.bonus, 25);
+  race.start();
+  race.step(...BUOYS[0], .05);
+  race.step(120.4, 424, .05);
+  assert.equal(race.gate, 2);
+  assert.equal(race.bonus, 0);
+  race.start();
+  for (const gate of BUOYS) race.step(...gate, 1);
+  assert.equal(race.bonus, 225);
+  assert.equal(race.retry, 15);
+});
+
+test('Bay Sprint awards precision chips only once per finish and clears them on retry', async t => {
+  const { baySprint: race, BUOYS, JET_SKI } = await import('../src/game/marina.ts');
+  const { simState: s } = await import('../src/game/store.ts');
+  const { stepBaySprint } = await import('../src/game/coastalPlay.ts');
+  const saved = {...race};
+  const chips = s.chips;
+  const pos = s.boatPos.clone();
+  const state = { mode:s.mode, activeBoatIdx:s.activeBoatIdx, startMenuOpen:s.startMenuOpen,
+    vehicleWrecked:s.vehicleWrecked, chips };
+  const coastal = {...s.coastal, burst:{...s.coastal.burst}};
+  t.after(()=>{
+    Object.assign(s, state);
+    Object.assign(s.coastal,coastal);
+    Object.assign(race,saved);
+    s.boatPos.copy(pos);
+  });
+  Object.assign(s, { mode:'BOAT', activeBoatIdx:JET_SKI, startMenuOpen:false, vehicleWrecked:false });
+  race.best = Infinity;
+  race.start();
+  for (const [x,z] of BUOYS) {
+    assert.equal(s.chips, chips);
+    s.boatPos.set(x,0,z);
+    stepBaySprint(.05);
+  }
+  assert.equal(s.chips, chips+975);
+  stepBaySprint(.05);
+  assert.equal(s.chips, chips+975);
+  race.start();
+  assert.equal(race.centers, 0);
+});
+
+test('Grand Prix lights count down one per second and clear after launch', async () => {
+  const { startSignal } = await import('../src/game/grandPrix.ts');
+  const row = (t,elapsed=0) => [0,1,2].map(i=>startSignal(t,elapsed,i));
+  assert.deepEqual(row(2.99), ['red','off','off']);
+  assert.deepEqual(row(2), ['red','red','off']);
+  assert.deepEqual(row(.01), ['red','red','red']);
+  assert.deepEqual(row(0), ['green','green','green']);
+  assert.deepEqual(row(0,2.6), ['off','off','off']);
+});
+
+test('Grand Prix rivals hold clear of the player on launch and brake for a sideways car', async () => {
+  const { raceRivals, rivalClearance, racePace } = await import('../src/game/grandPrix.ts');
+  const player = new Vector3(-7,3.285,143), rival = new Vector3();
+  const { trafficContact } = await import('../src/game/vehicleContact.ts');
+  for (const spec of raceRivals) {
+    let d=spec.grid, speed=0;
+    for(let i=0;i<150;i++) {
+      const heading=sampleGrandPrix(d,rival,spec.lane);
+      speed=racePace(speed,spec.pace,rivalClearance(rival,heading,player,Math.PI),.02);
+      d+=speed*.02;
+      const yaw=sampleGrandPrix(d,rival,spec.lane);
+      assert.equal(trafficContact(player,player,Math.PI,1.1,2.45,
+        [rival.x,rival.y,rival.z,yaw,speed,1.08,2.3],.02),undefined);
+    }
+    assert.ok(d>10);
+  }
+  const yaw=sampleGrandPrix(55,rival);
+  const ahead=new Vector3(Math.sin(yaw),0,Math.cos(yaw));
+  player.copy(rival).addScaledVector(ahead,12);
+  player.x+=3*Math.cos(yaw);
+  player.z-=3*Math.sin(yaw);
+  assert.equal(rivalClearance(rival,yaw,player,yaw),Infinity);
+  const gap=rivalClearance(rival,yaw,player,yaw+Math.PI/2);
+  assert.ok(gap>8 && gap<9);
+  assert.ok(racePace(25,38,gap,.05)<25);
+  assert.equal(racePace(12,38,0,.05),0);
+});
+
+test('rival approaches a blocked first bend without pushing through the stopped car', async () => {
+  const { rivalClearance, racePace } = await import('../src/game/grandPrix.ts');
+  const { trafficContact } = await import('../src/game/vehicleContact.ts');
+  const player = new Vector3(), rival = new Vector3();
+  const yaw=sampleGrandPrix(60,player,4.25);
+  for (const dt of [.05,1/60]) {
+    let d=25, speed=21;
+    for(let i=0;i<6/dt;i++) {
+      const heading=sampleGrandPrix(d,rival,4.25);
+      speed=racePace(speed,20,rivalClearance(rival,heading,player,yaw),dt);
+      d+=speed*dt;
+      const angle=sampleGrandPrix(d,rival,4.25);
+      assert.equal(trafficContact(player,player,yaw,1.1,2.45,
+        [rival.x,rival.y,rival.z,angle,speed,1.08,2.3],dt),undefined);
+    }
+    assert.ok(d>50 && d<60 && speed<.01);
+  }
+});
+
+test('Grand Prix drivers pass a stopped car on the straight and return after clearance',async()=>{
+  const { advanceRival,gridState,raceRivals }=await import('../src/game/grandPrix.ts');
+  const { trafficContact }=await import('../src/game/vehicleContact.ts');
+  for(const dt of [1/20,1/60]) for(const playerSpeed of [0,4]) {
+    const cars=raceRivals.map(gridState);
+    const player=new Vector3(-4.5,3.285,119), point=new Vector3();
+    let cleared=false;
+    for(let i=0;i<6/dt;i++) {
+      const start=player.clone();
+      player.z-=playerSpeed*dt;
+      for(const [j,car] of cars.entries()){
+        const lane=car.lane;
+        advanceRival(cars,j,i*dt,dt,player,Math.PI,playerSpeed);
+        const yaw=sampleGrandPrix(car.distance,point,car.lane)+car.steer;
+        assert.ok(Math.abs(lane-car.lane)<=car.speed*dt*.38+1e-8);
+        assert.equal(trafficContact(start,player,Math.PI,1.1,2.45,
+          [point.x,point.y,point.z,yaw,car.speed,1.08,2.3],dt),undefined);
+        if(j===0 && point.z<player.z-5) cleared=true;
+      }
+    }
+    assert.ok(cleared);
+    assert.equal(cars[0].lane,raceRivals[0].lane);
+  }
+});
+
+test('rivals yield when the passing lane is occupied, and never initiate in the first turn',async()=>{
+  const { advanceRival,gridState,raceRivals }=await import('../src/game/grandPrix.ts');
+  const player=new Vector3(-4.5,3.285,119);
+  const cars=raceRivals.map(gridState);
+  Object.assign(cars[1],{lane:1,destination:1,from:1});
+  for(let i=0;i<240;i++) advanceRival(cars,0,i/60,1/60,player,Math.PI,0);
+  assert.equal(cars[0].lane,raceRivals[0].lane);
+  assert.equal(cars[0].speed,0);
+  cars.length=1;
+  Object.assign(cars[0],{distance:40,speed:12});
+  const yaw=sampleGrandPrix(40,player,cars[0].lane);
+  player.x+=28*Math.sin(yaw);
+  player.z+=28*Math.cos(yaw);
+  advanceRival(cars,0,0,.05,player,yaw,0);
+  assert.equal(cars[0].destination,cars[0].lane);
+});
+
+test('all three rival rigs rotate tires and steer without spinning the brake calipers',async()=>{
+  const { GLTFLoader }=await import('three/addons/loaders/GLTFLoader.js');
+  const { readFile }=await import('node:fs/promises');
+  const { rivalRig }=await import('../src/game/rivalRig.ts');
+  const { raceRivals }=await import('../src/game/grandPrix.ts');
+  for (const {file} of raceRivals) {
+    const bytes=await readFile(new URL('../public/models/'+file+'.glb',import.meta.url));
+    const {scene}=await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
+    const animate=rivalRig(scene);
+    animate(0,Math.PI-.02,10,.05,false);
+    animate(.5,-Math.PI+.02,10,.05,false);
+    for(const key of ['fl','fr','rl','rr']){
+      const rotation=scene.getObjectByName('wheel-'+key).rotation.x;
+      assert.ok(rotation>1.3 && rotation<1.7);
+      assert.equal(Math.abs(scene.getObjectByName('caliper-'+key)?.rotation.x ?? 0),0);
+    }
+    const steering=scene.getObjectByName('steer-fl');
+    assert.ok(steering.rotation.y>0 && steering.rotation.y<.2);
+    animate(-9,Math.PI,0,.05,true);
+    assert.equal(steering.rotation.y,0);
+  }
+});
+
+test('a rival delays its return if the player is closing from behind',async()=>{
+  const { advanceRival,gridState,raceRivals }=await import('../src/game/grandPrix.ts');
+  const car={...gridState(raceRivals[0]),lane:.85,from:.85,destination:.85,distance:15,speed:20};
+  const player=new Vector3(-4.5,3.285,140);
+  advanceRival([car],0,1,.02,player,Math.PI,35);
+  assert.equal(car.destination,.85);
+  advanceRival([car],0,1.02,.02,player,Math.PI,10);
+  assert.equal(car.destination,raceRivals[0].lane);
+});
+
+test('arm IK reaches a rotated and scaled grip, limiting overextension without stretching bones',async()=>{
+  const { createHumanoidRig }=await import('../src/game/humanoid.ts');
+  const { reach,holdBars,holdGun,holdPick }=await import('../src/game/grip.ts');
+  const rig=buildFullRig(createHumanoidRig);
+  const root=new Group(), mount=new Group();
+  root.add(rig.wrapper,mount);
+  root.rotation.set(.16,1.76,-.24);
+  root.position.set(33,11,-50);
+  rig.wrapper.scale.setScalar(.9);
+  const world=k=>rig.joints['Right'+k].bone.getWorldPosition(new Vector3());
+  const shoulder=world('Arm');
+  const point=root.localToWorld(new Vector3(-.08,.16,.31));
+  reach(rig,'Right',point);
+  assert.ok(world('Hand').distanceTo(point)<.00001);
+  reach(rig,'Right',new Vector3(4,1,0));
+  assert.ok(Math.abs(world('Hand').distanceTo(shoulder)-.52*.9)<.001);
+  assert.ok(Math.abs(world('ForeArm').distanceTo(shoulder)-.28*.9)<.00001);
+  for(let slot=0;slot<5;slot++) for(const pitch of [-1,0,1]){
+    const tip=holdGun(rig,mount,slot,pitch,.5,1);
+    assert.ok(tip.toArray().every(Number.isFinite));
+    assert.ok(world('Hand').distanceTo(shoulder)<.47);
+  }
+  rig.aim=1;
+  holdPick(rig,mount,.8);
+  holdBars(rig,root);
+  assert.ok(world('Hand').toArray().every(Number.isFinite));
+});
+
+test('west stunt pier offers a steeper clear ramp away from Bay Sprint',async()=>{
+  const { STUNT_PIER:r,BAY_RAMP:primary }=await import('../src/game/marina.ts');
+  const { marineRampHeight }=await import('../src/game/worldMath.ts');
+  assert.ok(r.rise>primary.rise);
+  assert.ok(r.x+r.width/2<primary.x-primary.width/2);
+  assert.equal(marineRampHeight(r.x,r.z+r.length),r.rise+.24);
+  assert.equal(marineRampHeight(r.x,r.z+r.length+.01),undefined);
+  for(let i=0;i<=r.length;i++)assert.ok(getTerrainHeight(r.x,r.z+i)<0);
+});
+
+test('new Polyfork traffic models include wheel rigs and attribution',async()=>{
+  const { readdir,readFile }=await import('node:fs/promises');
+  const dir=new URL('../public/models/polyfork/',import.meta.url);
+  const models=(await readdir(dir)).filter(f=>f.endsWith('.glb'));
+  const credits=await readFile(new URL('CREDITS.txt',dir),'utf8');
+  assert.equal(models.length,12);
+  for(const model of models){
+    const data=await readFile(new URL(model,dir));
+    const gltf=JSON.parse(data.toString('utf8',20,20+data.readUInt32LE(12)));
+    for(const id of ['fl','fr','rl','rr'])assert.ok(gltf.nodes.some(n=>n.name==='wheel-'+id),model+' '+id);
+    assert.ok(credits.includes(model.slice(0,-4)));
+  }
+});
+
+test('blood effects require an enabled setting and a hit through shields', async () => {
+  const { injurePlayer } = await import('../src/game/combat.ts');
+  const { simState: s } = await import('../src/game/store.ts');
+  const { environmentEffects } = await import('../src/game/worldDamage.ts');
+  const previous = { ...s };
+  const queued = environmentEffects.splice(0);
+  try {
+    for (const [blood, shield, expected] of [[true, 20, 0], [false, 0, 0], [true, 5, 1]]) {
+      Object.assign(s, { mode: 'FOOT', brResult: null, playerHp: 100, playerShield: shield,
+        botImpactCooldown: 0, controlSettings: { ...previous.controlSettings, blood } });
+      assert.equal(injurePlayer(10), true);
+      assert.equal(s.playerHp, 100 - Math.max(0, 10 - shield));
+      assert.equal(environmentEffects.splice(0).filter(e => e.kind === 'blood').length, expected);
+    }
+  } finally {
+    Object.assign(s, previous);
+    environmentEffects.splice(0, environmentEffects.length, ...queued);
+  }
+});

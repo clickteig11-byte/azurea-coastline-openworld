@@ -33,6 +33,10 @@ export function injurePlayer(amount: number, shot = true) {
   if (shot) simState.botImpactCooldown = 0.29;
   const absorbed = Math.min(simState.playerShield, amount);
   simState.playerShield -= absorbed;
+  if (shot && amount>absorbed && simState.mode==='FOOT' && simState.controlSettings.blood) {
+    const {x,y,z}=simState.playerPos;
+    emitEnvironment('blood',new THREE.Vector3(x,y+1.08,z),Math.min(.8,amount/50),0,0);
+  }
   simState.playerHp = Math.max(0, simState.playerHp - amount + absorbed);
   simState.cameraShake = Math.max(simState.cameraShake, 0.125);
   simState.crashFlashTimer = Math.max(simState.crashFlashTimer, 0.095);
