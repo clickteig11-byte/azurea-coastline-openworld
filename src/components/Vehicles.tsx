@@ -1,3 +1,4 @@
+import { fitViewArm, makeGlove, makeSleeve, viewDrop } from '../game/viewHands';
 import { holdGun, holdBars, holdPick } from '../game/grip';
 import { trafficContact } from '../game/vehicleContact';
 import { electricVehicle, fleet, dentPanel, restorePanels } from '../game/electricFleet';
@@ -515,6 +516,11 @@ export function VehicleDirector({ onHudUpdate }: Props) {
   const impactMatRef = useRef<THREE.MeshStandardMaterial>(null);
   const mouseDownRef = useRef(false);
   const cockpit = useRef<THREE.Group>(null);
+  const gloveL = useRef<THREE.Mesh>(null), gloveR = useRef<THREE.Mesh>(null);
+  const armL = useRef<THREE.Group>(null), armR = useRef<THREE.Group>(null);
+  const gloves = useMemo(() => [makeGlove(-1), makeGlove(1)], []);
+  const sleeve = useMemo(makeSleeve, []);
+  const weaponHeight = useRef(.25);
   const viewModel = useRef<THREE.Group>(null);
   const viewWeapon = useRef<THREE.Group>(null);
   const viewPick = useRef<THREE.Group>(null);
@@ -3845,6 +3851,8 @@ export function VehicleDirector({ onHudUpdate }: Props) {
           if (weapon) {
             const clone = weapon.clone(true);
             clone.visible = true;
+            clone.traverse(node => { node.castShadow = false; });
+            weaponHeight.current = new THREE.Box3().setFromObject(clone).max.y;
             viewWeapon.current.add(clone);
           }
         }
@@ -3852,8 +3860,16 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         const stride = footMotion.current.phase;
         const bob = Math.min(1, speedKmh / 19) * (1 - aim * 0.75);
         const recoil = simState.firingTimer / 0.13;
-        viewRoot.position.set(0.25 * (1 - aim) + Math.sin(stride * 0.5) * 0.014 * bob,
-          -0.21 + aim * 0.132 - Math.abs(Math.cos(stride)) * 0.018 * bob, -0.54 + recoil * 0.045);
+        const tool = construction.pickaxe ? viewPick.current : null;
+        const handsVisible = Boolean(tool || weapon);
+        if (gloveL.current && gloveR.current && armL.current && armR.current) {
+          gloveL.current.visible = gloveR.current.visible = armL.current.visible = armR.current.visible = handsVisible;
+          fitViewArm(gloveL.current,armL.current,-1,simState.activeWeaponIdx,tool);
+          fitViewArm(gloveR.current,armR.current,1,simState.activeWeaponIdx,tool);
+        }
+        const drop = tool ? .135 : viewDrop(weaponHeight.current, aim);
+        viewRoot.position.set((tool ? .155 : .192) * (1 - aim) + Math.sin(stride * 0.5) * 0.014 * bob,
+          -drop - Math.abs(Math.cos(stride)) * 0.018 * bob, -0.61 + recoil * 0.045);
         viewRoot.position.applyQuaternion(state.camera.quaternion).add(state.camera.position);
         viewRoot.quaternion.copy(state.camera.quaternion);
         viewRoot.rotateX(recoil * 0.058 - swing * 0.63);
@@ -4020,13 +4036,21 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       </group>
       <group ref={viewModel} visible={false} scale={0.72}>
         <group ref={viewWeapon} rotation={[0, Math.PI, 0]} />
-        <group ref={viewPick} rotation={[0.46, 0.2, -0.54]} scale={0.62}><Pickaxe /></group>
-        <mesh position={[0.085, -0.14, 0.18]} rotation={[1.15, 0, -0.22]}>
-          <capsuleGeometry args={[0.036, 0.18, 4, 8]} /><meshStandardMaterial ref={sleeveRightMatRef} color="#254140" roughness={0.83} />
-        </mesh>
-        <mesh position={[-0.095, -0.13, -0.07]} rotation={[1.3, 0, 0.43]}>
-          <capsuleGeometry args={[0.033, 0.16, 4, 8]} /><meshStandardMaterial ref={sleeveLeftMatRef} color="#294649" roughness={0.82} />
-        </mesh>
+        <group ref={viewPick} rotation={[0.46, 0.2, 0.48]} scale={0.62}><Pickaxe /></group>
+        {[gloveL, gloveR].map((hand,i) => <React.Fragment key={i}>
+          <mesh ref={hand} geometry={gloves[i]}>
+            <meshStandardMaterial vertexColors roughness={.72} />
+          </mesh>
+          <group ref={i ? armR : armL}>
+            <mesh geometry={sleeve}>
+              <meshStandardMaterial vertexColors ref={i ? sleeveRightMatRef : sleeveLeftMatRef} color="#254140" roughness={.83} />
+            </mesh>
+            <mesh position-y={.035}>
+              <cylinderGeometry args={[.052,.047,.082,16]} />
+              <meshStandardMaterial color="#1a2229" roughness={.68} />
+            </mesh>
+          </group>
+        </React.Fragment>)}
       </group>
       {/* CUSTOMIZABLE HIGH-RES HUMAN PLAYER (READY PLAYER ME + MICHELLE VIP + VANGUARD SOLDIER) + 3D ACCESSORIES */}
       <group ref={playerRef}>

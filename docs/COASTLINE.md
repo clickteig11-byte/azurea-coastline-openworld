@@ -67,3 +67,8 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 - South Promenade spans x=46–84 near z=202. From the marina rental, ride south to the higher western ramp at x=72, z=366 or follow the original sprint line. Check a full-speed landing and a continuous timed lap on hardware. Software renders verify camera views only.
 - Twelve traffic models by [Polyfork](https://polyfork.dev/) under CC BY 4.0. Asset links and attribution are in public/models/polyfork/CREDITS.txt. Test frame times with a full intersection on a mobile GPU.
 - Blood effects default on for new settings. Saved opt-outs persist. Shield-only hits should never spawn blood.
+
+### First-person aiming and tools
+- At x=18 z=26 facing +Z the M4 stock obscured the target when aiming. The camera now offsets each weapon by its grounded model height. Check the sightline again if the GLBs or view scale change.
+- First-person gloves share the five third-person grip profiles. The tool uses its own shaft angle. Gloves are fixed curled poses. Next check reloads, weapon swaps and the swing at ultrawide and portrait aspect ratios. Measure frame time on hardware before increasing detail.
+- Reproduce with /workspace/work/fp.json and gripRun using cameraView=1 in the capture harness. Compare fpsA and fpsC. The normal game camera runs when the view entry is null.

@@ -4,7 +4,7 @@ import type { HumanoidRig } from './humanoid';
 
 // Coordinates in metres after centering and grounding each GLB. Rear grip,
 // support grip, muzzle. The minigun is carried lower than the shoulder arms.
-const profiles = [
+export const weaponGrips = [
   [-.245,.086,.046,.136,.49,.19],
   [-.145,.067,.108,.112,.405,.146],
   [-.185,.048,.094,.068,.47,.098],
@@ -74,7 +74,7 @@ function hand(rig:HumanoidRig,side:'Left'|'Right',mount:T.Object3D,x:number,y:nu
 export function holdGun(rig:HumanoidRig,mount:T.Object3D,index:number,pitch:number,kick:number,weight:number) {
   const shoulder=rig.joints.RightArm?.bone;
   if(!shoulder || !mount.parent) return;
-  const [rearZ,rearY,supportZ,supportY,muzzleZ,muzzleY]=profiles[index]??profiles[0];
+  const [rearZ,rearY,supportZ,supportY,muzzleZ,muzzleY]=weaponGrips[index]??weaponGrips[0];
   shoulder.getWorldPosition(anchor);
   mount.parent.worldToLocal(anchor);
   const recoil=T.MathUtils.clamp(kick,0,1);

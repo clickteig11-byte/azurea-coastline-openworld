@@ -1564,3 +1564,39 @@ test('blood effects require an enabled setting and a hit through shields', async
     environmentEffects.splice(0, environmentEffects.length, ...queued);
   }
 });
+
+test('first-person grips follow the five gun models and preserve the aim line', async () => {
+  const { fitViewArm, viewDrop } = await import('../src/game/viewHands.ts');
+  const { weaponGrips } = await import('../src/game/grip.ts');
+  const { WEAPON_SPECS } = await import('../src/game/store.ts');
+  const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+  const { readFile } = await import('node:fs/promises');
+  const { Box3 } = await import('three');
+  const hand = new Group(), sleeve = new Group();
+  for (const [index, spec] of WEAPON_SPECS.entries()) {
+    const bytes = await readFile(new URL('../public'+spec.url, import.meta.url));
+    const { scene } = await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset+bytes.byteLength), '');
+    scene.scale.setScalar(.85);
+    const height = new Box3().setFromObject(scene).getSize(new Vector3()).y;
+    for (const aim of [0,.5,1]) assert.ok(viewDrop(height,aim) - height*.72 > .025, spec.id);
+    for (const side of [-1,1]) {
+      fitViewArm(hand,sleeve,side,index,null);
+      const i = side === 1 ? 0 : 2;
+      assert.equal(hand.position.z,-weaponGrips[index][i]);
+      assert.equal(hand.position.y,weaponGrips[index][i+1]);
+      assert.ok(sleeve.localToWorld(new Vector3(0,1,0)).distanceTo(new Vector3(side*.4,-.27,.74)) < 1e-6);
+    }
+  }
+});
+
+test('first-person hands stay on the angled tool shaft', async () => {
+  const { fitViewArm } = await import('../src/game/viewHands.ts');
+  const hand = new Group(), pick = new Group();
+  pick.scale.setScalar(.62);
+  pick.rotation.set(.46,.2,.48);
+  for (const side of [-1,1]) {
+    fitViewArm(hand,new Group(),side,0,pick);
+    const local = pick.worldToLocal(hand.position.clone()).applyAxisAngle(new Vector3(0,0,1),.12);
+    assert.ok(local.distanceTo(new Vector3(0,side === 1 ? -.19 : .09,0)) < 1e-6);
+  }
+});
