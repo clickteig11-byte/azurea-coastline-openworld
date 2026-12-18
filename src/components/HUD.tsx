@@ -2425,8 +2425,11 @@ export function HUD({ hud, onSelectMode }: Props) {
               >
                 {vehicleHp}%
               </span>
-              {!!hud.repairedHp && <span role="status" className="text-xs font-semibold text-emerald-200">Repaired +{hud.repairedHp}%</span>}
-              {(vehicleHp < 100 || vehicleWrecked) && (
+              {!!hud.repairedHp && <span role="status" className="text-xs font-semibold text-emerald-200">
+                {hud.mode === 'PLANE' ? 'Airframe restored' : `Repaired +${hud.repairedHp}%`}
+              </span>}
+              {(vehicleHp < 100 || vehicleWrecked || (hud.mode === 'PLANE' && hud.aircraftDamage &&
+                Math.min(hud.aircraftDamage.left, hud.aircraftDamage.right) < 100)) && (
                 <button
                   type="button"
                   onClick={() => window.dispatchEvent(new CustomEvent('repair-vehicle'))}

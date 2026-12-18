@@ -77,3 +77,8 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 - L reloads a partial magazine. Empty weapons reload automatically in 1.08–1.65 simulation seconds. Q lowers the outgoing item before switching models halfway through a 260 ms draw. A swap interrupts the reload and keeps each slot's rounds. R still spins roulette or rotates a build piece.
 - Check Downtown at x=18 z=26 and the rental dock at x=110 z=324. Compare /workspace/work/reloadA and reloadC. Fire the last round, wait for the counter to reach full, then press Q. Use simulation time when replaying on a software renderer.
 - The support hand reaches toward the receiver in first person. Separate detachable magazines and individual finger movement remain open. Test mobile controls and third-person reload poses across outfits next.
+
+### Vehicle service and damage effects
+- H services only the occupied vehicle. Healthy vehicles and players on foot receive no service effects. Airborne repairs retain attitude and velocity unless recovering a wreck. A damaged wing alone qualifies for service.
+- Reproduce at 17% integrity using /workspace/work/dmg.json and the damage capture harness. Check STATE for 57 health and 26 shield after both repairs. Use SkiDamage2 after the rental initializes the new hull. The first SkiDamage frame can be healthy.
+- The new smoke is a camera-facing effect, with heat on cars and steam on the Manta. Check the chase camera in reverse and close cockpit views on hardware. Larger boats still use their existing damage visuals.

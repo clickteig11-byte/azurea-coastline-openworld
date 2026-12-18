@@ -1,3 +1,5 @@
+import { EnginePlume } from './EnginePlume';
+import { serviceVehicle } from '../game/service';
 import { newMagazines, consumeRound, drawPose, equip, reloadPose, startReload, tickMagazine, visibleSlot } from '../game/magazine';
 import { fitViewArm, makeGlove, makeSleeve, viewDrop } from '../game/viewHands';
 import { holdGun, holdBars, holdPick } from '../game/grip';
@@ -559,8 +561,6 @@ export function VehicleDirector({ onHudUpdate }: Props) {
   const sparkTimerRef = useRef<number>(0);
   const crashSparksGroupRef = useRef<THREE.Group>(null);
   const crashSparkMeshRefs = useRef<(THREE.Mesh | null)[]>([]);
-  const damageSmokeRefs = useRef<(THREE.Mesh | null)[]>([]);
-  const damageFireRefs = useRef<(THREE.Mesh | null)[]>([]);
 
   // Speedboat bow spray, Jet contrails & 3D Swimming Water FX (ripples, foam wake rings, sparkling droplets)
   const skiRef = useRef<THREE.Group>(null);
@@ -888,27 +888,15 @@ export function VehicleDirector({ onHudUpdate }: Props) {
   const damagedCar=useRef<THREE.Group|null>(null);
   const recentRepair=useRef({hp:0, until:0, mode:simState.mode});
   const repairVehicle = () => {
-    const hp=simState.mode==='CAR'?simState.carDamage.hp:simState.mode==='BOAT'?simState.boatDamage.hp:simState.aircraftDamage.hull;
-    if (hp<100 && simState.mode!=='FOOT') recentRepair.current={hp:Math.ceil(100-hp),until:performance.now()+2200,mode:simState.mode};
+    const restored = serviceVehicle(simState);
+    if (!restored) return;
+    recentRepair.current = { hp: restored, until: performance.now()+2200, mode: simState.mode };
     crashCooldownRef.current = 0;
     sparkTimerRef.current = 0;
-    if (simState.mode === 'PLANE') {
-      simState.aircraftDamage = freshAircraftDamage();
-      simState.planePitch = 0;
-      simState.planeRoll = 0;
-      simState.planeVel.set(0, 0, 0);
-      simState.planeSpeed = Math.max(0, simState.planeSpeed);
-    }
     if (simState.mode === 'CAR') {
       const active = carRigsRef.current[activeCarIdxRef.current];
       if (active) restorePanels(active.wrapper);
-      Object.assign(simState.carDamage, { hp: 100, wrecked: false });
     }
-    if (simState.mode === 'BOAT') Object.assign(simState.boatDamage, { hp: 100, wrecked: false });
-    simState.vehicleHp = 100;
-    simState.vehicleWrecked = false;
-    simState.playerHp = 100;
-    simState.playerShield = 100;
     simState.cameraShake = 0;
     simState.crashFlashTimer = 0;
     const position = simState.mode === 'PLANE' ? simState.planePos :
@@ -3250,43 +3238,6 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       mat.opacity = (1 - life) * (isDrifting ? 0.55 : 0.32);
     }
 
-    // 3D Engine Hood Damage Smoke & Fire Plume on carRef
-    const showHoodSmoke = !isStartMenuOpen && simState.carDamage.hp < 65;
-    const damageRatio = Math.max(0, Math.min(1, (65 - simState.carDamage.hp) / 65));
-    for (let i = 0; i < 4; i++) {
-      const puff = damageSmokeRefs.current[i];
-      if (!puff) continue;
-      if (!showHoodSmoke) {
-        puff.visible = false;
-        continue;
-      }
-      puff.visible = true;
-      const phase = (t * (1.2 + damageRatio * 1.1) + i * 0.25) % 1;
-      const maxHeight = 0.85 + damageRatio * 1.45;
-      puff.position.set(
-        Math.sin(t * 4.5 + i * 1.7) * 0.18 * (0.4 + phase),
-        phase * maxHeight,
-        -phase * (0.35 + Math.min(0.9, Math.abs(simState.carSpeed) * 0.04))
-      );
-      puff.scale.setScalar(0.35 + phase * (0.75 + damageRatio * 0.65));
-      const mat = puff.material as THREE.MeshStandardMaterial;
-      const shade = Math.round(140 - damageRatio * 115);
-      mat.color.setRGB(shade / 255, shade / 255, shade / 255);
-      mat.opacity = (1 - phase) * (0.38 + damageRatio * 0.42);
-    }
-
-    const showHoodFire = !isStartMenuOpen && simState.carDamage.hp < 32;
-    for (let i = 0; i < 2; i++) {
-      const flame = damageFireRefs.current[i];
-      if (!flame) continue;
-      flame.visible = showHoodFire;
-      if (showHoodFire) {
-        const flicker = 0.78 + Math.sin(t * (38 + i * 13) + i * 2.1) * 0.32;
-        flame.scale.set(0.85 + Math.cos(t * 29 + i) * 0.18, flicker, 0.85 + Math.sin(t * 31 + i) * 0.18);
-        flame.rotation.y = t * (i === 0 ? 7 : -9);
-      }
-    }
-
     // 3D Impact Spark Burst at simState.lastCrashPos
     if (crashSparksGroupRef.current) {
       const sparksActive = sparkTimerRef.current > 0;
@@ -4326,67 +4277,13 @@ export function VehicleDirector({ onHudUpdate }: Props) {
           </mesh>
         ))}
 
-        {/* 3D Engine Hood Damage Smoke & Fire Plume */}
-        <group position={[0, 0.85, 1.35]}>
-          {[0, 1, 2, 3].map((i) => (
-            <mesh
-              key={`damage-smoke-${i}`}
-              ref={(el) => {
-                damageSmokeRefs.current[i] = el;
-              }}
-              visible={false}
-            >
-              <sphereGeometry args={[0.32, 8, 8]} />
-              <meshStandardMaterial
-                color="#334155"
-                roughness={0.98}
-                transparent
-                opacity={0.55}
-                depthWrite={false}
-              />
-            </mesh>
-          ))}
-          <mesh
-            ref={(el) => {
-              damageFireRefs.current[0] = el;
-            }}
-            position={[0, 0.28, 0]}
-            visible={false}
-          >
-            <coneGeometry args={[0.24, 0.78, 8]} />
-            <meshStandardMaterial
-              color="#f97316"
-              emissive="#ea580c"
-              emissiveIntensity={3.6}
-              transparent
-              opacity={0.88}
-              depthWrite={false}
-            />
-          </mesh>
-          <mesh
-            ref={(el) => {
-              damageFireRefs.current[1] = el;
-            }}
-            position={[0.04, 0.22, -0.04]}
-            visible={false}
-          >
-            <coneGeometry args={[0.15, 0.54, 8]} />
-            <meshStandardMaterial
-              color="#fde047"
-              emissive="#f59e0b"
-              emissiveIntensity={4.5}
-              transparent
-              opacity={0.92}
-              depthWrite={false}
-            />
-          </mesh>
-        </group>
+        <EnginePlume />
       </group>
 
       {/* REAL 3D SWITCHABLE 6-VESSEL MARITIME & CRUISE LINER FLEET */}
       <group ref={boatRef}>
         <group ref={boatModelMountRef} />
-        <group ref={skiRef} visible={false}><MarinaSki playable /></group>
+        <group ref={skiRef} visible={false}><MarinaSki playable /><EnginePlume ski /></group>
         <MarinaSpindrift />
       </group>
 

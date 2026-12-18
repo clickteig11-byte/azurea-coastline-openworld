@@ -1678,3 +1678,44 @@ test('the support hand reaches under the receiver and returns to its original gr
     assert.ok(rest.distanceTo(hand.position)<1e-6);
   }
 });
+
+test('service repairs only the occupied vehicle, never the driver or parked fleet', async () => {
+  const { serviceVehicle } = await import('../src/game/service.ts');
+  const s = {
+    mode:'FOOT', playerHp:57, playerShield:26, vehicleHp:17, vehicleWrecked:false,
+    carDamage:{hp:17,wrecked:false}, boatDamage:{hp:0,wrecked:true},
+  };
+  const parked = structuredClone(s);
+  assert.equal(serviceVehicle(s),0);
+  assert.deepEqual(s, parked);
+  s.mode='CAR';
+  assert.equal(serviceVehicle(s),83);
+  assert.deepEqual(s.carDamage,{hp:100,wrecked:false});
+  assert.deepEqual(s.boatDamage, parked.boatDamage);
+  assert.equal(serviceVehicle(s),0);
+  s.mode='BOAT';
+  s.vehicleWrecked=true;
+  assert.equal(serviceVehicle(s),100);
+  assert.deepEqual(s.boatDamage,{hp:100,wrecked:false});
+  assert.equal(s.vehicleWrecked,false);
+  assert.equal(s.playerHp,57);
+  assert.equal(s.playerShield,26);
+});
+
+test('in-flight service preserves momentum and attitude unless recovering a wreck', async () => {
+  const { serviceVehicle } = await import('../src/game/service.ts');
+  const { freshAircraftDamage } = await import('../src/game/store.ts');
+  const s = {mode:'PLANE', aircraftDamage:freshAircraftDamage(), planePitch:.18, planeRoll:-.44,
+    planeVel:new Vector3(14,9,52), planeSpeed:56};
+  assert.equal(serviceVehicle(s),0);
+  s.aircraftDamage.left=30;
+  assert.equal(serviceVehicle(s),70);
+  assert.deepEqual(s.planeVel.toArray(),[14,9,52]);
+  assert.equal(s.planePitch,.18);
+  assert.equal(s.planeRoll,-.44);
+  Object.assign(s.aircraftDamage,{state:'wrecked',hull:0});
+  assert.equal(serviceVehicle(s),100);
+  assert.equal(s.planeVel.length(),0);
+  assert.equal(s.planeRoll,0);
+  assert.deepEqual(s.aircraftDamage,freshAircraftDamage());
+});
