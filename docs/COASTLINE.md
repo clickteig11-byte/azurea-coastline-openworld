@@ -82,3 +82,8 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 - H services only the occupied vehicle. Healthy vehicles and players on foot receive no service effects. Airborne repairs retain attitude and velocity unless recovering a wreck. A damaged wing alone qualifies for service.
 - Reproduce at 17% integrity using /workspace/work/dmg.json and the damage capture harness. Check STATE for 57 health and 26 shield after both repairs. Use SkiDamage2 after the rental initializes the new hull. The first SkiDamage frame can be healthy.
 - The new smoke is a camera-facing effect, with heat on cars and steam on the Manta. Check the chase camera in reverse and close cockpit views on hardware. Larger boats still use their existing damage visuals.
+
+### Marina dock clearance
+- Launch the powerboat from x=110 z=340 heading toward decreasing Z at 27 m/s. Compare /workspace/work/pierA and pierC with pier.json. The old center-only check allowed the bow to cross the pier end by about 4.4 m. Contact now targets z=337.325 before rebound.
+- The nine rectangular waterline footprints in marina.ts are indexed by BOAT_NAMES. Recheck them and the exhaust anchors when replacing models. Rotation into a dock is blocked. A fleet switch that starts inside a pier can still steer out.
+- Check close diagonal entries between finger piers, especially after changing boats at the jet ski berth. Terrain and world props still use separate collision tests. Verify frame times on hardware.

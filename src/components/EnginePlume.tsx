@@ -52,27 +52,40 @@ void main(){
   #include <colorspace_fragment>
 }`;
 
-export function EnginePlume({ ski=false }: { ski?: boolean }) {
+// Exhaust height, distance aft and plume scale at the engine compartment.
+const exhaust = [
+  [1.22,3.78,2.8], [4.85,4.6,4], [.78,4.8,1.9],
+  [.86,4.4,1.9], [1.02,3.95,2.15], [.62,2.22,1.95],
+  [.32,1.19,.72], [.58,3.08,1.35], [.76,4.2,1.62],
+] as const;
+
+export function EnginePlume({ boat=false }: { boat?: boolean }) {
   const ref=useRef<T.Mesh<T.PlaneGeometry,T.ShaderMaterial>>(null);
   const uniforms=useMemo(()=>({
     clockTime:{value:0}, drift:{value:0}, wear:{value:0},
-    burn:{value:0}, marine:{value:Number(ski)},
-  }),[ski]);
+    burn:{value:0}, marine:{value:Number(boat)},
+  }),[boat]);
   useFrame(({clock})=>{
     const mesh=ref.current;
     if (!mesh) return;
-    const hp=(ski?simState.boatDamage:simState.carDamage).hp;
+    const hp=(boat?simState.boatDamage:simState.carDamage).hp;
     mesh.visible=!simState.startMenuOpen && hp<65;
     if(!mesh.visible) return;
     const wear=1-hp/65;
     const live = mesh.material.uniforms;
     live.clockTime.value=clock.elapsedTime;
     live.wear.value=wear;
-    live.burn.value=ski?0:T.MathUtils.smoothstep(32-hp,0,12);
-    live.drift.value=T.MathUtils.clamp((ski?simState.boatSpeed:simState.carSpeed)*.1,-1,2.5);
-    mesh.scale.setScalar((ski ? .72 : 1.85)*(.62+wear*.55));
+    live.burn.value=boat?0:T.MathUtils.smoothstep(32-hp,0,12);
+    live.drift.value=T.MathUtils.clamp((boat?simState.boatSpeed:simState.carSpeed)*.1,-1,2.5);
+    let size=1.85;
+    if(boat) {
+      const [height,aft,scale]=exhaust[simState.activeBoatIdx] ?? exhaust[0];
+      mesh.position.set(0,height,-aft);
+      size=scale;
+    }
+    mesh.scale.setScalar(size*(.62+wear*.55));
   });
-  return <mesh ref={ref} position={ski?[0,.32,-1.19]:[0,.77,1.38]} visible={false}>
+  return <mesh ref={ref} position={[0,.77,1.38]} visible={false}>
     <planeGeometry args={[1.25,1,1,6]}/>
     <shaderMaterial transparent depthWrite={false} {...{uniforms,vertexShader,fragmentShader}}/>
   </mesh>;

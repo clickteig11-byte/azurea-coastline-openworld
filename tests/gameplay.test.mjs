@@ -1719,3 +1719,39 @@ test('in-flight service preserves momentum and attitude unless recovering a wrec
   assert.equal(s.planeRoll,0);
   assert.deepEqual(s.aircraftDamage,freshAircraftDamage());
 });
+
+test('dock sweeps stop all nine hulls at the pier at multiple simulation rates',async()=>{
+  const {dockContact,hullSizes,overlapsDock}=await import('../src/game/marina.ts');
+  assert.equal(hullSizes.length,9);
+  for(const [slot,[,length]] of hullSizes.entries()) {
+    for(const rate of [20,60,120]) {
+      let z=354, hit;
+      for(let i=0;i<rate;i++){
+        const next=z-34/rate;
+        hit=dockContact(110,z,110,next,slot,Math.PI);
+        if(hit)break;
+        z=next;
+      }
+      assert.ok(hit);
+      assert.equal(hit.slide,false);
+      assert.equal(hit.contactZ,332);
+      assert.ok(Math.abs(hit.z-332-length)<.016);
+      assert.equal(overlapsDock(110,hit.z,slot,Math.PI),false);
+      assert.equal(dockContact(110,hit.z,110,hit.z+1,slot,Math.PI),undefined);
+    }
+  }
+});
+
+test('dock clearance follows heading and allows the jet ski rental exit',async()=>{
+  const {dockContact,overlapsDock,BERTH,JET_SKI}=await import('../src/game/marina.ts');
+  assert.equal(overlapsDock(115,326,0,0),false);
+  assert.equal(overlapsDock(115,326,0,Math.PI/2),true);
+  assert.equal(dockContact(BERTH.x,BERTH.z,BERTH.x,345,JET_SKI,0),undefined);
+  const beam=dockContact(118,325,114,325,0,0);
+  assert.ok(Math.abs(beam.x-114.63)<.016);
+  const reverse=dockContact(110,350,110,270,0,0);
+  assert.ok(Math.abs(reverse.z-337.31)<.016);
+  const scrape=dockContact(113.5,325,113.3,326,JET_SKI,-.04);
+  assert.ok(scrape.slide && scrape.normal<.2);
+  assert.equal(scrape.z,326);
+});

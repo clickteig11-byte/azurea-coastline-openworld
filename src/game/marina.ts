@@ -23,14 +23,73 @@ export function onMarinaDock(x: number, z: number, clearance = 0) {
     DOCKS.some(d => Math.abs(x - d.x) <= d.width / 2 + clearance && Math.abs(z - d.z) <= d.depth / 2 + clearance);
 }
 
-// Keep tangential motion for glancing hits. Only velocity normal to the
-// dock contributes to hull damage. A blocked corner arrests both axes.
-export function dockContact(px:number,pz:number,x:number,z:number) {
-  if (!onMarinaDock(x,z,.78) || onMarinaDock(px,pz,.78)) return;
-  const hitX = onMarinaDock(x,pz,.78);
-  const hitZ = onMarinaDock(px,z,.78);
-  const normal = hitX === hitZ ? 1 : Math.abs(hitX ? x-px : z-pz)/Math.hypot(x-px,z-pz);
-  return { normal, slide:normal < .72, x:hitX ? px : x, z:hitZ ? pz : z };
+// Half beam and half length in model order. Use the waterline rather than
+// the mast or rigging for sailing vessels.
+export const hullSizes = [
+  [1.83,5.31], [2.65,10.3], [1.9,6.3], [1.85,5.59], [1.82,4.94],
+  [2.65,3.12], [.61,1.75], [1.36,3.51], [2,4.78],
+] as const;
+
+// Static separating-axis check for turns in tight slips. A larger vessel
+// selected over a dock must still be able to steer back out.
+export function overlapsDock(x:number,z:number,slot:number,yaw:number) {
+  if(x<71 || x>131 || z<267 || z>343) return false;
+  const [beam,length]=hullSizes[slot] ?? [.78,.78];
+  const s=Math.sin(yaw), c=Math.cos(yaw), ac=Math.abs(c), as=Math.abs(s);
+  for(const dock of DOCKS) {
+    const dx=x-dock.x, dz=z-dock.z, w=dock.width/2, d=dock.depth/2;
+    if(Math.abs(dx)<w+beam*ac+length*as && Math.abs(dz)<d+beam*as+length*ac &&
+       Math.abs(dx*c-dz*s)<beam+w*ac+d*as && Math.abs(dx*s+dz*c)<length+w*as+d*ac) return true;
+  }
+  return false;
+}
+
+// Sweep a rotated hull against each dock along the two dock axes and the
+// two hull axes. Stop at the first contact, even across a whole narrow pier.
+export function dockContact(px:number,pz:number,x:number,z:number,slot=-1,yaw=0) {
+  if (Math.min(px,x)>131 || Math.max(px,x)<71 || Math.min(pz,z)>343 || Math.max(pz,z)<267) return;
+  const [beam,length] = hullSizes[slot] ?? [.78,.78];
+  const dx=x-px, dz=z-pz, distance=Math.hypot(dx,dz);
+  if(distance<1e-8) return;
+  const s=Math.sin(yaw), c=Math.cos(yaw), ac=Math.abs(c), as=Math.abs(s);
+  let first=Infinity, nx=0, nz=0, pier: typeof DOCKS[number] | undefined;
+  for(const dock of DOCKS) {
+    const w=dock.width/2, d=dock.depth/2;
+    const rx=px-dock.x, rz=pz-dock.z;
+    let enter=-Infinity, exit=1, ax=0, az=0;
+    for(let i=0;i<4;i++) {
+      const u=i===0?1:i===1?0:i===2?c:s;
+      const v=i===0?0:i===1?1:i===2?-s:c;
+      const extent=i===0?w+beam*ac+length*as:i===1?d+beam*as+length*ac:
+        i===2?beam+w*ac+d*as:length+w*as+d*ac;
+      const start=rx*u+rz*v, speed=dx*u+dz*v;
+      if(Math.abs(speed)<1e-9) {
+        if(Math.abs(start)>extent) { exit=-Infinity; break; }
+        continue;
+      }
+      const a=(-extent-start)/speed, b=(extent-start)/speed;
+      if(Math.min(a,b)>enter) {
+        enter=Math.min(a,b);
+        ax=u; az=v;
+      }
+      exit=Math.min(exit,Math.max(a,b));
+      if(enter>exit) break;
+    }
+    // Allow escape if the player changed to a larger vessel at the berth.
+    if(enter>=-1e-8 && enter<=exit && enter<first) {
+      first=enter; nx=ax; nz=az; pier=dock;
+    }
+  }
+  if(!pier) return;
+  const projection=dx*nx+dz*nz;
+  const normal=Math.abs(projection)/distance;
+  const sx=x-nx*projection, sz=z-nz*projection;
+  const slide=normal<.72 && !overlapsDock(sx,sz,slot,yaw);
+  const t=Math.max(0,first-.015/distance);
+  const hitX=px+dx*t, hitZ=pz+dz*t;
+  return {normal,slide,x:slide?sx:hitX,z:slide?sz:hitZ,
+    contactX:pier.x+Math.max(-pier.width/2,Math.min(pier.width/2,hitX-pier.x)),
+    contactZ:pier.z+Math.max(-pier.depth/2,Math.min(pier.depth/2,hitZ-pier.z))};
 }
 
 export function nearRental(x: number, z: number) {

@@ -8,7 +8,7 @@ import { electricVehicle, fleet, dentPanel, restorePanels } from '../game/electr
 import { roadEVs, launches, launchModel } from '../game/extendedFleet';
 import { cab } from '../game/traffic';
 import { MarinaSki, MarinaSpindrift } from './MarinaSki';
-import { JET_SKI, dockContact } from '../game/marina';
+import { JET_SKI, dockContact, overlapsDock } from '../game/marina';
 import { queueSkid } from './SkidMarks';
 import { aiming, civilianTargets, targetDistance } from '../game/aim';
 import { BUILD_MATERIALS, BUILD_TYPES, construction, harvestResource, placeBuild, planBuild } from '../game/building';
@@ -914,7 +914,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
     const airborne = simState.mode === 'PLANE';
     const dmg = Math.round(5 + severity * (airborne ? 46 : 33));
     if (hit) damageWorld(hit, 14 + impactSpeedMps * (airborne ? 2.35 : 1.85));
-    else emitEnvironment('impact', hitPos, severity);
+    else emitEnvironment(simState.mode === 'BOAT' ? 'water' : 'impact', hitPos, severity);
     if (airborne) {
       const side = (hitPos.x - simState.planePos.x) * Math.cos(simState.planeYaw) -
         (hitPos.z - simState.planePos.z) * Math.sin(simState.planeYaw);
@@ -945,7 +945,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
     simState.cameraShake = Math.min(1.2, simState.cameraShake + 0.22 + severity * 0.75);
     simState.crashFlashTimer = 0.22 + severity * 0.2;
     simState.lastCrashPos = [hitPos.x, hitPos.y + 0.8, hitPos.z];
-    sparkTimerRef.current = 0.35;
+    sparkTimerRef.current = simState.mode === 'BOAT' ? 0 : 0.35;
     soundEngine.playCrash(severity);
 
     if (severity > 0.45) {
@@ -1500,7 +1500,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       draft: number;
       spinNodeNames: string[];
     }[] = [
-      { url: '/models/motorboat.glb', index: 0, scale: 1.55, draft: -0.35, spinNodeNames: ['propeller'] },
+      { url: '/models/motorboat.glb', index: 0, scale: 1.55, draft: -1.05, spinNodeNames: ['propeller'] },
       { url: '/models/galleon_ship.glb', index: 2, scale: 0.55, draft: -0.45, spinNodeNames: [] },
       { url: '/models/sloop_yacht.glb', index: 3, scale: 1.15, draft: -0.38, spinNodeNames: [] },
       { url: '/models/caique_boat.glb', index: 4, scale: 1.35, draft: -0.32, spinNodeNames: ['propeller'] },
@@ -2799,10 +2799,13 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       simState.boatSpeed = THREE.MathUtils.clamp(simState.boatSpeed, simState.vehicleWrecked ? -6 : -15, maxSpeed);
       const boatTurnAuthority = 0.42 + 0.58 * Math.min(1, Math.abs(simState.boatSpeed) / 10);
       const steerDirection = simState.boatSpeed < -0.2 ? -1 : 1;
+      const oldYaw = simState.boatYaw;
       simState.boatYaw += (left - right) * (isSki ? 2.85 : vessel?.turn ?? 2.4) * boatTurnAuthority * steerSens * dt * steerDirection;
 
       const prevX = simState.boatPos.x;
       const prevZ = simState.boatPos.z;
+      if (simState.boatYaw !== oldYaw && overlapsDock(prevX,prevZ,activeBoatIdxRef.current,simState.boatYaw)
+          && !overlapsDock(prevX,prevZ,activeBoatIdxRef.current,oldYaw)) simState.boatYaw = oldYaw;
       const nextX = prevX + Math.sin(simState.boatYaw) * simState.boatSpeed * dt;
       const nextZ = prevZ + Math.cos(simState.boatYaw) * simState.boatSpeed * dt;
       const nextGround = getTerrainHeight(nextX, nextZ);
@@ -2810,15 +2813,16 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       const rampBefore = marineRampHeight(prevX, prevZ);
       const rampAhead = marineRampHeight(nextX, nextZ);
       const aboveGround = simState.boatPos.y > nextGround + 0.8;
-      const dock = dockContact(prevX,prevZ,nextX,nextZ);
+      const dock = dockContact(prevX,prevZ,nextX,nextZ,activeBoatIdxRef.current,simState.boatYaw);
       if (dock) {
         const impact = dock.normal * Math.abs(simState.boatSpeed);
-        if (impact > 8) registerVehicleImpact(impact, simState.boatPos);
-        if (dock.slide) {
-          simState.boatPos.x = dock.x;
-          simState.boatPos.z = dock.z;
-          simState.boatSpeed *= Math.exp(-5*dt);
-        } else simState.boatSpeed *= -.24;
+        if (impact > 8) {
+          const contact = new THREE.Vector3(dock.contactX, simState.boatPos.y, dock.contactZ);
+          registerVehicleImpact(impact, contact);
+        }
+        simState.boatPos.x = dock.x;
+        simState.boatPos.z = dock.z;
+        simState.boatSpeed *= dock.slide ? Math.exp(-5*dt) : -.24;
       } else if (nextGround > simState.tideOffset + 0.25 && rampAhead === undefined && !aboveGround) {
         const impactSpeed = Math.abs(simState.boatSpeed);
         const slideXGround = getTerrainHeight(nextX, prevZ);
@@ -4283,7 +4287,8 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       {/* REAL 3D SWITCHABLE 6-VESSEL MARITIME & CRUISE LINER FLEET */}
       <group ref={boatRef}>
         <group ref={boatModelMountRef} />
-        <group ref={skiRef} visible={false}><MarinaSki playable /><EnginePlume ski /></group>
+        <group ref={skiRef} visible={false}><MarinaSki playable /></group>
+        <EnginePlume boat />
         <MarinaSpindrift />
       </group>
 
