@@ -87,3 +87,7 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 - Launch the powerboat from x=110 z=340 heading toward decreasing Z at 27 m/s. Compare /workspace/work/pierA and pierC with pier.json. The old center-only check allowed the bow to cross the pier end by about 4.4 m. Contact now targets z=337.325 before rebound.
 - The nine rectangular waterline footprints in marina.ts are indexed by BOAT_NAMES. Recheck them and the exhaust anchors when replacing models. Rotation into a dock is blocked. A fleet switch that starts inside a pier can still steer out.
 - Check close diagonal entries between finger piers, especially after changing boats at the jet ski berth. Terrain and world props still use separate collision tests. Verify frame times on hardware.
+
+### Downtown pedestrian clearance
+- Reproduce at x=21.02 z=3 yaw 0, starting at 14 m/s. Compare /workspace/work/dodgeA and dodgeC with dodgeCapture.tsx. At z=16.4 the car now follows pavement at y=3.465. The old curb impulse put it at y=4.60. Both people at z=15.28 and 16.72 step to x=18.97 clear of the palm and car.
+- Pedestrians predict straight-line travel for the player car and occupied cab. Test a drifting approach and crowded crosswalk next. They can still be struck with too little warning or both exits blocked. Check hardware performance near a crowd.

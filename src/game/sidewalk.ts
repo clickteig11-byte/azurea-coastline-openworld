@@ -32,3 +32,32 @@ export function glance(dx:number,dz:number,yaw:number){
   const weight=Math.min(1,(6-range)/2,Math.max(0,(1.9-Math.abs(relative))*2));
   return Math.max(-1.1,Math.min(1.1,relative))*weight;
 }
+
+// Predict the path of the bumper in the car's frame. Measure from the
+// undisturbed route so reaching safety doesn't cancel the sidestep.
+export function vehicleSidestep(dx:number, dz:number, yaw:number, speed:number,
+  offsetX:number, offsetZ:number, preferredSide:number, blocked?: (x:number,z:number)=>boolean) {
+  const sin=Math.sin(yaw), cos=Math.cos(yaw);
+  const along=(dx*sin + dz*cos) * (speed<0 ? -1 : 1);
+  const across=dx*cos - dz*sin;
+  if (along < -3.2 || along > 2.65 + Math.min(19,Math.abs(speed)*.92) || Math.abs(across)>=2.05) return;
+  const current=across+offsetX*cos-offsetZ*sin;
+  const side=Math.abs(current)>.12 ? Math.sign(current) : preferredSide;
+  let target=side*2.05-across;
+  if (blocked?.(target*cos,-target*sin)) {
+    const other=-side*2.05-across;
+    if (Math.abs(other)>2.8 || blocked(other*cos,-other*sin)) return;
+    target=other;
+  }
+  return {x:target*cos,z:-target*sin};
+}
+
+// Bound displacement rather than snapping to the safe spot on a long frame.
+export function stepAside(p:{dodgeX:number;dodgeZ:number},x:number,z:number,dt:number,rate:number) {
+  const dx=x-p.dodgeX, dz=z-p.dodgeZ;
+  const distance=Math.hypot(dx,dz);
+  if(distance<1e-6) return;
+  const fraction=Math.min(1,rate*dt/distance,1-Math.exp(-13*dt));
+  p.dodgeX+=dx*fraction;
+  p.dodgeZ+=dz*fraction;
+}

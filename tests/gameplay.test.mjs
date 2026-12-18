@@ -1755,3 +1755,44 @@ test('dock clearance follows heading and allows the jet ski rental exit',async()
   assert.ok(scrape.slide && scrape.normal<.2);
   assert.equal(scrape.z,326);
 });
+
+test('walking pairs step clear of the bumper and wait for the rear in either direction', async () => {
+  const { vehicleSidestep, stepAside } = await import('../src/game/sidewalk.ts');
+  for(const hz of [20,60,120]) for(const speed of [14,-10]) for(const side of [-1,1]) {
+    const p={dodgeX:0,dodgeZ:0};
+    for(let i=0;i<2*hz;i++) {
+      const gap=(1-i/hz)*speed;
+      const goal=vehicleSidestep(0,gap,0,speed,p.dodgeX,p.dodgeZ,side);
+      stepAside(p,goal?.x??0,goal?.z??0,1/hz,goal?4.5:1.9);
+      if(Math.abs(gap)<3) assert.ok(p.dodgeX*side>1.6);
+      assert.equal(p.dodgeZ,0);
+    }
+    assert.ok(Math.abs(p.dodgeX)<1);
+  }
+  assert.equal(vehicleSidestep(3,6,0,12,0,0,1),undefined);
+  assert.equal(vehicleSidestep(0,-6,0,12,0,0,1),undefined);
+  assert.equal(vehicleSidestep(0,6,0,0,0,0,1),undefined);
+});
+
+test('a downtown pavement step cannot launch a car at high frame rates',()=>{
+  for(const hz of [20,60,120]) {
+    let last=getTravelHeight(21.02,13)+.085;
+    let car={y:last,velocity:0};
+    for(let i=1;i<=hz;i++) {
+      const support=getTravelHeight(21.02,13+12*i/hz)+.085;
+      car=surfaceStep(car.y,car.velocity,support,last,1/hz,Math.abs(support-last)>.09);
+      assert.ok(car.grounded);
+      assert.ok(Math.abs(car.velocity)<.01);
+      last=support;
+    }
+  }
+});
+
+test('a blocked sidewalk exit redirects the walker or leaves them in place', async()=>{
+  const { vehicleSidestep }=await import('../src/game/sidewalk.ts');
+  const away=vehicleSidestep(-.02,11,0,14,0,0,1,(x)=>x>0);
+  assert.ok(away.x < -2);
+  assert.equal(vehicleSidestep(0,11,0,14,0,0,1,()=>true),undefined);
+  const turn=vehicleSidestep(8,0,Math.PI/2,12,0,0,1,(x,z)=>z<0);
+  assert.ok(turn.z>2 && Math.abs(turn.x)<.001);
+});

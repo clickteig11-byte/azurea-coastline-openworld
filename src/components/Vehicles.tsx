@@ -2705,7 +2705,10 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       const wave = getWaveHeight(car.x, car.z, t) + simState.tideOffset;
       const afloat = wave - ground > 1.1 && simState.tideOffset - ground > 0.72;
       const support = afloat ? Math.max(ground, wave - 0.92) : ground;
-      const step = surfaceStep(car.y, simState.carVel.y, support, ride.support, dt);
+      const curb = Math.abs(car.x) < 29 && Math.abs(car.z) < 180 &&
+        (Math.abs(car.x)>14 || Math.abs(previous.x)>14) && Math.abs(support-ride.support)>.09;
+      const step = surfaceStep(car.y, simState.carVel.y, support, ride.support, dt, curb);
+      if (curb && ride.grounded && step.grounded) ride.velocity -= (support-ride.support)*4;
       car.y = step.y;
       simState.carVel.y = step.velocity;
       ride.support = support;

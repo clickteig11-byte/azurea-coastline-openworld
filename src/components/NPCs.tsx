@@ -1,5 +1,5 @@
 import { holdGun } from '../game/grip';
-import { passingOffset, glance } from '../game/sidewalk';
+import { passingOffset, glance, vehicleSidestep, stepAside } from '../game/sidewalk';
 import { Cybercab } from './Cybercab';
 import { trafficClock, driveStep, stopDistance, canCross, cab } from '../game/traffic';
 
@@ -1453,7 +1453,9 @@ export function LivingWorldNPCs() {
 
     const focus = cab.state==='riding' ? cab : simState.mode==='CAR' ? simState.carPos : simState.playerPos;
     const threatX=focus.x, threatZ=focus.z;
-    const approachSpeed=cab.state==='riding'?cab.speed:Math.abs(simState.carSpeed);
+    const driving=simState.mode==='CAR'||cab.state==='riding';
+    const vehicleYaw=cab.state==='riding'?cab.yaw:simState.carYaw;
+    const approachSpeed=cab.state==='riding'?cab.speed:simState.carSpeed;
     const camPos = state.camera.position;
 
     const sweep = simState.carSweep;
@@ -1547,7 +1549,7 @@ export function LivingWorldNPCs() {
       const desired = waiting || (cheering && p.junction === undefined) ? 0 : p.speed * speedBoost;
       p.pace = waiting ? 0 : THREE.MathUtils.damp(p.pace??desired,desired,8,dt);
       const walkingSpeed = p.pace;
-      p.phase += dt * walkingSpeed * Math.PI*2 / strideDistance(walkingSpeed);
+
       p.axisPos += p.dir * walkingSpeed * dt;
       if (p.axisPos >= p.maxBound) {
         p.axisPos = p.maxBound;
@@ -1563,13 +1565,22 @@ export function LivingWorldNPCs() {
       const baseZ = alongZ ? p.axisPos : p.laneCoord;
       p.yaw = p.facing ?? (alongZ ? (p.dir > 0 ? 0 : Math.PI) : p.dir * Math.PI / 2);
 
-      // Reactive dodge/sidestep when player's car or player approaches within 8.5m
+      // Check the car corridor and keep reactions on the same level as the player.
       const dxThreat = baseX + p.dodgeX - threatX;
       const dzThreat = baseZ + p.dodgeZ - threatZ;
       const distSq = dxThreat * dxThreat + dzThreat * dzThreat;
-      const driving=simState.mode==='CAR'||cab.state==='riding';
-      const alertRadius=driving ? Math.min(6,1.85+approachSpeed*.21) : 1.1;
-      const attention=!driving && simState.mode==='FOOT' && Math.abs(simState.playerPos.y-3.4)<2.3;
+      const alertRadius=1.1;
+      const surfaceY=distSq<26**2 ? getTravelHeight(baseX,baseZ) : Infinity;
+      const elevationGap=Math.abs(surfaceY-simState.playerPos.y);
+      const escape=driving && elevationGap<1.3
+        ? vehicleSidestep(baseX-threatX,baseZ-threatZ,vehicleYaw,approachSpeed,
+            p.dodgeX,p.dodgeZ,i%2 ? 1 : -1,(x,z)=>{
+              const length=Math.hypot(x,z);
+              if(length<.01) return false;
+              return !!traceWorld(_vecA.set(baseX,surfaceY+.42,baseZ),
+                _vecB.set(x/length,0,z/length),length,.24);
+            }) : undefined;
+      const attention=!driving && simState.mode==='FOOT' && elevationGap<2.3;
       if(distSq>36)p.greeted=false;
       p.greeting=Math.max(0,(p.greeting??0)-dt);
       if(attention && p.activity==='chat' && i%2===0 && !p.greeted && distSq<11 && distSq>1.3){
@@ -1578,7 +1589,11 @@ export function LivingWorldNPCs() {
       }
       if(p.greeting>0)p.yaw=Math.atan2(-dxThreat,-dzThreat);
       p.glance=THREE.MathUtils.damp(p.glance??0,attention?glance(-dxThreat,-dzThreat,p.yaw):0,5,dt);
-      if (!cheering && distSq < alertRadius**2 && distSq > 1e-4) {
+      if (escape) {
+        stepAside(p,escape.x,escape.z,dt,4.5);
+        p.dodgeAlert=THREE.MathUtils.damp(p.dodgeAlert,Math.min(1,Math.abs(approachSpeed)/7),10,dt);
+        p.yaw=Math.atan2(-dxThreat,-dzThreat);
+      } else if (attention && !cheering && distSq < alertRadius**2 && distSq > 1e-4) {
         const dist = Math.sqrt(distSq);
         const urgency = 1 - dist/alertRadius;
         const nx = dxThreat / dist;
@@ -1593,19 +1608,21 @@ export function LivingWorldNPCs() {
         p.dodgeAlert = Math.min(1, p.dodgeAlert + dt * 5.0);
         p.yaw = Math.atan2(nx, nz);
       } else {
-        const decay = Math.max(0, 1 - dt * 2.6);
-        p.dodgeX *= decay;
-        p.dodgeZ *= decay;
+        stepAside(p,0,0,dt,1.9);
         p.dodgeAlert = Math.max(0, p.dodgeAlert - dt * 2.2);
       }
 
+      const moveX=baseX+p.dodgeX-p.x, moveZ=baseZ+p.dodgeZ-p.z;
+      const strideSpeed=Math.min(6.8,Math.hypot(moveX,moveZ)/Math.max(dt,.001));
+      p.phase+=dt*strideSpeed*Math.PI*2/strideDistance(strideSpeed);
+      if(strideSpeed>.4 && (escape || p.dodgeAlert>0 || p.speed===0)) p.yaw=Math.atan2(moveX,moveZ);
       p.x = baseX + p.dodgeX;
       p.z = baseZ + p.dodgeZ;
 
-      if (cheering) p.yaw = watchingFinale ? Math.atan2(-p.x, -827 - p.z) : Math.atan2(threatX - p.x, threatZ - p.z);
+      if (cheering && !escape) p.yaw = watchingFinale ? Math.atan2(-p.x, -827 - p.z) : Math.atan2(threatX - p.x, threatZ - p.z);
       if (!visible) continue;
       const downtown = Math.abs(p.x) <= 21.6 && Math.abs(p.z) < 170;
-      const groundY = getTravelHeight(p.x, p.z) + (downtown ? Math.abs(p.x)>16 ? .18 : .088 : 0);
+      const groundY = getTravelHeight(p.x, p.z) + (downtown && Math.abs(p.x)<=16 ? .088 : 0);
       if (!simState.startMenuOpen) civilianTargets.push({
         x: p.x, y: groundY, z: p.z,
         impact(damage, direction, point) {
@@ -1630,8 +1647,8 @@ export function LivingWorldNPCs() {
         const social = (p.greeting??0) > 0;
         const performance = p.activity==='busker' || p.activity==='fan';
         animateHumanoid(rig, {
-          pedestrian:true, dt:p.animationTime, time: elapsed + i * 0.57, phase: p.phase, speed: walkingSpeed,
-          emote: cheering || performance ? 1 : social ? .56 : 0,
+          pedestrian:true, dt:p.animationTime, time: elapsed + i * 0.57, phase: p.phase, speed: strideSpeed,
+          emote: escape ? 0 : cheering || performance ? 1 : social ? .56 : 0,
           emoteStyle: watchingFinale ? 'FLEX' : p.activity==='busker' ? 'DANCE' : p.activity==='fan' ? 'APPLAUSE' : 'WAVE',
           lookYaw: p.glance + p.dodgeAlert * 0.45, lateral: p.dodgeAlert * 0.35 + p.passing*.28,
         });

@@ -1,7 +1,12 @@
 import * as THREE from 'three';
 
-export function surfaceStep(y: number, velocity: number, support: number, lastSupport: number, dt: number) {
+export function surfaceStep(y: number, velocity: number, support: number, lastSupport: number, dt: number, curb = false) {
   const grounded = Math.abs(y - lastSupport) <= 0.055;
+  // A raised pavement is a wheel step. Its height divided by frame time
+  // would otherwise become a spurious vertical launch velocity.
+  if (curb && grounded && Math.abs(velocity)<1 && Math.abs(support-lastSupport)<=.23) {
+    return {y:support, velocity:0, grounded:true, impact:0};
+  }
   const grade = (support - lastSupport) / Math.max(dt, 0.001);
   const fall = Math.max(-56, velocity - 18 * dt);
   const predicted = y + (velocity + fall) * dt * 0.5;
