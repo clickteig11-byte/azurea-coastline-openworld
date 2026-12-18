@@ -34,7 +34,7 @@ export function makeGlove(side: -1 | 1) {
 const up=new T.Vector3(0,1,0), direction=new T.Vector3();
 const pickRotation=new T.Euler(0,0,-.12);
 
-export function fitViewArm(hand:T.Object3D, sleeve:T.Object3D, side:-1|1, index:number, pick:T.Object3D|null) {
+export function fitViewArm(hand:T.Object3D, sleeve:T.Object3D, side:-1|1, index:number, pick:T.Object3D|null, reload=0) {
   const [rearZ,rearY,frontZ,frontY]=weaponGrips[index]??weaponGrips[0];
   if(pick) {
     hand.position.set(0,side===1?-.19:.09,0).applyEuler(pickRotation)
@@ -44,6 +44,14 @@ export function fitViewArm(hand:T.Object3D, sleeve:T.Object3D, side:-1|1, index:
   } else {
     hand.position.set(0,side===1?rearY:frontY,side===1?-rearZ:-frontZ);
     hand.rotation.set(side===1?0:-Math.PI/2,0,0);
+    // Release the fore-end, reach below the receiver, then regrip.
+    if(side===-1 && reload>0) {
+      const arc = Math.sin(Math.PI*reload);
+      hand.position.x = -.038*reload - .085*arc;
+      hand.position.y += (rearY-.058-frontY)*reload - .12*arc;
+      hand.position.z += (frontZ-rearZ-.105)*reload;
+      hand.rotation.x += 1.35*reload;
+    }
   }
   hand.scale.setScalar(pick ? .81 : 1);
   sleeve.position.set(.043*side,-.015,.034).applyQuaternion(hand.quaternion).add(hand.position);

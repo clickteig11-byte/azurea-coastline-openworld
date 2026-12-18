@@ -1247,13 +1247,15 @@ export function HUD({ hud, onSelectMode }: Props) {
 
       <button
         type="button"
-        aria-label={`Fire weapon • ${currentAmmo} of ${maxAmmo} rounds`}
+        disabled={Boolean(hud.reloadLeft)}
+        title="Fire · L to reload"
+        aria-label={hud.reloadLeft ? 'Reloading' : `Fire weapon • ${currentAmmo} of ${maxAmmo} rounds`}
         onClick={() => window.dispatchEvent(new CustomEvent('fire-weapon'))}
         className={`shrink-0 rounded-xl bg-white/10 px-2 py-1 font-medium tabular-nums text-white transition hover:bg-white/20 ${
           compact ? 'text-[10px]' : 'px-2.5 text-xs'
         }`}
       >
-        {currentAmmo}/{maxAmmo}
+        {hud.reloadLeft ? `Reload ${hud.reloadLeft.toFixed(1)}s` : `${currentAmmo}/${maxAmmo}`}
       </button>
     </>
   );

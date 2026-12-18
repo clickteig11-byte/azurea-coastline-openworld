@@ -72,3 +72,8 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 - At x=18 z=26 facing +Z the M4 stock obscured the target when aiming. The camera now offsets each weapon by its grounded model height. Check the sightline again if the GLBs or view scale change.
 - First-person gloves share the five third-person grip profiles. The tool uses its own shaft angle. Gloves are fixed curled poses. Next check reloads, weapon swaps and the swing at ultrawide and portrait aspect ratios. Measure frame time on hardware before increasing detail.
 - Reproduce with /workspace/work/fp.json and gripRun using cameraView=1 in the capture harness. Compare fpsA and fpsC. The normal game camera runs when the view entry is null.
+
+### Magazine handling and draw transitions
+- L reloads a partial magazine. Empty weapons reload automatically in 1.08–1.65 simulation seconds. Q lowers the outgoing item before switching models halfway through a 260 ms draw. A swap interrupts the reload and keeps each slot's rounds. R still spins roulette or rotates a build piece.
+- Check Downtown at x=18 z=26 and the rental dock at x=110 z=324. Compare /workspace/work/reloadA and reloadC. Fire the last round, wait for the counter to reach full, then press Q. Use simulation time when replaying on a software renderer.
+- The support hand reaches toward the receiver in first person. Separate detachable magazines and individual finger movement remain open. Test mobile controls and third-person reload poses across outfits next.

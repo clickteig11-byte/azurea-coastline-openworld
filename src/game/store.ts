@@ -1,3 +1,4 @@
+import { newMagazines } from './magazine';
 import type { CoastalScope, FinaleState, RelicId, SkyCombo, ZiplineId } from './worldActivities';
 import * as THREE from 'three';
 import { AIM_MODES, RETICLES, type AimMode, type Reticle } from './aim';
@@ -942,6 +943,7 @@ export interface GameHudSnapshot {
   activeWeaponIdx?: number;
   weaponName?: string;
   weaponRarity?: string;
+  reloadLeft?: number;
   ammo?: number;
   maxAmmo?: number;
   playerHp?: number;
@@ -1171,6 +1173,7 @@ export const simState = {
   brResult: null as null | "WON" | "OUT",
   botImpactCooldown: 0,
   parachuting: false,
+  ...newMagazines(WEAPON_SPECS),
   activeWeaponIdx: 0,
   ammo: 30,
   maxAmmo: 30,

@@ -1,3 +1,4 @@
+import { equip } from '../game/magazine';
 import { roadEVs, launches } from '../game/extendedFleet';
 import { SUNBURST_RELICS, ZIPLINES } from '../game/worldActivities';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -416,9 +417,7 @@ export function Lobby({
     const normalized = ((idx % len) + len) % len;
     const spec = WEAPON_SPECS[normalized];
     if (!spec) return;
-    simState.activeWeaponIdx = normalized;
-    simState.ammo = spec.clipSize;
-    simState.maxAmmo = spec.clipSize;
+    equip(simState, normalized, false);
     if (focusCamera) setCameraFocus('ARSENAL');
     setFleetTick((n) => n + 1);
   };

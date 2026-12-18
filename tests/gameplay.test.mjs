@@ -1600,3 +1600,81 @@ test('first-person hands stay on the angled tool shaft', async () => {
     assert.ok(local.distanceTo(new Vector3(0,side === 1 ? -.19 : .09,0)) < 1e-6);
   }
 });
+
+const mags = await import('../src/game/magazine.ts');
+function kit() {
+  return { ...mags.newMagazines([30,8,5,100,4].map(clipSize => ({clipSize}))),
+    ammo: 30, maxAmmo: 30, activeWeaponIdx: 0 };
+}
+
+test('last shot starts one timed refill and held fire cannot bypass it', () => {
+  for (let slot=0; slot<5; slot++) {
+    const s=kit();
+    mags.equip(s,slot,false);
+    s.ammo=1;
+    assert.ok(mags.consumeRound(s));
+    assert.equal(s.ammo,0);
+    const half=s.reloadLeft/2;
+    mags.tickMagazine(s,half);
+    assert.equal(mags.reloadPose(s),1);
+    assert.equal(mags.consumeRound(s),false);
+    mags.tickMagazine(s,half);
+    assert.equal(s.ammo,s.maxAmmo);
+    assert.equal(mags.reloadPose(s),0);
+  }
+});
+
+test('swapping interrupts a reload and preserves rounds across rapid cycling', () => {
+  const s=kit();
+  mags.consumeRound(s);
+  mags.startReload(s);
+  mags.equip(s,0);
+  assert.equal(s.ammo,29);
+  assert.ok(s.reloadLeft);
+  mags.equip(s,1);
+  assert.equal(s.reloadLeft,0);
+  assert.equal(mags.visibleSlot(s),0);
+  mags.tickMagazine(s,.05);
+  mags.equip(s,2);
+  assert.equal(mags.visibleSlot(s),0);
+  assert.equal(mags.consumeRound(s),false);
+  mags.tickMagazine(s,mags.DRAW_TIME/2);
+  assert.equal(mags.visibleSlot(s),2);
+  assert.equal(mags.drawPose(s),1);
+  mags.tickMagazine(s,mags.DRAW_TIME/2);
+  assert.ok(mags.consumeRound(s));
+  mags.equip(s,0);
+  assert.equal(s.ammo,29);
+  mags.equip(s,2);
+  assert.equal(s.ammo,4);
+});
+
+test('return to empty magazine resumes reload and a full pickup clears the timer', () => {
+  const s=kit();
+  s.ammo=1;
+  mags.consumeRound(s);
+  mags.equip(s,1);
+  mags.equip(s,0);
+  mags.tickMagazine(s,.3);
+  assert.equal(s.ammo,0);
+  assert.ok(s.reloadLeft>0);
+  s.ammo=s.maxAmmo;
+  mags.tickMagazine(s,.01);
+  assert.equal(s.reloadLeft,0);
+  assert.ok(mags.consumeRound(s));
+});
+
+test('the support hand reaches under the receiver and returns to its original grip',async()=>{
+  const { fitViewArm }=await import('../src/game/viewHands.ts');
+  const hand=new Group(), arm=new Group();
+  for(let i=0;i<5;i++){
+    fitViewArm(hand,arm,-1,i,null);
+    const rest=hand.position.clone();
+    fitViewArm(hand,arm,-1,i,null,.5);
+    assert.ok(hand.position.x<-.08 && hand.position.y<rest.y);
+    fitViewArm(hand,arm,-1,i,null,1);
+    assert.ok(arm.localToWorld(new Vector3(0,1,0)).distanceTo(new Vector3(-.4,-.27,.74))<1e-6);
+    fitViewArm(hand,arm,-1,i,null,0);
+    assert.ok(rest.distanceTo(hand.position)<1e-6);
+  }
+});

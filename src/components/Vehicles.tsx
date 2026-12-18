@@ -1,3 +1,4 @@
+import { newMagazines, consumeRound, drawPose, equip, reloadPose, startReload, tickMagazine, visibleSlot } from '../game/magazine';
 import { fitViewArm, makeGlove, makeSleeve, viewDrop } from '../game/viewHands';
 import { holdGun, holdBars, holdPick } from '../game/grip';
 import { trafficContact } from '../game/vehicleContact';
@@ -173,6 +174,9 @@ export function triggerBattleRoyaleDrop() {
     simState.eliminations = 0;
     simState.aliveCount = simState.botTargets.length + 1;
     simState.brRound++;
+    Object.assign(simState, newMagazines(WEAPON_SPECS));
+    simState.ammo = simState.maxAmmo = WEAPON_SPECS[simState.activeWeaponIdx].clipSize;
+    simState.shotCooldown = simState.firingTimer = 0;
     simState.brResult = null;
     simState.botImpactCooldown = 0;
     simState.lootCrates.forEach((crate) => { crate.opened = false; });
@@ -687,17 +691,8 @@ export function VehicleDirector({ onHudUpdate }: Props) {
 
   const selectWeaponSlot = (idx: number) => {
     const safeIdx = ((idx % WEAPON_SPECS.length) + WEAPON_SPECS.length) % WEAPON_SPECS.length;
-    simState.activeWeaponIdx = safeIdx;
+    equip(simState, safeIdx);
     simState.weaponSelectUntil = coastalNow() + 2.2;
-    const spec = WEAPON_SPECS[safeIdx];
-    simState.ammo = spec.clipSize;
-    simState.maxAmmo = spec.clipSize;
-    weaponMeshesRef.current.forEach((m, i) => {
-      if (m) m.visible = i === safeIdx;
-    });
-    carWeaponMeshesRef.current.forEach((m, i) => {
-      if (m) m.visible = i === safeIdx;
-    });
   };
 
   const aimAt = (limit: number) => {
@@ -741,9 +736,9 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       return;
     }
     const spec = WEAPON_SPECS[simState.activeWeaponIdx] ?? WEAPON_SPECS[0];
+    if (!consumeRound(simState)) return;
     simState.shotCooldown = spec.fireRate;
     simState.firingTimer = 0.13;
-    simState.ammo = simState.ammo > 1 ? simState.ammo - 1 : spec.clipSize;
     soundEngine.playGunshot(spec.id);
     const muzzle = new THREE.Vector3();
     const gunObj =
@@ -1076,6 +1071,8 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         construction.pickaxe = false;
         selectWeaponSlot(simState.activeWeaponIdx + 1);
         window.dispatchEvent(new CustomEvent('hud-sync'));
+      } else if (e.code === 'KeyL' && !e.repeat && !construction.active && !construction.pickaxe) {
+        startReload(simState);
       } else if (e.code === 'KeyH' && !e.repeat) {
         repairVehicle();
       } else if (e.code === 'KeyT' && !e.repeat && simState.mode === 'FOOT') {
@@ -2123,6 +2120,10 @@ export function VehicleDirector({ onHudUpdate }: Props) {
     const isStartMenuOpen = Boolean(s.startMenuOpen);
     const isMenuOpen = Boolean(s.customizerOpen || s.startMenuOpen || simState.controlsOpen ||
       simState.gameMode === 'BATTLE_ROYALE' && simState.brResult === 'OUT');
+    if (!isMenuOpen) tickMagazine(simState, dt);
+    const heldSlot = visibleSlot(simState);
+    const reload = reloadPose(simState);
+    const draw = drawPose(simState);
     const ctrl = simState.controlSettings;
     const steerSens = ctrl?.steeringSensitivity ?? 1.0;
     const throttleSens = ctrl?.throttleSensitivity ?? 1.0;
@@ -2187,7 +2188,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       const player = simState.playerPos;
       previous.copy(player);
       footStart.current.copy(player);
-      const aim = !isCustomizerOpen && !hanging && !scoped && !simState.activeRide && (simState.cameraView === 1 || aiming.ads || construction.pickaxe || construction.active || simState.firingTimer > 0 ||
+      const aim = !isCustomizerOpen && !hanging && !scoped && !simState.activeRide && (simState.cameraView === 1 || aiming.ads || construction.pickaxe || construction.active || simState.reloadLeft > 0 || simState.firingTimer > 0 ||
         simState.gameMode === 'BATTLE_ROYALE' && !simState.gliding && !simState.parachuting);
       const motion = footMotion.current;
       const velocity = simState.playerVel;
@@ -3105,13 +3106,13 @@ export function VehicleDirector({ onHudUpdate }: Props) {
           !footMotion.current.swim &&
           !simState.gliding &&
           !simState.parachuting &&
-          (aiming.ads ||
+          (simState.reloadLeft > 0 || aiming.ads ||
             mouseOrbitRef.current !== null ||
             simState.firingTimer > 0 ||
             simState.gameMode === 'BATTLE_ROYALE'));
       weaponMountRef.current.position.set(-0.13, 1.23, 0.42 + (isStartMenuOpen ? 0 : recoilOffset));
       if (weaponMountRef.current.visible && heldRig && !showLobbyWeapon) {
-        const tip=holdGun(heldRig,weaponMountRef.current,simState.activeWeaponIdx,simState.orbitPitch,
+        const tip=holdGun(heldRig,weaponMountRef.current,heldSlot,simState.orbitPitch + draw*.85 - reload*.28,
           -recoilOffset/.055,Math.max(.25,heldRig.aim));
         if (tip) muzzlePoint.current.copy(tip);
       } else weaponMountRef.current.rotation.x=0;
@@ -3124,10 +3125,10 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       carWeaponMountRef.current.position.set(0, 1.38, 0.15 + recoilOffset);
     }
     weaponMeshesRef.current.forEach((m, idx) => {
-      if (m) m.visible = idx === simState.activeWeaponIdx;
+      if (m) m.visible = idx === heldSlot;
     });
     carWeaponMeshesRef.current.forEach((m, idx) => {
-      if (m) m.visible = idx === simState.activeWeaponIdx;
+      if (m) m.visible = idx === heldSlot;
     });
 
     // Ballistic Laser/Tracer Bolt, Muzzle Flash Star & Impact Blast Sphere
@@ -3703,7 +3704,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       const carSlipCam = simState.mode === 'CAR' ? suspension.current.slip * 0.55 : 0;
       const yaw = (ferris ? (first ? -1 : 1) * Math.PI / 2 : activeYaw) - carSlipCam + orbit.yaw - (simState.mode === 'PLANE' ? simState.planeRoll * 0.27 : 0);
       const inFlight = simState.mode === 'PLANE';
-      const aim = !hanging && aiming.ads && !construction.active && !construction.pickaxe;
+      const aim = !hanging && !simState.reloadLeft && !simState.drawLeft && aiming.ads && !construction.active && !construction.pickaxe;
       cameraBlend.current = THREE.MathUtils.damp(cameraBlend.current, first ? 1 : 0, 15, dt);
       adsBlend.current = THREE.MathUtils.damp(adsBlend.current, aim ? 1 : 0, 14, dt);
       state.camera.near = first ? 0.035 : 0.22;
@@ -3844,7 +3845,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       viewRoot.visible = !isMenuOpen && !scoped && !hanging && simState.cameraView === 1 && simState.mode === 'FOOT' && !simState.activeRide &&
         !footMotion.current.swim && !simState.parachuting && !simState.gliding && !construction.active;
       if (viewRoot.visible) {
-        const weapon = weaponMeshesRef.current[simState.activeWeaponIdx];
+        const weapon = weaponMeshesRef.current[heldSlot];
         if (viewWeapon.current && weapon !== clonedWeapon.current) {
           clonedWeapon.current = weapon ?? null;
           viewWeapon.current.clear();
@@ -3864,16 +3865,19 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         const handsVisible = Boolean(tool || weapon);
         if (gloveL.current && gloveR.current && armL.current && armR.current) {
           gloveL.current.visible = gloveR.current.visible = armL.current.visible = armR.current.visible = handsVisible;
-          fitViewArm(gloveL.current,armL.current,-1,simState.activeWeaponIdx,tool);
-          fitViewArm(gloveR.current,armR.current,1,simState.activeWeaponIdx,tool);
+          fitViewArm(gloveL.current,armL.current,-1,heldSlot,tool,reload);
+          fitViewArm(gloveR.current,armR.current,1,heldSlot,tool);
         }
-        const drop = tool ? .135 : viewDrop(weaponHeight.current, aim);
-        viewRoot.position.set((tool ? .155 : .192) * (1 - aim) + Math.sin(stride * 0.5) * 0.014 * bob,
+        const service = tool ? 0 : reload;
+        const lower = tool ? 0 : draw;
+        const drop = tool ? .135 : viewDrop(weaponHeight.current, aim) + lower*.56 - service*.07;
+        viewRoot.position.set((tool ? .155 : .192) * (1 - aim) - service*.095 + Math.sin(stride * 0.5) * 0.014 * bob,
           -drop - Math.abs(Math.cos(stride)) * 0.018 * bob, -0.61 + recoil * 0.045);
         viewRoot.position.applyQuaternion(state.camera.quaternion).add(state.camera.position);
         viewRoot.quaternion.copy(state.camera.quaternion);
-        viewRoot.rotateX(recoil * 0.058 - swing * 0.63);
-        viewRoot.rotateZ(Math.sin(stride * 0.5) * bob * 0.021 + swing * 0.14);
+        viewRoot.rotateY(service*.56);
+        viewRoot.rotateX(recoil * 0.058 - swing * 0.63 + service*.32 - lower*.51);
+        viewRoot.rotateZ(Math.sin(stride * 0.5) * bob * 0.021 + swing * 0.14 + service*.74 - lower*.28);
         if (viewWeapon.current) viewWeapon.current.visible = !construction.pickaxe;
         if (viewPick.current) viewPick.current.visible = construction.pickaxe;
       }
@@ -3933,7 +3937,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         coastalPrompt: coastalPlay ? coastalPrompt() : undefined,
         scopeName: scoped?.site.name,
         ziplining: hanging,
-        loadoutExpanded: now < simState.weaponSelectUntil,
+        loadoutExpanded: simState.reloadLeft > 0 || now < simState.weaponSelectUntil,
         fps: currentFps.current,
         gliding: simState.gliding,
         activeCheckpoint: simState.activeCheckpoint,
@@ -3949,6 +3953,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         activeWeaponIdx: simState.activeWeaponIdx,
         weaponName: spec.name,
         weaponRarity: spec.rarity,
+        reloadLeft: simState.reloadLeft,
         ammo: simState.ammo,
         maxAmmo: simState.maxAmmo,
         playerHp: simState.playerHp,
