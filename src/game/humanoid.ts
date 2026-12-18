@@ -556,7 +556,7 @@ export function animateHumanoid(rig: HumanoidRig, motion: Pose) {
   }
 
   // Smooth state transitions
-  rig.gait = THREE.MathUtils.damp(rig.gait, swimming ? 0 : THREE.MathUtils.clamp(speed / 2.25, 0, 1), 13, dt);
+  rig.gait = THREE.MathUtils.damp(rig.gait, swimming ? 0 : THREE.MathUtils.smoothstep(speed, .055, 1.42), 13, dt);
   rig.aim = THREE.MathUtils.damp(rig.aim, swimming ? 0 : aim, aim > rig.aim ? 22 : 10, dt);
   rig.air = THREE.MathUtils.damp(rig.air, airborne && !swimming ? 1 : 0, 15, dt);
   rig.swim = THREE.MathUtils.damp(rig.swim, swimming ? 1 : 0, swimming ? 8.5 : 10, dt);
@@ -572,7 +572,9 @@ export function animateHumanoid(rig: HumanoidRig, motion: Pose) {
   rig.freestyle = THREE.MathUtils.damp(rig.freestyle, freestyleTarget, freestyleTarget > rig.freestyle ? 6.5 : 8.5, dt);
 
   const canEmote = emote > 0 && rig.gait < 0.15 && !airborne && !swimming;
-  if (canEmote) {
+  // Continue the current gesture through its release, including interruptions.
+  // Resetting the phase on the first idle frame makes the wrist pop.
+  if (canEmote || rig.emoteBlend > .004) {
     rig.emoteElapsed += dt;
   } else if (emote <= 0) {
     rig.emoteElapsed = 0;
@@ -647,8 +649,9 @@ export function animateHumanoid(rig: HumanoidRig, motion: Pose) {
     rig.mixer.update(dt);
   }
 
-  const authored = !animated || center > 0.13;
-  const baseBlend = authored ? response * (1 - rig.swim) : 0;
+  // Blend lateral locomotion continuously. An animated rig used to switch
+  // abruptly to a frame-rate-dependent procedural pose at 13% steering.
+  const baseBlend = (animated ? THREE.MathUtils.smoothstep(center,.08,.68) : response) * (1 - rig.swim);
   const landComp = landing * (1 - rig.swim);
   const overlay = Math.max(baseBlend, rig.air, landComp * 0.92, procEmoteWeight);
   const stride = rig.gait * (0.44 + run * 0.28 + sprint * 0.14) * groundBlend;
@@ -1081,7 +1084,7 @@ export function animateHumanoid(rig: HumanoidRig, motion: Pose) {
 
   const bob = ground
     ? (-0.044 - run * 0.085 - sprint * 0.035) * rig.gait + Math.abs(sway) * (0.028 + sprint * 0.018) * rig.gait + breath * 0.005 * idleStance
-    : (animated && !authored ? 0 : Math.abs(sway) * stride * 0.06 + breath * 0.005 * idleStance);
+    : (animated ? baseBlend : 1) * (Math.abs(sway) * stride * 0.06 + breath * 0.005 * idleStance);
   rig.wrapper.position.y = THREE.MathUtils.damp(
     rig.wrapper.position.y,
     bob * (1 - swimmingBlend) - landComp * 0.17 + swimYOffset + emoteDrop,

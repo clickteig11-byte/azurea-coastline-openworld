@@ -361,11 +361,11 @@ export const waterFragmentShader = /* glsl */ `
     float absSin = abs(sin(angle));
     float airport = (angle + 0.82) / 0.45;
     float rawR = 228.0 + 52.0 * pow(absSin, 1.85)
-      + 16.0 * exp(-pow((angle - 1.62) / 0.52, 2.0))
-      + 15.0 * exp(-pow((angle - 2.34) / 0.44, 2.0))
-      + 18.0 * exp(-pow((angle - 0.78) / 0.44, 2.0))
-      + 18.0 * exp(-pow((angle + 1.88) / 0.52, 2.0))
-      + 14.0 * exp(-pow((angle + 2.42) / 0.42, 2.0))
+      + 16.0 * exp(-pow(abs((angle - 1.62) / 0.52), 2.0))
+      + 15.0 * exp(-pow(abs((angle - 2.34) / 0.44), 2.0))
+      + 18.0 * exp(-pow(abs((angle - 0.78) / 0.44), 2.0))
+      + 18.0 * exp(-pow(abs((angle + 1.88) / 0.52), 2.0))
+      + 14.0 * exp(-pow(abs((angle + 2.42) / 0.42), 2.0))
       + 50.0 * exp(-airport * airport);
     float roadRadius = rawR - 23.0 * pow(max(0.0, -cos(angle)), 14.0);
     float northFac = pow(max(0.0, -cos(angle)), 10.0);
@@ -450,14 +450,17 @@ export const waterFragmentShader = /* glsl */ `
     // Multi-Lobe GGX Microfacet Solar Specular Path + Crisp Dancing Diamond Glints
     vec3 halfSun = normalize(viewDir + sunN);
     float ndh = max(dot(n, halfSun), 0.0);
-    float rough = mix(0.18, 0.048, detail);
+    // Widen glints where several chop normals share a pixel.
+    vec3 slopeX = dFdx(n), slopeY = dFdy(n);
+    float variance = min(.038, .18 * (dot(slopeX,slopeX) + dot(slopeY,slopeY)));
+    float rough = sqrt(pow(mix(0.18, 0.048, detail),2.) + variance);
     float a2 = rough * rough * rough * rough;
     float denom = ndh * ndh * (a2 - 1.0) + 1.0;
     float ggxSpec = a2 / max(3.14159 * denom * denom, 1e-4);
     float solarPath = pow(max(dot(reflected, sunN), 0.0), 22.0);
-    float tightGlint = pow(ndh, 340.0) * 1.45 * detail;
+    float tightGlint = pow(ndh, 340.0 / (1. + 64. * variance)) * 1.45 * detail / (1. + 64. * variance);
     float sparkleMask = smoothstep(0.64, 0.94, windMicro);
-    float diamondSparkle = smoothstep(0.9960, 0.9995, ndh) * (2.0 + 2.4 * sparkleMask) * microDetail;
+    float diamondSparkle = smoothstep(0.9960, 0.9995, ndh) * (2.0 + 2.4 * sparkleMask) * microDetail / (1. + 120. * variance);
 
     // Bridge & Pier Soft Ocean Shadows
     vec2 crossing = p + sunN.xz * 13.0;
@@ -866,8 +869,8 @@ export const terrainFragmentShader = /* glsl */ `
       asphaltBase = mix(asphaltBase, vec3(0.155, 0.168, 0.188), tarSeam * 0.65);
 
       // Subtle wheel-track wear lanes
-      float wearTrack1 = exp(-pow((abs(p.x) - 4.5) / 2.0, 2.0));
-      float wearTrack2 = exp(-pow((abs(p.x) - 12.5) / 2.0, 2.0));
+      float wearTrack1 = exp(-pow(abs((abs(p.x) - 4.5) / 2.0), 2.0));
+      float wearTrack2 = exp(-pow(abs((abs(p.x) - 12.5) / 2.0), 2.0));
       float tireWear = clamp(wearTrack1 + wearTrack2, 0.0, 1.0) * (onGrandCentral ? 1.0 : 0.35);
       asphaltBase = mix(asphaltBase, vec3(0.215, 0.230, 0.256), tireWear * 0.42);
 

@@ -91,3 +91,7 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 ### Downtown pedestrian clearance
 - Reproduce at x=21.02 z=3 yaw 0, starting at 14 m/s. Compare /workspace/work/dodgeA and dodgeC with dodgeCapture.tsx. At z=16.4 the car now follows pavement at y=3.465. The old curb impulse put it at y=4.60. Both people at z=15.28 and 16.72 step to x=18.97 clear of the palm and car.
 - Pedestrians predict straight-line travel for the player car and occupied cab. Test a drifting approach and crowded crosswalk next. They can still be struck with too little warning or both exits blocked. Check hardware performance near a crowd.
+
+### Pose transitions and coastal rendering
+- Walk slowly, ease into a strafe, then release a wave. Check the wrist through the fade and watch for sliding at a walking pace. Regression coverage samples gait at 30, 60 and 120 Hz.
+- Compare street shadows in Quality and Performance. The close contact pass uses screen depth, so offscreen objects cannot cast that extra detail. Check GPU frame time at 1080p and glints at grazing angles over the marina on hardware.

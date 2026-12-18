@@ -32,6 +32,7 @@ varying vec2 vUv;
 uniform sampler2D image,depthMap,glow;
 uniform vec2 pixel,clipRange;
 uniform float focal;
+uniform vec3 lightView;
 float viewZ(vec2 uv){
   float n=clipRange.x,f=clipRange.y;
   return n*f/(f-texture2D(depthMap,uv).x*(f-n));
@@ -56,7 +57,25 @@ float contacts(){
     shadow+=max(0.,h-.12);
     dir=mat2(.362,.932,-.932,.362)*dir;
   }
-  return 1.-min(.53,shadow*.106)*(1.-smoothstep(34.,100.,z));
+  float shade=min(.55,shadow*.115)*(1.-smoothstep(34.,100.,z));
+  // Resolve short shadows from feet, tires, railings and street furniture.
+  // March toward the actual sun in view space, rejecting off-screen samples.
+  if(z<36. && lightView.y>0.04){
+    float block=0.;
+    vec2 ray=(vUv-.5)/(pixel*focal);
+    for(int j=1;j<=8;j++){
+      float a=float(j)/8.;
+      float travel=.028+a*a*.96;
+      float depth=z-lightView.z*travel;
+      if(depth<.08) break;
+      vec2 uv=.5+pixel*focal*(ray*z+lightView.xy*travel)/depth;
+      if(any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.))))break;
+      float gap=depth-viewZ(uv);
+      block=max(block,smoothstep(.018,.055,gap)*(1.-smoothstep(.15,.47,gap))*(1.-a*.65));
+    }
+    shade+=block*.34*(1.-smoothstep(14.,36.,z));
+  }
+  return 1.-min(.68,shade);
 }
 float luma(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
 void main(){
@@ -68,7 +87,7 @@ void main(){
   // Only filter along high-contrast edges.
   float dx=abs(luma(r-l)),dy=abs(luma(t-b));
   vec3 tangent=dx>dy?t+b:l+r;
-  c=mix(c,tangent*.5,.23*smoothstep(.12,.5,(dx+dy)/(.2+luma(c))));
+  c=mix(c,tangent*.5,.38*smoothstep(.12,.5,(dx+dy)/(.2+luma(c))));
   vec3 halo=texture2D(glow,vUv).rgb*.2;
   for(int i=0;i<8;i++){
     float a=float(i)*2.39996;
@@ -83,7 +102,8 @@ void main(){
   #include <tonemapping_fragment>
   vec3 rgb=gl_FragColor.rgb;
   float y=luma(rgb);
-  rgb=mix(vec3(y),rgb,1.045);
+  rgb=mix(vec3(y),rgb,1.02-.17*smoothstep(.52,1.,y));
+  rgb+=vec3(.035,.011,-.021)*y*(1.-y);
   rgb+=rgb*(1.-rgb)*(rgb-.44)*.39;
   rgb+=vec3(-.014,.004,.017)*(1.-y)*smoothstep(.0,.1,y);
   gl_FragColor.rgb=clamp(rgb,0.,1.);
@@ -98,7 +118,7 @@ export function createCoastCamera(){
   const glow=new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,depthBuffer:false});
   const uniforms={
     image:{value:sceneColor.texture},depthMap:{value:sceneColor.depthTexture},glow:{value:glow.texture},
-    pixel:{value:new THREE.Vector2()},clipRange:{value:new THREE.Vector2()},focal:{value:1}
+    lightView:{value:new THREE.Vector3()},pixel:{value:new THREE.Vector2()},clipRange:{value:new THREE.Vector2()},focal:{value:1}
   };
   const make=(fragmentShader:string)=>new THREE.ShaderMaterial({
     vertexShader,fragmentShader,uniforms,depthTest:false,depthWrite:false
@@ -124,6 +144,10 @@ export function createCoastCamera(){
       uniforms.pixel.value.set(1/w,1/h);
       uniforms.clipRange.value.set(eye.near,eye.far);
       uniforms.focal.value=h*.5*eye.projectionMatrix.elements[5];
+      const sun=scene.children.find(o=>o instanceof THREE.DirectionalLight && o.castShadow);
+      eye.updateMatrixWorld();
+      if(sun instanceof THREE.DirectionalLight)
+        uniforms.lightView.value.subVectors(sun.position,sun.target.position).transformDirection(eye.matrixWorldInverse);
       gl.setRenderTarget(sceneColor);
       gl.render(scene,eye);
       gl.setRenderTarget(glow);

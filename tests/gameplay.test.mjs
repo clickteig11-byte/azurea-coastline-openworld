@@ -364,10 +364,28 @@ test('Grand Prix final-sector progress stays bounded and humanoid emote blends s
   }
   assert.ok(rig.emoteBlend > 0.5);
   assert.ok(rig.joints.RightArm.bone.quaternion.angleTo(restRight) > 0.4);
+  const phaseAtRelease = rig.emoteElapsed;
   for (let i = 0; i < 45; i++) {
     animateHumanoid(rig, { dt: 1 / 60, time: 1 + i / 60, phase: 0, speed: 0, emote: 0 });
+    if (i === 0) assert.ok(rig.emoteElapsed > phaseAtRelease);
   }
   assert.ok(rig.emoteBlend < 0.02);
+});
+
+test('pedestrian gait settles into a full walk and ignores stationary jitter at different frame rates', async () => {
+  const { Group } = await import('three');
+  const { createHumanoidRig, animateHumanoid } = await import('../src/game/humanoid.ts');
+  for (const fps of [30, 60, 120]) {
+    const wrapper = new Group();
+    const model = new Group();
+    wrapper.add(model);
+    const rig = createHumanoidRig(wrapper, model);
+    for (let i = 0; i < fps * 2; i++) {
+      animateHumanoid(rig, { dt: 1 / fps, time: i / fps, phase: i * 5 / fps, speed: i < fps ? 1.35 : 0.035 });
+      if (i === fps - 1) assert.ok(rig.gait > 0.98);
+    }
+    assert.ok(rig.gait < 0.001);
+  }
 });
 
 test('4-point hull buoyancy, chassis weight transfer, and welded character normals behave physically', async () => {
