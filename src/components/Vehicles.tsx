@@ -2,7 +2,7 @@ import { EnginePlume } from './EnginePlume';
 import { serviceVehicle } from '../game/service';
 import { newMagazines, consumeRound, drawPose, equip, reloadPose, startReload, tickMagazine, visibleSlot } from '../game/magazine';
 import { fitViewArm, makeGlove, makeSleeve, viewDrop } from '../game/viewHands';
-import { holdGun, holdBars, holdPick } from '../game/grip';
+import { fishingGrip, holdRod, holdGun, holdBars, holdPick } from '../game/grip';
 import { trafficContact } from '../game/vehicleContact';
 import { electricVehicle, fleet, dentPanel, restorePanels } from '../game/electricFleet';
 import { roadEVs, launches, launchModel } from '../game/extendedFleet';
@@ -716,6 +716,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
   };
 
   const fireActiveWeapon = () => {
+    if (simState.mode === 'FOOT' && fishingGrip.mount) return;
     const foot = simState.mode === 'FOOT';
     if (!aiming.ready || simState.coastal.scope || simState.coastal.zipline || simState.activeRide || simState.shotCooldown > 0 || simState.startMenuOpen || simState.customizerOpen || simState.controlsOpen ||
         foot && (footMotion.current.swim || simState.parachuting || simState.gliding) ||
@@ -2409,6 +2410,9 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       }
 
       activePos = simState.playerPos;
+      if (fishingGrip.mount && !hanging && !simState.activeRide) {
+        simState.playerYaw = fishingGrip.yaw;
+      }
       activeYaw = simState.playerYaw;
       if (simState.lobbyEmoteTimer > 0) {
         simState.lobbyEmoteTimer = Math.max(0, simState.lobbyEmoteTimer - dt);
@@ -3091,10 +3095,12 @@ export function VehicleDirector({ onHudUpdate }: Props) {
     const heldRig = simState.mode==='FOOT' || showLobbyWeapon ?
       [rpmRigRef.current, michelleRigRef.current, soldierRigRef.current, ...coastalRigs.current.values()]
         .find(character=>character?.wrapper.visible) : undefined;
+    const rod = !isStartMenuOpen && simState.mode === 'FOOT' ? fishingGrip.mount : null;
+    if (rod && heldRig) holdRod(heldRig, rod, fishingGrip.weight);
     if (weaponMountRef.current) {
       weaponMountRef.current.visible =
         showLobbyWeapon ||
-        (!isStartMenuOpen &&
+        (!rod && !isStartMenuOpen &&
           !construction.pickaxe &&
           !construction.active &&
           !isCustomizerOpen &&
@@ -3794,13 +3800,13 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       : null;
     const swing = aiming.pickSwing > 0 ? Math.sin((1 - aiming.pickSwing / 0.5) * Math.PI) : 0;
     if (worldPick.current) {
-      worldPick.current.visible = !isMenuOpen && !scoped && !hanging && simState.cameraView !== 1 && construction.pickaxe && !construction.active &&
+      worldPick.current.visible = !rod && !isMenuOpen && !scoped && !hanging && simState.cameraView !== 1 && construction.pickaxe && !construction.active &&
         !footMotion.current.swim && !simState.parachuting && !simState.gliding;
       if (worldPick.current.visible && heldRig) holdPick(heldRig,worldPick.current,swing);
     }
     const viewRoot = viewModel.current;
     if (viewRoot) {
-      viewRoot.visible = !isMenuOpen && !scoped && !hanging && simState.cameraView === 1 && simState.mode === 'FOOT' && !simState.activeRide &&
+      viewRoot.visible = !rod && !isMenuOpen && !scoped && !hanging && simState.cameraView === 1 && simState.mode === 'FOOT' && !simState.activeRide &&
         !footMotion.current.swim && !simState.parachuting && !simState.gliding && !construction.active;
       if (viewRoot.visible) {
         const weapon = weaponMeshesRef.current[heldSlot];

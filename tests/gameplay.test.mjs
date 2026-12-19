@@ -1830,3 +1830,30 @@ test('Grand Prix guides lead into the first right turn and flag excess speed bef
   assert.equal(cornerWarning(42, approach.speed), 2);
   for (const g of guides) assert.ok(g.speed >= 14 && g.speed <= 60 && Number.isFinite(g.position.y));
 });
+
+test('fishing secures the grip before launch and retrieves the float only on a catch', async () => {
+  const { castMotion, reelMotion, CoastActivities } = await import('../src/game/coastLife.ts');
+  assert.equal(castMotion(0,-2).grip, 0);
+  assert.equal(castMotion(.4,-1).grip, 1);
+  assert.equal(castMotion(.4,-1).flight, 0);
+  assert.equal(castMotion(1,-1).flight, 1);
+  assert.equal(castMotion(2,.2).strike, 1);
+  assert.equal(reelMotion(0).flight, 1);
+  assert.equal(reelMotion(.45).flight, 0);
+  const life = new CoastActivities(), wallet = {chips:0};
+  life.tick('marina',0);
+  life.interact(wallet,0,0);
+  assert.equal(life.tick('marina',3.2),'miss');
+  assert.equal(life.landed,null);
+  life.tick('solis',4);
+  life.interact(wallet,4,0);
+  assert.equal(life.interact(wallet,6),'catch');
+  assert.equal(life.landed.site,'solis');
+  life.tick('solis',6.46);
+  assert.equal(life.landed,null);
+  life.tick('solis',9);
+  life.interact(wallet,9,0);
+  life.tick(null,9.2);
+  assert.equal(life.cast,null);
+  assert.equal(life.landed,null);
+});

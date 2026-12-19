@@ -99,3 +99,7 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 ### Grand Prix corner guidance
 - Race-only chevrons follow the course through sharp turns in one instanced mesh. Teal indicates headroom, amber warns at 77% of the suggested speed and red indicates braking. The colors assume dry pavement and do not control the vehicle.
 - Compare the boosted launch from (-4.5, 143) and a slower approach at z=101. Check the crosswalk from chase view. The first version sank beneath the pavement. Verify the other tight turns, night contrast, and wet braking next.
+
+### Two-handed fishing
+- From Marina Bay (96, 328) or Solis Jetty (502, 339), press N to cast. Watch the tip and ripple, then press N on the bite. A catch pulls the float back over 450 ms. Leaving the site cancels the cast. The existing four-species reward rules still apply.
+- Tested with fixed-clock captures and the default avatar. Check first-person hand visibility and alternate avatar arm lengths next. The rod returns to the post by interpolation, without a walk-to-post animation.

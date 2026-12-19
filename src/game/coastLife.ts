@@ -72,6 +72,7 @@ export type Effect = 'catch' | 'bite' | 'cast' | 'sale' | 'rest' | 'decor' | 'mi
 export class CoastActivities {
   book: RecordBook;
   place: Activity | null = null;
+  landed: { site: Jetty; time: number } | null = null;
   cast: { site: Jetty; start: number; biteAt: number; striking: boolean } | null = null;
   private confirmUntil = 0;
   private notice: (Prompt & { until: number }) | null = null;
@@ -85,9 +86,10 @@ export class CoastActivities {
   tick(site: Activity | null, now: number): Effect | undefined {
     if (this.place !== site) {
       this.place = site;
-      this.cast = this.notice = null;
+      this.landed = this.cast = this.notice = null;
       this.confirmUntil = 0;
     }
+    if (this.landed && now >= this.landed.time + .45) this.landed = null;
     if (this.notice && now >= this.notice.until) this.notice = null;
     if (this.cast && now >= this.cast.biteAt + 1.35) {
       this.cast = null;
@@ -139,6 +141,7 @@ export class CoastActivities {
       const delay = now - this.cast.biteAt;
       if (delay < 0 || delay >= 1.35) return;
       this.cast = null;
+      this.landed = { site: key, time: now };
       const quick = delay <= 0.58;
       const fish = FISHING[key].fish[quick ? 1 : 0];
       const fresh = !this.book.fish.includes(fish);
@@ -187,4 +190,25 @@ export class CoastActivities {
     this.show(now, item, effect);
     return 'sale';
   }
+}
+
+// Animate on the same clock as the bite window, even when rendering stalls.
+export function castMotion(age: number, biteAge: number) {
+  const ease = (t: number) => {
+    const u = Math.max(0, Math.min(1, t));
+    return u*u*(3-2*u);
+  };
+  const grip = ease(age / .28);
+  const flight = ease((age - .42) / .56);
+  const strike = ease(biteAge / .16);
+  const angle = .46 - .48*ease((age-.16)/.24) + 1.21*ease((age-.4)/.28)
+    - .23*ease((age-.68)/.34) + .03*Math.sin(age*3)
+    + strike*(.19 + .07*Math.sin(biteAge*19));
+  return { grip, flight, angle, strike };
+}
+
+export function reelMotion(elapsed: number) {
+  const u = Math.min(1, Math.max(0, elapsed / .45));
+  const pull = u*u*(3-2*u);
+  return { grip: 1, angle: 1.15 - .72*pull, flight: 1-pull, strike: 0 };
 }

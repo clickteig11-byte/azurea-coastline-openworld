@@ -1,8 +1,9 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useMemo, useEffect, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Fish, House, ShoppingBag } from 'lucide-react';
 import * as THREE from 'three';
-import { CoastActivities, FISHING, nearActivity, readBook, type Effect, type Jetty, type Prompt } from '../game/coastLife';
+import { fishingGrip } from '../game/grip';
+import { castMotion, reelMotion, CoastActivities, FISHING, nearActivity, readBook, type Effect, type Jetty, type Prompt } from '../game/coastLife';
 import { simState } from '../game/store';
 import { soundEngine } from '../game/soundEngine';
 import { getWaveHeight } from '../game/worldMath';
@@ -42,33 +43,87 @@ function FishingPost({site}: {site: Jetty}) {
   const north = site === 'marina';
   const px = north ? x+1.05 : x+3.1;
   const pz = north ? z+1.35 : z+1.2;
-  useFrame(({camera,clock})=>{
+  const rod = useRef<THREE.Group>(null);
+  const ripple = useRef<THREE.Mesh>(null);
+  const point = useMemo(() => new THREE.Vector3(), []);
+  const release = useRef(0);
+  useEffect(() => {
+    const mount = rod.current;
+    return () => {
+      if (fishingGrip.mount === mount) fishingGrip.mount = null;
+    };
+  }, []);
+  // Supply the grip before the character solves both arms this frame.
+  useFrame(({camera,clock}, dt)=>{
+    const mount = rod.current!;
     const visible = (camera.position.x-px)**2 + (camera.position.z-pz)**2 < 90**2;
     post.current!.visible = visible;
-    if (!visible) return;
-    const cast = life.cast;
-    const active = !!cast && cast.site === site;
-    const lure = float.current!, thread = line.current!;
-    thread.visible = lure.visible = active;
-    if (!active) return;
+    const cast = life.cast?.site === site && simState.mode === 'FOOT' ? life.cast : null;
+    const landed = life.landed?.site === site && simState.mode === 'FOOT' ? life.landed : null;
+    const lure = float.current!, thread = line.current!, ring = ripple.current!;
+    if ((!cast && !landed) || !visible) {
+      thread.visible = lure.visible = ring.visible = false;
+      if (!release.current) return;
+      const previous = release.current;
+      const u = visible ? Math.max(0, previous - dt * 4) : 0;
+      release.current = u;
+      const blend = 1 - u / previous;
+      mount.position.lerp(point.set(0,.94,0), blend);
+      mount.rotation.x = THREE.MathUtils.lerp(mount.rotation.x, .672, blend);
+      if (fishingGrip.mount === mount) {
+        fishingGrip.weight = u;
+        if (!u) fishingGrip.mount = null;
+      }
+      return;
+    }
+    const now = performance.now()/1000;
+    const age = now - (cast?.start ?? landed!.time);
+    const { grip, angle, flight, strike } = cast ? castMotion(age, now-cast.biteAt) : reelMotion(age);
+    release.current = Math.max(.001, grip);
+    const local = post.current!.worldToLocal(point.copy(simState.playerPos));
+    mount.position.set(0,.94,0).lerp(local,grip);
+    mount.position.x -= .025*grip;
+    mount.position.y += (1.12 + .09*Math.cos(angle))*grip;
+    mount.position.z += (.32 + .065*Math.sin(angle))*grip;
+    mount.rotation.x = THREE.MathUtils.lerp(.672, angle, grip);
+    fishingGrip.mount = mount;
+    fishingGrip.weight = grip;
+    fishingGrip.yaw = north ? 0 : Math.PI/2;
     const t = clock.elapsedTime;
-    const phase = Math.min(1, Math.max(0,(performance.now()/1000 - cast.start) / 0.59));
-    const reach = 1.6 + phase * 5;
-    const sea = getWaveHeight(px+(north?0:reach),pz+(north?reach:0),t)+simState.tideOffset;
-    const bob = 0.18 + 0.05*Math.sin(5*t) - (cast.striking?0.19+0.17*Math.sin(22*t):0);
-    const height = 2.5*(1-phase) + (sea-y+bob)*phase + 1.8*Math.sin(Math.PI*phase);
-    lure.position.set(0,height,reach);
-    thread.position.set(0,(2.54+height)/2,(1.63+reach)/2);
-    thread.rotation.x = Math.atan2(reach-1.63,height-2.54);
-    thread.scale.y = Math.hypot(reach-1.63,height-2.54);
-  });
+    const sea = getWaveHeight(px+(north?0:6.6),pz+(north?6.6:0),t)+simState.tideOffset;
+    const bob = .13 + .05*Math.sin(5*t) - strike*(.19+.15*Math.sin(22*t));
+    point.set(mount.position.x,mount.position.y+2.18*Math.cos(mount.rotation.x),
+      mount.position.z+2.18*Math.sin(mount.rotation.x));
+    lure.visible = thread.visible = flight > 0;
+    lure.position.set(0,sea-y+bob,6.6).lerp(point,1-flight);
+    lure.position.y += 1.35*Math.sin(Math.PI*flight);
+    thread.position.lerpVectors(point,lure.position,.5);
+    point.sub(lure.position);
+    thread.scale.y = point.length();
+    if (thread.scale.y > .001) thread.quaternion.setFromUnitVectors(THREE.Object3D.DEFAULT_UP,point.normalize());
+    ring.visible = !!cast && flight === 1;
+    if (ring.visible) {
+      const pulse = ((age-.98) * (cast?.striking ? 2.5 : .85)) % 1;
+      ring.position.set(0,sea-y+.035,6.6);
+      ring.scale.setScalar(.18 + pulse*(cast?.striking ? .86 : .47));
+      (ring.material as THREE.MeshBasicMaterial).opacity = .7 * (1-pulse);
+    }
+  }, -1);
   return <group ref={post} position={[px,y,pz]} rotation-y={north?0:Math.PI/2} name={FISHING[site].name+' fishing station'}>
     <mesh position-y={0.35}><cylinderGeometry args={[0.105,0.147,0.7,10]}/><meshStandardMaterial color="#19615c"/></mesh>
     <mesh position-y={0.64}><cylinderGeometry args={[0.12,0.12,0.11,10]}/><meshStandardMaterial color="#ffd167"/></mesh>
-    <mesh position={[0,1.52,0.815]} rotation-x={0.672}>
-      <cylinderGeometry args={[0.016,0.05,2.61,9]}/><meshStandardMaterial color="#472c1e"/></mesh>
-    <mesh position={[0,0.98,0.26]} rotation-z={Math.PI/2}>
-      <cylinderGeometry args={[0.126,0.126,0.16,12]}/><meshStandardMaterial metalness={0.3} color="#f4ae47"/></mesh>
+    <group ref={rod} position-y={.94} rotation-x={.672}>
+      <mesh position-y={1.16}>
+        <cylinderGeometry args={[.009,.032,2.04,9]}/><meshStandardMaterial color="#273448"/></mesh>
+      <mesh position-y={-.085}>
+        <cylinderGeometry args={[.035,.04,.53,9]}/><meshStandardMaterial color="#ab7145"/></mesh>
+      <mesh position={[0,-.16,.079]} rotation-z={Math.PI/2}>
+        <cylinderGeometry args={[.082,.082,.13,14]}/><meshStandardMaterial metalness={.45} color="#f4ae47"/></mesh>
+      <mesh position-y={2.1}>
+        <cylinderGeometry args={[.013,.014,.16,8]}/><meshBasicMaterial color="#ff7b32"/></mesh>
+    </group>
+    <mesh ref={ripple} visible={false} rotation-x={-Math.PI/2}>
+      <ringGeometry args={[.92,1,32]}/><meshBasicMaterial transparent depthWrite={false} color="#d8fffd"/></mesh>
     <mesh ref={line} visible={false}><cylinderGeometry args={[0.009,0.009,1,4]}/><meshBasicMaterial color="#e8ebef"/></mesh>
     <group ref={float} visible={false}>
       <mesh><sphereGeometry args={[0.125,9,8]}/><meshBasicMaterial color="#ff532a"/></mesh>

@@ -97,3 +97,11 @@ export function holdBars(rig:HumanoidRig,boat:T.Object3D) {
   hand(rig,'Left',boat,.327,.997,.38,1,'bars');
   hand(rig,'Right',boat,-.327,.997,.38,1,'bars');
 }
+
+// The active jetty supplies the same transform used to draw the rod and line.
+export const fishingGrip = { mount: null as T.Group | null, weight: 0, yaw: 0 };
+
+export function holdRod(rig: HumanoidRig, mount: T.Group, weight: number) {
+  hand(rig, 'Right', mount, -.018, -.09, 0, weight, 'tool');
+  hand(rig, 'Left', mount, .018, .115, 0, weight, 'tool');
+}
