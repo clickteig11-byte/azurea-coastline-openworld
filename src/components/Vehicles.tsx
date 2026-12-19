@@ -1,7 +1,7 @@
 import { EnginePlume } from './EnginePlume';
 import { serviceVehicle } from '../game/service';
 import { newMagazines, consumeRound, drawPose, equip, reloadPose, startReload, tickMagazine, visibleSlot } from '../game/magazine';
-import { fitViewArm, makeGlove, makeSleeve, viewDrop } from '../game/viewHands';
+import { fitRodArm, fitViewArm, makeGlove, makeSleeve, viewDrop } from '../game/viewHands';
 import { fishingGrip, holdRod, holdGun, holdBars, holdPick } from '../game/grip';
 import { trafficContact } from '../game/vehicleContact';
 import { electricVehicle, fleet, dentPanel, restorePanels } from '../game/electricFleet';
@@ -3668,7 +3668,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       const carSlipCam = simState.mode === 'CAR' ? suspension.current.slip * 0.55 : 0;
       const yaw = (ferris ? (first ? -1 : 1) * Math.PI / 2 : activeYaw) - carSlipCam + orbit.yaw - (simState.mode === 'PLANE' ? simState.planeRoll * 0.27 : 0);
       const inFlight = simState.mode === 'PLANE';
-      const aim = !hanging && !simState.reloadLeft && !simState.drawLeft && aiming.ads && !construction.active && !construction.pickaxe;
+      const aim = !rod && !hanging && !simState.reloadLeft && !simState.drawLeft && aiming.ads && !construction.active && !construction.pickaxe;
       cameraBlend.current = THREE.MathUtils.damp(cameraBlend.current, first ? 1 : 0, 15, dt);
       adsBlend.current = THREE.MathUtils.damp(adsBlend.current, aim ? 1 : 0, 14, dt);
       state.camera.near = first ? 0.035 : 0.22;
@@ -3806,9 +3806,20 @@ export function VehicleDirector({ onHudUpdate }: Props) {
     }
     const viewRoot = viewModel.current;
     if (viewRoot) {
-      viewRoot.visible = !rod && !isMenuOpen && !scoped && !hanging && simState.cameraView === 1 && simState.mode === 'FOOT' && !simState.activeRide &&
+      viewRoot.visible = !isMenuOpen && !scoped && !hanging && simState.cameraView === 1 && simState.mode === 'FOOT' && !simState.activeRide &&
         !footMotion.current.swim && !simState.parachuting && !simState.gliding && !construction.active;
-      if (viewRoot.visible) {
+      if (viewRoot.visible && rod) {
+        if (viewWeapon.current) viewWeapon.current.visible = false;
+        if (viewPick.current) viewPick.current.visible = false;
+        rod.getWorldPosition(viewRoot.position);
+        viewRoot.rotation.set(0, fishingGrip.yaw + Math.PI, 0);
+        if (gloveL.current && gloveR.current && armL.current && armR.current) {
+          const weight = fishingGrip.weight;
+          gloveL.current.visible = gloveR.current.visible = armL.current.visible = armR.current.visible = weight > .68;
+          fitRodArm(gloveL.current, armL.current, -1, rod.rotation.x, viewRoot.scale.x, weight);
+          fitRodArm(gloveR.current, armR.current, 1, rod.rotation.x, viewRoot.scale.x, weight);
+        }
+      } else if (viewRoot.visible) {
         const weapon = weaponMeshesRef.current[heldSlot];
         if (viewWeapon.current && weapon !== clonedWeapon.current) {
           clonedWeapon.current = weapon ?? null;

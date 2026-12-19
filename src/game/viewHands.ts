@@ -56,7 +56,7 @@ export function fitViewArm(hand:T.Object3D, sleeve:T.Object3D, side:-1|1, index:
   hand.scale.setScalar(pick ? .81 : 1);
   sleeve.position.set(.043*side,-.015,.034).applyQuaternion(hand.quaternion).add(hand.position);
   direction.set(side*.4,-.27,.74).sub(sleeve.position);
-  sleeve.scale.y=direction.length();
+  sleeve.scale.set(1,direction.length(),1);
   sleeve.quaternion.setFromUnitVectors(up,direction.normalize());
 }
 
@@ -85,4 +85,21 @@ export function makeSleeve() {
   }
   geo.computeVertexNormals();
   return geo.setAttribute('color',colors);
+}
+
+// The view model faces down -Z while the world rod points along +Z.
+// Keep the wrist anchors in metres so both hands follow the real shaft.
+export function fitRodArm(hand:T.Object3D, sleeve:T.Object3D, side:-1|1,
+  pitch:number, scale:number, grip:number) {
+  const along = (side === 1 ? -.055 : .115) / scale;
+  const reach = T.MathUtils.smoothstep(grip,.68,1);
+  hand.position.set(side*.18*(1-reach), along*Math.cos(pitch)-.36*(1-reach),
+    -along*Math.sin(pitch)+.15*(1-reach));
+  hand.rotation.set(-pitch,0,0);
+  hand.scale.setScalar(1 / scale);
+  sleeve.position.set(.045*side,-.018,.034).multiplyScalar(1 / scale)
+    .applyQuaternion(hand.quaternion).add(hand.position);
+  direction.set(side*.48,-.34,.74).sub(sleeve.position);
+  sleeve.scale.set(.83 / scale,direction.length(),.83 / scale);
+  sleeve.quaternion.setFromUnitVectors(up,direction.normalize());
 }

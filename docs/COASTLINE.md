@@ -103,3 +103,7 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 ### Two-handed fishing
 - From Marina Bay (96, 328) or Solis Jetty (502, 339), press N to cast. Watch the tip and ripple, then press N on the bite. A catch pulls the float back over 450 ms. Leaving the site cancels the cast. The existing four-species reward rules still apply.
 - Tested with fixed-clock captures and the default avatar. Check first-person hand visibility and alternate avatar arm lengths next. The rod returns to the post by interpolation, without a walk-to-post animation.
+
+### First-person jetty checks
+- Cast with N in first person at Marina Bay (96,328) and Solis (502,339). Repeat from z=324.1 and x=499.1 respectively. Check that the marker clears the pier and the two gloves follow the rod. Recheck the downtown gun grip after leaving.
+- Fixed-clock captures in work/film/handsA and handsF. The float is composited after transparent water for readability. The tip can leave frame during the backswing. Next check switching cameras mid-cast and returning the rod to distant posts.

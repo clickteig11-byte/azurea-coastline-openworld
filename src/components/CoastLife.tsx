@@ -6,7 +6,7 @@ import { fishingGrip } from '../game/grip';
 import { castMotion, reelMotion, CoastActivities, FISHING, nearActivity, readBook, type Effect, type Jetty, type Prompt } from '../game/coastLife';
 import { simState } from '../game/store';
 import { soundEngine } from '../game/soundEngine';
-import { getWaveHeight } from '../game/worldMath';
+import { getWaveHeight, sampleHullBuoyancy } from '../game/worldMath';
 import { CasaSol } from './CasaSol';
 import './coastLife.css';
 
@@ -39,10 +39,13 @@ function FishingPost({site}: {site: Jetty}) {
   const post = useRef<THREE.Group>(null);
   const line = useRef<THREE.Mesh>(null);
   const float = useRef<THREE.Group>(null);
-  const {x,y,z} = FISHING[site];
+  const {x,y,z,floatX,floatZ} = FISHING[site];
   const north = site === 'marina';
   const px = north ? x+1.05 : x+3.1;
   const pz = north ? z+1.35 : z+1.2;
+  // Fixed water targets stay clear of the deck even from the rear of each jetty.
+  const across = north ? floatX-px : pz-floatZ;
+  const reach = north ? floatZ-pz : floatX-px;
   const rod = useRef<THREE.Group>(null);
   const ripple = useRef<THREE.Mesh>(null);
   const point = useMemo(() => new THREE.Vector3(), []);
@@ -82,20 +85,24 @@ function FishingPost({site}: {site: Jetty}) {
     release.current = Math.max(.001, grip);
     const local = post.current!.worldToLocal(point.copy(simState.playerPos));
     mount.position.set(0,.94,0).lerp(local,grip);
-    mount.position.x -= .025*grip;
-    mount.position.y += (1.12 + .09*Math.cos(angle))*grip;
-    mount.position.z += (.32 + .065*Math.sin(angle))*grip;
-    mount.rotation.x = THREE.MathUtils.lerp(.672, angle, grip);
+    const first = simState.cameraView === 1;
+    mount.position.x -= (first ? .215 : .025)*grip;
+    mount.position.y += ((first ? 1.285 : 1.12) + .09*Math.cos(angle))*grip;
+    mount.position.z += ((first ? .55 : .32) + .065*Math.sin(angle))*grip;
+    mount.rotation.x = THREE.MathUtils.lerp(.672, angle + (first ? .235 : 0), grip);
     fishingGrip.mount = mount;
     fishingGrip.weight = grip;
     fishingGrip.yaw = north ? 0 : Math.PI/2;
     const t = clock.elapsedTime;
-    const sea = getWaveHeight(px+(north?0:6.6),pz+(north?6.6:0),t)+simState.tideOffset;
+    const sea = getWaveHeight(floatX,floatZ,t)+simState.tideOffset;
     const bob = .13 + .05*Math.sin(5*t) - strike*(.19+.15*Math.sin(22*t));
     point.set(mount.position.x,mount.position.y+2.18*Math.cos(mount.rotation.x),
       mount.position.z+2.18*Math.sin(mount.rotation.x));
     lure.visible = thread.visible = flight > 0;
-    lure.position.set(0,sea-y+bob,6.6).lerp(point,1-flight);
+    // Composite the marker after transparent water, keeping depth testing
+    // against opaque docks. Pull it below the ripple during the bite.
+    lure.scale.y = (north ? 1 : 1.4) * (1 - .62 * strike);
+    lure.position.set(across,sea-y+bob,reach).lerp(point,1-flight);
     lure.position.y += 1.35*Math.sin(Math.PI*flight);
     thread.position.lerpVectors(point,lure.position,.5);
     point.sub(lure.position);
@@ -104,7 +111,10 @@ function FishingPost({site}: {site: Jetty}) {
     ring.visible = !!cast && flight === 1;
     if (ring.visible) {
       const pulse = ((age-.98) * (cast?.striking ? 2.5 : .85)) % 1;
-      ring.position.set(0,sea-y+.035,6.6);
+      // Tilt the ring to the local wave so the downhill edge stays on the surface.
+      const { pitch, roll } = sampleHullBuoyancy(floatX,floatZ,fishingGrip.yaw,.5,.5,t);
+      ring.rotation.set(pitch - Math.PI/2, 0, -roll, 'ZXY');
+      ring.position.set(across,sea-y+.035,reach);
       ring.scale.setScalar(.18 + pulse*(cast?.striking ? .86 : .47));
       (ring.material as THREE.MeshBasicMaterial).opacity = .7 * (1-pulse);
     }
@@ -122,12 +132,12 @@ function FishingPost({site}: {site: Jetty}) {
       <mesh position-y={2.1}>
         <cylinderGeometry args={[.013,.014,.16,8]}/><meshBasicMaterial color="#ff7b32"/></mesh>
     </group>
-    <mesh ref={ripple} visible={false} rotation-x={-Math.PI/2}>
+    <mesh renderOrder={2} ref={ripple} visible={false} rotation-x={-Math.PI/2}>
       <ringGeometry args={[.92,1,32]}/><meshBasicMaterial transparent depthWrite={false} color="#d8fffd"/></mesh>
     <mesh ref={line} visible={false}><cylinderGeometry args={[0.009,0.009,1,4]}/><meshBasicMaterial color="#e8ebef"/></mesh>
-    <group ref={float} visible={false}>
-      <mesh><sphereGeometry args={[0.125,9,8]}/><meshBasicMaterial color="#ff532a"/></mesh>
-      <mesh position-y={0.12}><cylinderGeometry args={[0.035,0.04,0.29,6]}/><meshBasicMaterial color="#fff6e6"/></mesh>
+    <group ref={float} visible={false} scale={north ? 1 : 1.4}>
+      <mesh renderOrder={3}><sphereGeometry args={[0.125,9,8]}/><meshBasicMaterial transparent color="#ff532a"/></mesh>
+      <mesh renderOrder={3} position-y={0.12}><cylinderGeometry args={[0.035,0.04,0.29,6]}/><meshBasicMaterial transparent color="#fff6e6"/></mesh>
     </group>
   </group>;
 }
@@ -145,7 +155,7 @@ function act() {
   if (effect === 'cast') {
     simState.playerYaw = site === 'marina' ? 0 : Math.PI / 2;
     simState.orbitYaw = 0;
-    simState.orbitPitch = -0.24;
+    simState.orbitPitch = simState.cameraView === 1 ? .34 : -.24;
   }
   play(effect);
 }

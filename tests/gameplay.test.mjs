@@ -1857,3 +1857,44 @@ test('fishing secures the grip before launch and retrieves the float only on a c
   assert.equal(life.cast,null);
   assert.equal(life.landed,null);
 });
+
+test('view gloves stay on the fishing rod through casts and restore firearm sleeve scale', async () => {
+  const { fitRodArm, fitViewArm } = await import('../src/game/viewHands.ts');
+  const { castMotion, reelMotion } = await import('../src/game/coastLife.ts');
+  const root = new Group(), hand = new Group(), sleeve = new Group(), shaft = new Group();
+  root.add(hand,sleeve);
+  root.scale.setScalar(.72);
+  for (const yaw of [0,Math.PI/2]) {
+    root.rotation.y = yaw + Math.PI;
+    for (const pitch of [castMotion(.42,-1).angle,castMotion(.7,-1).angle,
+      castMotion(2,.2).angle,reelMotion(.35).angle]) {
+      shaft.rotation.set(pitch,yaw,0,'YXZ');
+      for (const side of [-1,1]) {
+        fitRodArm(hand,sleeve,side,pitch,root.scale.x,1);
+        const target = shaft.localToWorld(new Vector3(0,side === 1 ? -.055 : .115,0));
+        assert.ok(hand.getWorldPosition(new Vector3()).distanceTo(target)<1e-6);
+        assert.ok(sleeve.localToWorld(new Vector3(0,1,0)).distanceTo(
+          root.localToWorld(new Vector3(side*.48,-.34,.74))) < 1e-6);
+      }
+    }
+  }
+  fitViewArm(hand,sleeve,1,0,null);
+  assert.equal(hand.scale.x,1);
+  assert.equal(sleeve.scale.x,1);
+  assert.equal(sleeve.scale.z,1);
+});
+
+test('float clears the dock lip even from the rear during a wave trough', async () => {
+  const { FISHING } = await import('../src/game/coastLife.ts');
+  const { DOCKS } = await import('../src/game/marina.ts');
+  const { SOLIS_JETTY } = await import('../src/game/worldMath.ts');
+  const pier = DOCKS.find(d => d.x === FISHING.marina.x);
+  for (const [site, rear, edge, water] of [
+    [FISHING.marina,324,pier.z+pier.depth/2,FISHING.marina.floatZ],
+    [FISHING.solis,499,SOLIS_JETTY.endX,FISHING.solis.floatX],
+  ]) {
+    const eye = site.y + .08 + 1.64;
+    const sightHeight = eye + (-.9-eye) * (edge-rear)/(water-rear);
+    assert.ok(water > edge && sightHeight > site.y + .05, site.name);
+  }
+});

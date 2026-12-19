@@ -10,8 +10,8 @@ export const SURF_DESTINATION = {
 
 export const VILLA = { x: -68, y: 4.81, z: -457, price: 3200 };
 export const FISHING = {
-  marina: { x: 96, y: 1.3, z: 328, name: 'Marina Bay', fish: ['Silver pompano', 'Red drum'] },
-  solis: { x: 502, y: 3.05, z: 339, name: 'Solis Jetty', fish: ['Yellowtail snapper', 'Blue runner'] },
+  marina: { x: 96, y: 1.3, z: 328, floatX: 97, floatZ: 340, name: 'Marina Bay', fish: ['Silver pompano', 'Red drum'] },
+  solis: { x: 502, y: 3.05, z: 339, floatX: 524, floatZ: 337.7, name: 'Solis Jetty', fish: ['Yellowtail snapper', 'Blue runner'] },
 } as const;
 export type Jetty = keyof typeof FISHING;
 export const ACCENTS = [
