@@ -95,3 +95,7 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 ### Pose transitions and coastal rendering
 - Walk slowly, ease into a strafe, then release a wave. Check the wrist through the fade and watch for sliding at a walking pace. Regression coverage samples gait at 30, 60 and 120 Hz.
 - Compare street shadows in Quality and Performance. The close contact pass uses screen depth, so offscreen objects cannot cast that extra detail. Check GPU frame time at 1080p and glints at grazing angles over the marina on hardware.
+
+### Grand Prix corner guidance
+- Race-only chevrons follow the course through sharp turns in one instanced mesh. Teal indicates headroom, amber warns at 77% of the suggested speed and red indicates braking. The colors assume dry pavement and do not control the vehicle.
+- Compare the boosted launch from (-4.5, 143) and a slower approach at z=101. Check the crosswalk from chase view. The first version sank beneath the pavement. Verify the other tight turns, night contrast, and wet braking next.

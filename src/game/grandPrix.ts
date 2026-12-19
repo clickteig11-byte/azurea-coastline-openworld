@@ -175,3 +175,35 @@ export function advanceRival(cars:Rival[], index:number, seconds:number, dt:numb
   car.lane=t===1 ? car.destination : THREE.MathUtils.lerp(car.from,car.destination,t*t*(3-2*t));
   car.steer=Math.atan((car.destination-car.from)*6*t*(1-t)/shiftLength);
 }
+
+// Sample headings on either side of each marker, then propagate corner speeds
+// backwards using v² = u² + 2as. Leave headroom below full braking (44 m/s²).
+export function buildCornerGuides() {
+  const count = Math.ceil(GRAND_PRIX_LENGTH / 5);
+  const spacing = GRAND_PRIX_LENGTH / count;
+  const points = Array.from({ length: count }, (_, i) => {
+    const position = new THREE.Vector3();
+    const yaw = sampleGrandPrix(i * spacing, position);
+    return { position, yaw, speed: 60 };
+  });
+  const at = (i: number) => points[(i + count) % count];
+  for (let i = 0; i < count; i++) {
+    const angle = Math.acos(THREE.MathUtils.clamp(Math.cos(at(i+2).yaw - at(i-2).yaw), -1, 1));
+    const radius = 4 * spacing / Math.max(.001, angle);
+    points[i].speed = THREE.MathUtils.clamp(Math.sqrt(19 * radius), 14, 60);
+  }
+  const limits = points.map(({speed}) => speed);
+  return points.filter((point, i) => {
+    let sharp = false;
+    for (let offset = -4; offset <= 11; offset++) {
+      const limit = limits[(i + offset + count) % count];
+      if (limit < 32) sharp = true;
+      if (offset > 0) point.speed = Math.min(point.speed, Math.sqrt(limit ** 2 + 52 * spacing * offset));
+    }
+    return sharp;
+  });
+}
+
+export function cornerWarning(speed: number, limit: number) {
+  return speed >= limit ? 2 : speed >= limit * .77 ? 1 : 0;
+}

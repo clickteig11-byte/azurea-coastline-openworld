@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { GRAND_PRIX_LENGTH, previewRaceDistance, advanceRival, gridState, startSignal, raceRivals, sampleGrandPrix } from '../game/grandPrix';
+import { buildCornerGuides, cornerWarning, GRAND_PRIX_LENGTH, previewRaceDistance, advanceRival, gridState, startSignal, raceRivals, sampleGrandPrix } from '../game/grandPrix';
 import { simState } from '../game/store';
 import { getTravelHeight } from '../game/worldMath';
 import { WorldSectionBatch, type WorldFinish, type Vec3, type WorldPart } from './WorldSections';
@@ -93,6 +93,56 @@ function StartFinish() {
       <meshStandardMaterial map={paint} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-2} alphaTest={.45} roughness={.83}/>
     </mesh>
   </>;
+}
+
+// One batch for all corners. Vertex colors leave a dark rim around each
+// directional stripe so the line stays legible over white crosswalks.
+function CornerGuides() {
+  const guides = useMemo(buildCornerGuides, []);
+  const mesh = useRef<THREE.InstancedMesh>(null);
+  const palette = useMemo(() => ['#29f1cf', '#ffbe24', '#ff3924'].map(c => new THREE.Color(c)), []);
+  const geometry = useMemo(() => {
+    const vertices: number[] = [], colors: number[] = [];
+    for (const side of [-1, 1]) {
+      for (const rim of [true, false]) {
+        const width = side * (rim ? 1.45 : 1.29);
+        const h = rim ? .38 : .25;
+        const y = rim ? 0 : .008;
+        const tip = rim ? 1 : .97;
+        for (const [x,z] of [[0,tip+h],[width,h],[width,-h],[0,tip+h],[width,-h],[0,tip-h]]) {
+          vertices.push(x,y,z);
+          const brightness = rim ? .018 : 1;
+          colors.push(brightness,brightness,brightness);
+        }
+      }
+    }
+    const shape = new THREE.BufferGeometry();
+    shape.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+    shape.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+    return shape;
+  }, []);
+  React.useLayoutEffect(() => {
+    const batch = mesh.current!;
+    const matrix = new THREE.Matrix4();
+    guides.forEach(({position,yaw}, i) => {
+      batch.setMatrixAt(i, matrix.makeRotationY(yaw).setPosition(position.x, position.y + .18, position.z));
+      batch.setColorAt(i, palette[0]);
+    });
+    batch.instanceMatrix.needsUpdate = true;
+    batch.computeBoundingSphere();
+  }, [guides,palette]);
+  useFrame(() => {
+    const batch = mesh.current!;
+    batch.visible = !simState.startMenuOpen && simState.mode === 'CAR';
+    if (!batch.visible) return;
+    for (let i = 0; i < guides.length; i++) {
+      batch.setColorAt(i, palette[cornerWarning(simState.carSpeed, guides[i].speed)]);
+    }
+    batch.instanceColor!.needsUpdate = true;
+  });
+  return <instancedMesh ref={mesh} args={[geometry, undefined, guides.length]}>
+    <meshBasicMaterial vertexColors side={THREE.DoubleSide} polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-1} />
+  </instancedMesh>;
 }
 
 export function GrandPrixCourse() {
@@ -188,6 +238,7 @@ export function GrandPrixCourse() {
   if (!visible) return null;
   return (
     <group>
+      <CornerGuides />
       <WorldSectionBatch parts={curb} finish={concrete} />
       <group position={[0, getTravelHeight(0, 137), 137]}>
         <StartFinish/>

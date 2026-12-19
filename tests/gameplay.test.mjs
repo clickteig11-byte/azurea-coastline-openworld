@@ -1814,3 +1814,19 @@ test('a blocked sidewalk exit redirects the walker or leaves them in place', asy
   const turn=vehicleSidestep(8,0,Math.PI/2,12,0,0,1,(x,z)=>z<0);
   assert.ok(turn.z>2 && Math.abs(turn.x)<.001);
 });
+
+test('Grand Prix guides lead into the first right turn and flag excess speed before the apex', async () => {
+  const { buildCornerGuides, cornerWarning } = await import('../src/game/grandPrix.ts');
+  const guides = buildCornerGuides();
+  assert.ok(guides.length > 0 && guides.length < 120);
+  const approach = guides.find(({position: p}) => p.x < 0 && p.z > 110 && p.z < 115);
+  const apex = guides.find(({position: p}) => Math.abs(p.x) < 2 && Math.abs(p.z - 85) < 3);
+  const exit = guides.find(({position: p}) => Math.abs(p.x - 19) < 2 && Math.abs(p.z - 80) < 2);
+  assert.ok(approach && apex && exit);
+  assert.ok(Math.cos(approach.yaw) < -.98 && Math.sin(exit.yaw) > .98);
+  assert.ok(approach.speed > apex.speed && exit.speed > apex.speed);
+  assert.equal(cornerWarning(18, approach.speed), 0);
+  assert.equal(cornerWarning(30, approach.speed), 1);
+  assert.equal(cornerWarning(42, approach.speed), 2);
+  for (const g of guides) assert.ok(g.speed >= 14 && g.speed <= 60 && Number.isFinite(g.position.y));
+});
