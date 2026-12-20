@@ -6,25 +6,45 @@ export interface VehicleSweep {
   speed: number;
   yaw: number;
   travel: number;
+  halfLength?: number;
+  halfWidth?: number;
+  lateralSpeed?: number;
   tick: number;
 }
 
 export function pedestrianContact(sweep: VehicleSweep, x: number, y: number, z: number) {
-  const speed = Math.abs(sweep.speed);
-  if (speed < 2.7 || sweep.travel < 0.02 || Math.abs(y - sweep.end.y) > 1.15) return null;
-  const sign = Math.sign(sweep.speed);
-  const fx = Math.sin(sweep.yaw) * sign;
-  const fz = Math.cos(sweep.yaw) * sign;
-  const sx = sweep.start.x + fx * 0.76;
-  const sz = sweep.start.z + fz * 0.76;
-  const vx = sweep.end.x + fx * 2.15 - sx;
-  const vz = sweep.end.z + fz * 2.15 - sz;
-  const fraction = THREE.MathUtils.clamp(((x - sx) * vx + (z - sz) * vz) / Math.max(0.001, vx * vx + vz * vz), 0, 1);
-  const sideX = x - (sx + vx * fraction);
-  const sideZ = z - (sz + vz * fraction);
-  if (Math.hypot(sideX, sideZ) > 1.38) return null;
+  const speed = Math.hypot(sweep.speed, sweep.lateralSpeed ?? 0);
+  if (speed < 2.7 || sweep.travel < .001 || Math.abs(y - sweep.end.y) > 1.15) return null;
+  const halfLength = (sweep.halfLength ?? 2.22) + .31;
+  const halfWidth = (sweep.halfWidth ?? .94) + .31;
+  const dx = x - sweep.start.x, dz = z - sweep.start.z;
+  if (Math.abs(dx) + Math.abs(dz) > 2 * (halfLength + halfWidth + sweep.travel)) return null;
+
+  // Sweep the full chassis along its actual displacement, including sideways
+  // slides. Both local axes must overlap during the same part of the frame.
+  const sin = Math.sin(sweep.yaw), cos = Math.cos(sweep.yaw);
+  const vx = sweep.end.x - sweep.start.x, vz = sweep.end.z - sweep.start.z;
+  const along = dx*sin + dz*cos, across = dx*cos - dz*sin;
+  const forward = vx*sin + vz*cos, lateral = vx*cos - vz*sin;
+  let enter = 0, leave = 1;
+  if (Math.abs(forward) < 1e-8) {
+    if (Math.abs(along) > halfLength) return null;
+  } else {
+    const a = along/forward, span = halfLength/Math.abs(forward);
+    enter = Math.max(enter,a-span);
+    leave = Math.min(leave,a+span);
+  }
+  if (Math.abs(lateral) < 1e-8) {
+    if (Math.abs(across) > halfWidth) return null;
+  } else {
+    const a = across/lateral, span = halfWidth/Math.abs(lateral);
+    enter = Math.max(enter,a-span);
+    leave = Math.min(leave,a+span);
+  }
+  if (leave < enter || (enter === 0 && dx*vx + dz*vz <= 0)) return null;
+  const fx = vx/sweep.travel, fz = vz/sweep.travel;
   const severity = THREE.MathUtils.clamp((speed - 2.7) / 20, 0, 1);
-  const side = Math.sign(sideX * fz - sideZ * fx) || 1;
+  const side = Math.sign(dx*fz - dz*fx) || 1;
   return {
     damage: Math.round(15 + severity * 92),
     severity,

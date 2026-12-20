@@ -1579,7 +1579,7 @@ export function LivingWorldNPCs() {
               if(length<.01) return false;
               return !!traceWorld(_vecA.set(baseX,surfaceY+.42,baseZ),
                 _vecB.set(x/length,0,z/length),length,.24);
-            }) : undefined;
+            },cab.state==='riding' ? undefined : sweep) : undefined;
       const attention=!driving && simState.mode==='FOOT' && elevationGap<2.3;
       if(distSq>36)p.greeted=false;
       p.greeting=Math.max(0,(p.greeting??0)-dt);

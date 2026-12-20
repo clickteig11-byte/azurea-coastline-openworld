@@ -2020,6 +2020,8 @@ export function VehicleDirector({ onHudUpdate }: Props) {
     const spec = ev ? fleet[ev.model] : model;
     const length = spec ? spec.length/2 : 2.22;
     const width = spec ? spec.width/2 : .94;
+    simState.carSweep.halfLength = length;
+    simState.carSweep.halfWidth = width;
     for (const other of traffic) {
       const contact = trafficContact(previous,pos,simState.carYaw,width,length,other,dt);
       if (!contact) continue;
@@ -2169,6 +2171,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
     let tirePressure = 0;
     let activeRidePose: ReturnType<typeof sampleAmusementRidePose> | null = null;
     simState.carSweep.speed = 0;
+    simState.carSweep.lateralSpeed = 0;
 
     // Restore 3rd-person camera cleanly when exiting the Roller Coaster FPV ride
     if (prevActiveRideRef.current === 'COASTER' && simState.activeRide !== 'COASTER') {
@@ -2783,6 +2786,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       sweep.start.copy(previous);
       sweep.end.copy(simState.carPos);
       sweep.speed = !isMenuOpen && !gridLocked ? impactSpeed : 0;
+      sweep.lateralSpeed = !isMenuOpen && !gridLocked ? ride.lateral : 0;
       sweep.yaw = simState.carYaw;
       sweep.travel = Math.hypot(sweep.end.x - sweep.start.x, sweep.end.z - sweep.start.z);
       sweep.tick++;

@@ -111,3 +111,7 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 ### Imported car collisions
 - Reproduce by boosting from (-4.5,112) toward z=66 in Grand Prix, then press H. Compare work/film/crashA and crashFinal. Repeat with the limo at x=5.5. Both should show damage at 62 HP and clean bodywork at 100.
 - High-density panels use four shader slots, one per face. A second impact on the same face moves the dent. Lower-density bodies clone affected geometry on demand. Check repeated side strikes on hardware, especially the limo's first mesh update. Pedestrian sweep dimensions still need separate tuning.
+
+### Pedestrian clearance for long cars and drifting
+- Reproduce with a parked limo at x=20.95, yaw 0, first z=11.38 and then z=20.6. Compare work/film/longA and longC. Watch the two walkers by the palm step outside the front and rear bumpers.
+- Pedestrians now use the same dimensions as traffic and anticipate lateral travel. The sweep uses the heading at the end of the frame. Check rotating corners in tight turns and crowded exits next. Reverse and lateral contacts have tests at 20, 60 and 120 Hz.

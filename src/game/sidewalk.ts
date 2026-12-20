@@ -36,17 +36,30 @@ export function glance(dx:number,dz:number,yaw:number){
 // Predict the path of the bumper in the car's frame. Measure from the
 // undisturbed route so reaching safety doesn't cancel the sidestep.
 export function vehicleSidestep(dx:number, dz:number, yaw:number, speed:number,
-  offsetX:number, offsetZ:number, preferredSide:number, blocked?: (x:number,z:number)=>boolean) {
+  offsetX:number, offsetZ:number, preferredSide:number, blocked?: (x:number,z:number)=>boolean,
+  vehicle?: {halfLength?:number; halfWidth?:number; lateralSpeed?:number}) {
   const sin=Math.sin(yaw), cos=Math.cos(yaw);
   const along=(dx*sin + dz*cos) * (speed<0 ? -1 : 1);
   const across=dx*cos - dz*sin;
-  if (along < -3.2 || along > 2.65 + Math.min(19,Math.abs(speed)*.92) || Math.abs(across)>=2.05) return;
+  const length = vehicle?.halfLength ?? 2.22;
+  const clearance = (vehicle?.halfWidth ?? .94) + 1.11;
+  if (along < -length-.98 || along > length+.43+Math.min(19,Math.abs(speed)*.92)) return;
+  // Predict where the leading bumper will pass, then hold the exit until
+  // the rear clears. Limit prediction to the distance a walker can cover.
+  const time = Math.min(.65,Math.max(0,along-length)/Math.max(1,Math.abs(speed)));
+  const drift = Math.max(-2.6,Math.min(2.6,(vehicle?.lateralSpeed ?? 0)*time));
+  // Stay outside both the current and predicted corridor. A walker on the
+  // trailing side must not chase the moving lane back towards the wheels.
+  const left = Math.min(0,drift)-clearance-across;
+  const right = Math.max(0,drift)+clearance-across;
+  if (left>=0 || right<=0) return;
   const current=across+offsetX*cos-offsetZ*sin;
-  const side=Math.abs(current)>.12 ? Math.sign(current) : preferredSide;
-  let target=side*2.05-across;
-  if (blocked?.(target*cos,-target*sin)) {
-    const other=-side*2.05-across;
-    if (Math.abs(other)>2.8 || blocked(other*cos,-other*sin)) return;
+  const side=Math.abs(current)>.12 ? Math.sign(current) :
+    Math.abs(drift)>.12 ? -Math.sign(drift) : preferredSide;
+  let target=side>0 ? right : left;
+  if (Math.abs(target)>2.8 || blocked?.(target*cos,-target*sin)) {
+    const other=side>0 ? left : right;
+    if (Math.abs(other)>2.8 || blocked?.(other*cos,-other*sin)) return;
     target=other;
   }
   return {x:target*cos,z:-target*sin};

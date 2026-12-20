@@ -1971,3 +1971,40 @@ test('dense panels share bounded GPU damage with shadow pass and clear on repair
   assert.equal(depth.panelCount.value,0);
   assert.ok(color.panelHits.value.every(hit=>hit.w===0));
 });
+
+test('pedestrians clear both limo bumpers and stay outside a drifting car’s current lane', async () => {
+  const { vehicleSidestep } = await import('../src/game/sidewalk.ts');
+  const limo = {halfLength:4.08,halfWidth:1.066,lateralSpeed:0};
+  for (const sign of [-1,1]) {
+    const gap = sign*3.9;
+    assert.equal(vehicleSidestep(0,gap,0,0,0,0,1),undefined);
+    const goal = vehicleSidestep(0,gap,0,0,0,0,1,undefined,limo);
+    assert.ok(goal.x > 2.17);
+    assert.ok(vehicleSidestep(0,-sign*4.8,0,sign*14,0,0,1,undefined,limo));
+    assert.equal(vehicleSidestep(0,-sign*5.2,0,sign*14,0,0,1,undefined,limo),undefined);
+    const slide = {...limo,lateralSpeed:sign*4};
+    const leading = vehicleSidestep(sign*3,10,0,12,0,0,sign,undefined,slide);
+    const trailing = vehicleSidestep(-sign,10,0,12,0,0,sign,undefined,slide);
+    assert.ok(sign*leading.x > 1);
+    assert.ok(sign*trailing.x < -1);
+  }
+});
+
+test('pedestrian contact uses actual bumper length, direction and lateral travel', () => {
+  for (const sign of [-1,1]) for (const hz of [20,60,120]) {
+    const step = 12/hz;
+    const sweep = { start:new Vector3(),end:new Vector3(0,0,sign*step),speed:sign*12,
+      yaw:0,travel:step,tick:1,halfLength:4.08,halfWidth:1.066 };
+    const z = sign*(4.38+step);
+    const hit = pedestrianContact(sweep,.3,0,z);
+    assert.ok(hit && sign*hit.travelZ>0);
+    assert.equal(pedestrianContact({...sweep,halfLength:2.22},.3,0,z),null);
+    assert.equal(pedestrianContact(sweep,1.45,0,z),null);
+    assert.equal(pedestrianContact(sweep,0,0,-sign*4),null);
+    assert.equal(pedestrianContact(sweep,0,0,sign*(4.4+step)),null);
+    const slide = {...sweep,speed:0,lateralSpeed:sign*12,end:new Vector3(sign*step,0,0)};
+    const side = pedestrianContact(slide,sign*(1.37+step),0,3);
+    assert.ok(side && sign*side.travelX>0);
+    assert.equal(pedestrianContact(slide,sign*(1.37+step),0,4.5),null);
+  }
+});
