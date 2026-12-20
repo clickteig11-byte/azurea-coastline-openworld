@@ -1898,3 +1898,76 @@ test('float clears the dock lip even from the rear during a wave trough', async 
     assert.ok(water > edge && sightHeight > site.y + .05, site.name);
   }
 });
+
+test('imported body panels crush in car space, spare wheels and restore exact GLB buffers', async () => {
+  const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+  const { Box3 } = await import('three');
+  const { readFile } = await import('node:fs/promises');
+  const { registerBodywork } = await import('../src/game/bodywork.ts');
+  const { dentPanel, restorePanels } = await import('../src/game/electricFleet.ts');
+  for (const [name,scale,length] of [['gt3_car',1.08,5.087],['wedge_coupe',1.12,5.001],
+    ['muscle_car',1.1,5.214],['stretch_limo',.96,8.16]]) {
+    const data = await readFile(new URL('../public/models/'+name+'.glb',import.meta.url));
+    const {scene} = await new GLTFLoader().parseAsync(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength),'');
+    scene.scale.setScalar(scale);
+    scene.rotation.y = Math.PI;
+    const box = new Box3().setFromObject(scene);
+    scene.position.copy(box.getCenter(new Vector3())).negate();
+    scene.position.y = -box.min.y;
+    const wrapper = new Group();
+    wrapper.position.set(450,3,200);
+    wrapper.rotation.y = 1.27;
+    wrapper.add(scene);
+    const {length: measured,width} = registerBodywork(wrapper);
+    assert.ok(Math.abs(measured-length)<.01 && width>2 && width<2.5,name);
+    const originals = new Map();
+    scene.traverse(n=>{ if(n.isMesh) originals.set(n,n.geometry); });
+    const hit = new Vector3(.22,.48,measured/2);
+    for (let i=0;i<4;i++) dentPanel(wrapper,hit,.9);
+    let changed = false;
+    for (const [mesh,geo] of originals) {
+      if (mesh.geometry === geo) continue;
+      for (let n=mesh;n;n=n.parent) assert.doesNotMatch(n.name,/^(wheel|steer|tyre|caliper)/);
+      const p=mesh.geometry.attributes.position, rest=geo.attributes.position;
+      for (let i=0;i<p.count;i++) {
+        const d = new Vector3().fromBufferAttribute(p,i).distanceTo(new Vector3().fromBufferAttribute(rest,i))*scale;
+        assert.ok(d < .56,name);
+        if (d>.02) changed = true;
+      }
+    }
+    assert.ok(changed,name);
+    restorePanels(wrapper);
+    for (const [mesh,geo] of originals) assert.equal(mesh.geometry,geo);
+  }
+});
+
+test('dense panels share bounded GPU damage with shadow pass and clear on repair', async () => {
+  const { Mesh, PlaneGeometry, MeshStandardMaterial, ShaderLib } = await import('three');
+  const { registerBodywork, crushBodywork, resetBodywork } = await import('../src/game/bodywork.ts');
+  const wrapper = new Group(), material = new MeshStandardMaterial();
+  const panel = new Mesh(new PlaneGeometry(2,1,225,225), material);
+  panel.position.z = 2.5;
+  wrapper.add(panel);
+  const wheel = new Mesh(panel.geometry,material);
+  wheel.name = 'wheel_fl';
+  wheel.position.z = -2.5;
+  wrapper.add(wheel);
+  registerBodywork(wrapper);
+  assert.equal(wheel.material,material);
+  function compile(mat,source) {
+    const shader = {...source,uniforms:{}};
+    mat.onBeforeCompile(shader);
+    assert.ok(shader.vertexShader.includes('transformed += mat3(carToPanel)'));
+    return shader.uniforms;
+  }
+  const color = compile(panel.material,ShaderLib.standard);
+  const depth = compile(panel.customDepthMaterial,ShaderLib.depth);
+  assert.equal(color.panelHits.value,depth.panelHits.value);
+  for(let i=0;i<4;i++) crushBodywork(wrapper,new Vector3(0,.55,2.5),.4);
+  assert.equal(color.panelCount.value,1);
+  assert.equal(color.panelHits.value[1].w,1);
+  assert.equal(panel.geometry,wheel.geometry);
+  resetBodywork(wrapper);
+  assert.equal(depth.panelCount.value,0);
+  assert.ok(color.panelHits.value.every(hit=>hit.w===0));
+});

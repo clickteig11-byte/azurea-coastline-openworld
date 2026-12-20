@@ -4,6 +4,7 @@ import { newMagazines, consumeRound, drawPose, equip, reloadPose, startReload, t
 import { fitRodArm, fitViewArm, makeGlove, makeSleeve, viewDrop } from '../game/viewHands';
 import { fishingGrip, holdRod, holdGun, holdBars, holdPick } from '../game/grip';
 import { trafficContact } from '../game/vehicleContact';
+import { registerBodywork } from '../game/bodywork';
 import { electricVehicle, fleet, dentPanel, restorePanels } from '../game/electricFleet';
 import { roadEVs, launches, launchModel } from '../game/extendedFleet';
 import { cab } from '../game/traffic';
@@ -90,6 +91,7 @@ export const BOAT_NAMES = [
 ] as const;
 
 interface HeroCarRig {
+  footprint?: ReturnType<typeof registerBodywork>;
   wrapper: THREE.Group;
   wheels: THREE.Object3D[];
   steerNodes: THREE.Object3D[];
@@ -1341,12 +1343,13 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       const steeringWheel = model.getObjectByName('steering_wheel') ?? null;
 
       carRigsRef.current[0] = {
+        footprint: registerBodywork(wrapper),
         wrapper,
         wheels,
         steerNodes,
         steeringWheel,
         spinSign: -1,
-        brakeMat,
+        brakeMat: (model.getObjectByName('lights_red') as THREE.Mesh<THREE.BufferGeometry,THREE.MeshStandardMaterial>)?.material ?? brakeMat,
       };
     });
 
@@ -1404,6 +1407,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         );
 
         carRigsRef.current[index] = {
+          footprint: registerBodywork(wrapper),
           wrapper,
           wheels,
           steerNodes,
@@ -1903,7 +1907,8 @@ export function VehicleDirector({ onHudUpdate }: Props) {
   const applyWorldCollisions = (pos: THREE.Vector3, previous: THREE.Vector3, vehicle: 'FOOT' | 'CAR' | 'BOAT' | 'PLANE', dt=0) => {
     const isCar = vehicle === 'CAR';
     const isPlane = vehicle === 'PLANE';
-    const padding = isPlane ? 0.74 : isCar ? 0.89 : vehicle === 'BOAT' ? 0.85 : 0.36;
+    const model = isCar ? carRigsRef.current[simState.activeCarIdx]?.footprint : undefined;
+    const padding = isPlane ? 0.74 : isCar ? (model ? model.width/2 : .89) : vehicle === 'BOAT' ? 0.85 : 0.36;
     const offset = isPlane ? 0.86 : isCar ? 1.03 : vehicle === 'BOAT' ? 0.14 : 0.88;
     const moving = pos.clone().sub(previous);
     const distance = moving.length();
@@ -1918,10 +1923,14 @@ export function VehicleDirector({ onHudUpdate }: Props) {
     // sedan to advance more than a metre into a solid wall.
     if (isCar && distance > .0001) {
       const ev=roadEVs[simState.activeCarIdx-5];
-      const reach=(ev ? fleet[ev.model].length/2 : 2.22)-padding;
+      const reach=(ev ? fleet[ev.model].length/2 : model ? model.length/2 : 2.22)-padding;
       const axis=new THREE.Vector3(Math.sin(simState.carYaw),0,Math.cos(simState.carYaw));
-      for (const sign of [-1,1]) {
-        const probe=traceWorld(start.clone().addScaledVector(axis,sign*reach),direction,distance,padding,blocksMovement);
+      // Overlap the probes along a long wheelbase so a post cannot slip
+      // between the centre and a bumper during a sideways slide.
+      const segments = Math.ceil(reach / (2*padding));
+      for (let i=-segments; i<=segments; i++) {
+        if (!i) continue;
+        const probe=traceWorld(start.clone().addScaledVector(axis,i*reach/segments),direction,distance,padding,blocksMovement);
         if (probe && (!hit || probe.distance<hit.distance || (probe.distance===hit.distance && probe.depth>hit.depth))) hit=probe;
       }
     }
@@ -2008,7 +2017,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
     const fwdZ = Math.cos(simState.carYaw);
     const traffic = simState.gameMode === 'GRAND_PRIX' ? simState.raceTraffic : simState.trafficPositions;
     const ev = roadEVs[simState.activeCarIdx-5];
-    const spec = ev && fleet[ev.model];
+    const spec = ev ? fleet[ev.model] : model;
     const length = spec ? spec.length/2 : 2.22;
     const width = spec ? spec.width/2 : .94;
     for (const other of traffic) {

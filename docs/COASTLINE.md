@@ -107,3 +107,7 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 ### First-person jetty checks
 - Cast with N in first person at Marina Bay (96,328) and Solis (502,339). Repeat from z=324.1 and x=499.1 respectively. Check that the marker clears the pier and the two gloves follow the rod. Recheck the downtown gun grip after leaving.
 - Fixed-clock captures in work/film/handsA and handsF. The float is composited after transparent water for readability. The tip can leave frame during the backswing. Next check switching cameras mid-cast and returning the rod to distant posts.
+
+### Imported car collisions
+- Reproduce by boosting from (-4.5,112) toward z=66 in Grand Prix, then press H. Compare work/film/crashA and crashFinal. Repeat with the limo at x=5.5. Both should show damage at 62 HP and clean bodywork at 100.
+- High-density panels use four shader slots, one per face. A second impact on the same face moves the dent. Lower-density bodies clone affected geometry on demand. Check repeated side strikes on hardware, especially the limo's first mesh update. Pedestrian sweep dimensions still need separate tuning.

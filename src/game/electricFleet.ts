@@ -1,3 +1,4 @@
+import { crushBodywork, resetBodywork } from './bodywork';
 import * as THREE from 'three';
 
 export const fleet = {
@@ -230,7 +231,7 @@ export function electricVehicle(name: Electric, detailed=false) {
 const original = new WeakMap<THREE.BufferGeometry, { xyz:Float32Array; rgb:Float32Array }>();
 export function dentPanel(car:THREE.Group, point:THREE.Vector3, severity:number) {
   const spec=fleet[car.name as Electric];
-  if (!spec) return;
+  if (!spec) return crushBodywork(car,point,severity);
   const x=THREE.MathUtils.clamp(point.x,-spec.width/2,spec.width/2);
   const z=THREE.MathUtils.clamp(point.z,-spec.length/2,spec.length/2);
   const y=THREE.MathUtils.clamp(point.y,.36,.85);
@@ -263,6 +264,7 @@ export function dentPanel(car:THREE.Group, point:THREE.Vector3, severity:number)
 }
 
 export function restorePanels(car:THREE.Group) {
+  resetBodywork(car);
   for(const panel of car.children) {
     if(!(panel instanceof THREE.Mesh)) continue;
     const geo=panel.geometry, rest=original.get(geo);
