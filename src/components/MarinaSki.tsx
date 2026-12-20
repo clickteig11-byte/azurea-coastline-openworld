@@ -37,7 +37,7 @@ export class MarinaBatch {
 }
 
 // Hull stations in keel coordinates [forward, half beam, keel height, gunwale height].
-function manta(paint: string) {
+export function manta(paint: string) {
   const boat = new MarinaBatch();
   const dark = '#122238', rubber = '#1e252a', silver = '#ccdce1';
   function skin(color:string, stations:[number,number,number,number][]) {

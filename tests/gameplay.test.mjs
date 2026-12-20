@@ -2008,3 +2008,88 @@ test('pedestrian contact uses actual bumper length, direction and lateral travel
     assert.equal(pedestrianContact(slide,sign*(1.37+step),0,4.5),null);
   }
 });
+
+test('Bay Sprint replays only the fastest completed run and interpolates heading across pi', async () => {
+  const { BaySprint, BUOYS } = await import('../src/game/marina.ts');
+  const race = new BaySprint();
+  const pose = {x:0,z:0,lift:0,yaw:0};
+  const lap = (dt, height) => {
+    race.start();
+    race.step(...BUOYS[0],dt,0,Math.PI-.1);
+    race.step(BUOYS[0][0],360,dt,height,-Math.PI+.1);
+    for (const point of BUOYS.slice(1)) race.step(...point,dt);
+  };
+  race.start();
+  race.step(...BUOYS[0],.1);
+  assert.equal(race.readGhost(pose),false);
+  lap(.5,3);
+  const best = race.best;
+  lap(.8,6);
+  assert.equal(race.best,best);
+  race.start();
+  assert.equal(race.readGhost(pose),false);
+  race.step(...BUOYS[0],.1);
+  race.step(...BUOYS[0],.25);
+  assert.ok(race.readGhost(pose));
+  assert.equal(pose.z,355);
+  assert.equal(pose.lift,1.5);
+  assert.ok(Math.abs(pose.yaw-Math.PI)<1e-6);
+  race.stop(true);
+  assert.equal(race.readGhost(pose),false);
+  lap(.25,2);
+  assert.ok(race.best<best);
+  race.start();
+  race.step(...BUOYS[0],.1);
+  race.step(...BUOYS[0],.25);
+  assert.ok(race.readGhost(pose));
+  assert.equal(pose.lift,2);
+  race.step(...BUOYS[0],best+1);
+  assert.equal(race.readGhost(pose),false);
+});
+
+test('Bay Sprint ghost clock starts at the swept gate intersection and survives long pauses', async () => {
+  const { BaySprint, BUOYS } = await import('../src/game/marina.ts');
+  const race = new BaySprint();
+  race.start();
+  race.step(114.4,349,.1);
+  race.step(114.4,351,.1);
+  for (let i=0;i<4500;i++) race.step(114.4,355,.1);
+  for (const point of BUOYS.slice(1)) race.step(...point,1);
+  race.start();
+  race.step(...BUOYS[0],.1);
+  const pose = {};
+  assert.ok(race.readGhost(pose));
+  assert.equal(pose.z,350);
+  race.step(...BUOYS[0],300);
+  assert.ok(race.readGhost(pose));
+  assert.equal(pose.z,355);
+});
+
+test('Bay Sprint reloads the best splits and replay together, tolerating blocked or corrupt storage', async () => {
+  const { BaySprint, BUOYS } = await import('../src/game/marina.ts');
+  let raw = null, saves = 0;
+  const storage = {getItem:()=>raw,setItem:(_,value)=>{ raw=value; saves++; }};
+  const first = new BaySprint(storage);
+  first.start();
+  for (const gate of BUOYS) first.step(...gate,1);
+  const retry = new BaySprint(storage);
+  assert.deepEqual(retry.bestSplits,first.bestSplits);
+  retry.start();
+  retry.step(...BUOYS[0],1);
+  const pose = {};
+  assert.ok(retry.readGhost(pose));
+  assert.equal(pose.z,350);
+  retry.stop(true);
+  retry.start();
+  for (const gate of BUOYS) retry.step(...gate,2);
+  assert.equal(saves,1);
+  const bad = JSON.parse(raw);
+  bad.samples[2].time = bad.samples[1].time;
+  raw = JSON.stringify(bad);
+  assert.equal(new BaySprint(storage).best,Infinity);
+  raw = '{';
+  const blocked = new BaySprint({...storage,setItem:()=>{throw Error('quota');}});
+  blocked.start();
+  for (const gate of BUOYS) blocked.step(...gate,1);
+  assert.equal(blocked.best,first.best);
+});

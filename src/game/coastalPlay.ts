@@ -220,7 +220,9 @@ export function stepBaySprint(dt: number) {
   if (simState.mode !== 'BOAT' || simState.activeBoatIdx !== JET_SKI ||
     simState.startMenuOpen || simState.vehicleWrecked) return baySprint.stop();
   if (!dt) return;
-  const result = baySprint.step(simState.boatPos.x, simState.boatPos.z, dt);
+  const {x,y,z} = simState.boatPos;
+  const lift = simState.boatOnRamp || simState.boatAirVelocity !== 0 ? y - simState.tideOffset : 0;
+  const result = baySprint.step(x,z,dt,lift,simState.boatYaw);
   if (result === 'gate') soundEngine.playChipPickup(false);
   else if (result) {
     const record = result === 'record';

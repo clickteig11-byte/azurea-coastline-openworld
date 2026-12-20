@@ -4,12 +4,12 @@ import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { baySprint, exitDirection, PRECISION_RADIUS, BERTH, course, GATE_HALF_WIDTH, DOCK_Y, DOCKS, JET_SKI, KIOSK } from '../game/marina';
-import { getTerrainHeight, getWaveHeight } from '../game/worldMath';
+import { getTerrainHeight, getWaveHeight, sampleHullBuoyancy } from '../game/worldMath';
 import { registerWorldSection } from '../game/worldDamage';
 import { createHumanoidRig, animateHumanoid } from '../game/humanoid';
 import { simState } from '../game/store';
 import { createBoardwalkWoodPBR } from './Textures';
-import { MarinaBatch, MarinaSki } from './MarinaSki';
+import { MarinaBatch, MarinaSki, manta } from './MarinaSki';
 import { CoastalPalm } from './BotanicalFoliage';
 
 const cream = '#fff1cf', dark = '#152637', teal = '#08747b', coral = '#ef5838', steel = '#b8c3c2';
@@ -242,8 +242,8 @@ function racePanel() {
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   let previous = '';
-  function update(index:number, hits:number) {
-    const key = index + ':' + hits;
+  function update(index:number, hits:number, best:number) {
+    const key = index + ':' + hits + ':' + best;
     if (key === previous) return;
     previous = key;
     const direction = exitDirection(index);
@@ -266,10 +266,70 @@ function racePanel() {
     ctx.fillText(({LEFT:'← LEFT', RIGHT:'RIGHT →', STRAIGHT:'↑ AHEAD', FINISH:'GOAL'})[direction], 551,83);
     ctx.fillStyle = '#60ffef';
     ctx.font = 'bold 41px sans-serif';
-    ctx.fillText(index === 0 ? 'CLOCK STARTS' : index === 1 ? 'CENTER +25' : hits+' CENTERED',551,139);
+    const target = Number.isFinite(best) ? 'BEST '+best.toFixed(2)+'s' : 'CLOCK STARTS';
+    ctx.fillText(index === 0 ? target : index === 1 ? 'CENTER +25' : hits+' CENTERED',551,139);
     map.needsUpdate = true;
   }
   return {map,update};
+}
+
+// Display only. The ghost never joins collision, reward or wake simulation.
+function PersonalBest() {
+  const root = useRef<THREE.Group>(null);
+  const hull = useRef<THREE.Mesh>(null);
+  const paint = useRef<THREE.MeshBasicMaterial>(null);
+  const label = useRef<THREE.SpriteMaterial>(null);
+  const pose = useMemo(() => ({x:0,z:0,lift:0,yaw:0}),[]);
+  const geometry = useMemo(() => manta('#43ffed'),[]);
+  const badge = useMemo(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 384;
+    canvas.height = 112;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#082236';
+    ctx.strokeStyle = '#53ffdf';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.roundRect(5,5,374,78,28);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#53ffdf';
+    ctx.beginPath();
+    ctx.moveTo(170,80);
+    ctx.lineTo(214,80);
+    ctx.lineTo(192,108);
+    ctx.fill();
+    ctx.font = '900 36px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('PERSONAL BEST',192,57);
+    const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+    return map;
+  },[]);
+  useEffect(()=>()=>badge.dispose(),[badge]);
+  useFrame(({clock}) => {
+    const group = root.current!;
+    group.visible = false;
+    if (!baySprint.readGhost(pose)) return;
+    const player = simState.boatPos;
+    const distance = Math.hypot(player.x-pose.x,player.z-pose.z);
+    if (distance < 2 || distance > 100) return;
+    const fade = THREE.MathUtils.smoothstep(distance,2,5)*(1-THREE.MathUtils.smoothstep(distance,70,100));
+    const waves = sampleHullBuoyancy(pose.x,pose.z,pose.yaw,1.45,.5,clock.elapsedTime);
+    group.visible = true;
+    group.position.set(pose.x,simState.tideOffset+Math.max(waves.heave+.2,pose.lift),pose.z);
+    hull.current!.rotation.set(waves.pitch-.07,pose.yaw,waves.roll,'YXZ');
+    paint.current!.opacity = .76*fade;
+    label.current!.opacity = fade;
+  });
+  return <group ref={root} visible={false}>
+    <mesh geometry={geometry} ref={hull} renderOrder={2}>
+      <meshBasicMaterial ref={paint} vertexColors transparent depthWrite={false} toneMapped={false}/>
+    </mesh>
+    <sprite position={[0,2.1,0]} scale={[3.6,1.05,1]} renderOrder={3}>
+      <spriteMaterial ref={label} map={badge} transparent toneMapped={false} depthWrite={false}/>
+    </sprite>
+  </group>;
 }
 
 function Course() {
@@ -316,7 +376,7 @@ function Course() {
       active.current!.visible=next.current!.visible=false;
       return;
     }
-    panel.update(baySprint.gate,baySprint.centers);
+    panel.update(baySprint.gate,baySprint.centers,baySprint.best);
     center.current!.visible = baySprint.gate > 0;
     lights.current!.color.setScalar(1.35+.32*Math.sin(clock.elapsedTime*5));
     for(let i=0;i<2;i++) {
@@ -354,6 +414,7 @@ export const MarinaBay = memo(function MarinaBay() {
   return <group name="Marina Bay • South waterfront">
     <Pontoon/>
     <Course/>
+    <PersonalBest/>
     {near && <>
       <RentalCraft x={BERTH.x} z={BERTH.z} primary/>
       <RentalCraft x={114.1} z={321.5}/>

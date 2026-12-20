@@ -115,3 +115,7 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 ### Pedestrian clearance for long cars and drifting
 - Reproduce with a parked limo at x=20.95, yaw 0, first z=11.38 and then z=20.6. Compare work/film/longA and longC. Watch the two walkers by the palm step outside the front and rear bumpers.
 - Pedestrians now use the same dimensions as traffic and anticipate lateral travel. The sweep uses the heading at the end of the frame. Check rotating corners in tight turns and crowded exits next. Reverse and lateral contacts have tests at 20, 60 and 120 Hz.
+
+### Bay Sprint personal best
+- Finish once, reload, then rent the Manta and restart. The start panel shows the best time. A non-colliding cyan hull follows that run after the start line and fades within two metres. Saves use browser storage, with an in-memory fallback.
+- Compared work/film/ghostA and ghostC using a scripted 23.35 s reference lap, page reload and live throttle on the third leg. The ghost follows recorded height over jumps and current waves on water. Check ramp takeoff and landing with a full manual lap next. Ghost playback has no rider or wake.

@@ -131,7 +131,79 @@ export function exitDirection(index: number) {
   return Math.abs(turn) < .32 ? 'STRAIGHT' : turn > 0 ? 'LEFT' : 'RIGHT';
 }
 
+export type SprintPose = { x:number; z:number; yaw:number; lift:number };
+type Sample = SprintPose & { time:number };
+
+// The replay shares the race clock. Compact long attempts in place to keep
+// storage bounded even if the rider stops between checkpoints.
+class SprintTrack {
+  samples: Sample[] = [];
+  interval = .1;
+
+  record(time:number, x:number, z:number, yaw:number, lift:number, gate=false) {
+    const points = this.samples;
+    const last = points[points.length-1];
+    if (last && !gate && time-last.time < this.interval-1e-6) return;
+    if (last && time === last.time) points.pop();
+    if (points.length >= 1800) {
+      for (let i=0; i<900; i++) points[i] = points[2*i];
+      points.length = 900;
+      this.interval *= 2;
+    }
+    points.push({time,x,z,yaw,lift});
+  }
+
+  read(time:number, out:SprintPose) {
+    const points = this.samples;
+    let lo = 0, hi = points.length-1;
+    if (hi < 1 || time < 0 || time > points[hi].time) return false;
+    while (hi-lo > 1) {
+      const mid = (lo+hi) >> 1;
+      if (points[mid].time > time) hi = mid;
+      else lo = mid;
+    }
+    const a = points[lo], b = points[hi];
+    const u = (time-a.time)/(b.time-a.time);
+    out.x = a.x+(b.x-a.x)*u;
+    out.z = a.z+(b.z-a.z)*u;
+    out.lift = a.lift+(b.lift-a.lift)*u;
+    const turn = b.yaw-a.yaw;
+    out.yaw = a.yaw+Math.atan2(Math.sin(turn),Math.cos(turn))*u;
+    return true;
+  }
+}
+
+const REPLAY_KEY = 'azurea-bay-sprint-v1';
+
 export class BaySprint {
+  private storage?: Pick<Storage,'getItem'|'setItem'>;
+
+  constructor(storage?: Pick<Storage,'getItem'|'setItem'>) {
+    this.storage = storage;
+    try {
+      const raw = storage?.getItem(REPLAY_KEY);
+      if (!raw || raw.length > 400000) return;
+      const { splits, samples } = JSON.parse(raw);
+      if (!Array.isArray(splits) || splits.length !== course.length || splits[0] !== 0 ||
+          !Array.isArray(samples) || samples.length < 2 || samples.length > 1800 ||
+          samples[0]?.time !== 0 || samples[samples.length-1]?.time !== splits[splits.length-1]) return;
+      if (splits.some((time,i) => !Number.isFinite(time) || (i && time <= splits[i-1]))) return;
+      for (let i=0; i<samples.length; i++) {
+        const {time,x,z,yaw,lift} = samples[i];
+        if (![time,x,z,yaw,lift].every(Number.isFinite) || (i && time <= samples[i-1].time) ||
+            Math.abs(x)>3000 || Math.abs(z)>3000 || Math.abs(lift)>500) return;
+      }
+      this.bestSplits = splits;
+      this.best = splits[splits.length-1];
+      this.recordTrack.samples = samples;
+    } catch { /* Invalid saves and disabled storage start a fresh session. */ }
+  }
+
+  private attempt = new SprintTrack();
+  private recordTrack = new SprintTrack();
+  readGhost(out:SprintPose) {
+    return this.gate > 0 && this.recordTrack.read(this.elapsed,out);
+  }
   centers = 0;
   get bonus() { return this.centers * 25; }
   gate = -1;
@@ -143,6 +215,7 @@ export class BaySprint {
   private px = BERTH.x;
   private pz = BERTH.z;
   start() {
+    this.attempt = new SprintTrack();
     this.px = BERTH.x;
     this.pz = BERTH.z;
     this.centers = this.gate = this.elapsed = this.retry = 0;
@@ -152,7 +225,7 @@ export class BaySprint {
     this.gate = -1;
     this.retry = offerRetry ? 15 : 0;
   }
-  step(x: number, z: number, dt: number) {
+  step(x: number, z: number, dt: number, lift = 0, yaw = 0) {
     if (this.gate < 0) {
       this.retry = Math.max(0, this.retry-dt);
       return;
@@ -164,10 +237,17 @@ export class BaySprint {
       const offset = (this.px+(x-this.px)*t-g.x)*g.nz - (this.pz+(z-this.pz)*t-g.z)*g.nx;
       if (Math.abs(offset) <= PRECISION_RADIUS) this.centers++;
     }
+    if (t !== undefined) {
+      const time = this.gate === 0 ? 0 : this.elapsed + dt*t;
+      this.attempt.record(time, this.px+(x-this.px)*t, this.pz+(z-this.pz)*t, yaw, lift, true);
+    }
     this.px = x;
     this.pz = z;
     if (t === undefined) {
-      if (this.gate > 0) this.elapsed += dt;
+      if (this.gate > 0) {
+        this.elapsed += dt;
+        this.attempt.record(this.elapsed,x,z,yaw,lift);
+      }
       return;
     }
     const split = this.gate === 0 ? 0 : this.elapsed + dt*t;
@@ -180,9 +260,17 @@ export class BaySprint {
     this.elapsed = split;
     this.stop(true);
     if (split >= this.best) return 'finish';
+    this.recordTrack = this.attempt;
     this.best = split;
     this.bestSplits = this.splits.slice();
+    try {
+      this.storage?.setItem(REPLAY_KEY, JSON.stringify({splits:this.bestSplits, samples:this.recordTrack.samples}));
+    } catch { /* Keep the session record when storage is unavailable or full. */ }
     return 'record';
   }
 }
-export const baySprint = new BaySprint();
+function localSprint() {
+  try { return new BaySprint(window.localStorage); }
+  catch { return new BaySprint(); }
+}
+export const baySprint = localSprint();
