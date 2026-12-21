@@ -51,6 +51,11 @@ function pulse(phase: number) {
   return Math.sin(Math.PI * phase) ** 2;
 }
 
+// Zero when idle. The rig needs direction as well as the symmetric view pulse.
+export function reloadProgress(s: Loadout) {
+  return s.reloadLeft > 0 ? 1 - s.reloadLeft / durations[s.activeWeaponIdx] : 0;
+}
+
 export function reloadPose(s: Loadout) {
   return pulse(s.reloadLeft / durations[s.activeWeaponIdx]);
 }

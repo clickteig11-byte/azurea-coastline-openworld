@@ -1,8 +1,8 @@
 import { EnginePlume } from './EnginePlume';
 import { serviceVehicle } from '../game/service';
-import { newMagazines, consumeRound, drawPose, equip, reloadPose, startReload, tickMagazine, visibleSlot } from '../game/magazine';
+import { newMagazines, consumeRound, drawPose, equip, reloadPose, reloadProgress, startReload, tickMagazine, visibleSlot } from '../game/magazine';
 import { fitRodArm, fitViewArm, makeGlove, makeSleeve, viewDrop } from '../game/viewHands';
-import { fishingGrip, holdRod, holdGun, holdBars, holdPick } from '../game/grip';
+import { fishingGrip, holdRod, holdGun, moveCarbineMagazine, holdBars, holdPick } from '../game/grip';
 import { trafficContact } from '../game/vehicleContact';
 import { registerBodywork } from '../game/bodywork';
 import { electricVehicle, fleet, dentPanel, restorePanels } from '../game/electricFleet';
@@ -3126,10 +3126,10 @@ export function VehicleDirector({ onHudUpdate }: Props) {
             simState.gameMode === 'BATTLE_ROYALE'));
       weaponMountRef.current.position.set(-0.13, 1.23, 0.42 + (isStartMenuOpen ? 0 : recoilOffset));
       if (weaponMountRef.current.visible && heldRig && !showLobbyWeapon) {
-        const tip=holdGun(heldRig,weaponMountRef.current,heldSlot,simState.orbitPitch + draw*.85 - reload*.28,
-          -recoilOffset/.055,Math.max(.25,heldRig.aim));
+        const tip=holdGun(heldRig,weaponMountRef.current,heldSlot,simState.orbitPitch + draw*.85,
+          -recoilOffset/.055,Math.max(.25,heldRig.aim),reloadProgress(simState));
         if (tip) muzzlePoint.current.copy(tip);
-      } else weaponMountRef.current.rotation.x=0;
+      } else weaponMountRef.current.rotation.set(0,0,0);
     }
     if (carWeaponMountRef.current) {
       carWeaponMountRef.current.visible =
@@ -3139,6 +3139,9 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       carWeaponMountRef.current.position.set(0, 1.38, 0.15 + recoilOffset);
     }
     weaponMeshesRef.current.forEach((m, idx) => {
+      if (m && idx===0 && heldSlot===0) {
+        moveCarbineMagazine(m,simState.mode==='FOOT' && !isStartMenuOpen ? reloadProgress(simState) : 0);
+      }
       if (m) m.visible = idx === heldSlot;
     });
     carWeaponMeshesRef.current.forEach((m, idx) => {
@@ -3839,6 +3842,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
           viewWeapon.current.clear();
           if (weapon) {
             const clone = weapon.clone(true);
+            if (heldSlot===0) moveCarbineMagazine(clone,0);
             clone.visible = true;
             clone.traverse(node => { node.castShadow = false; });
             weaponHeight.current = new THREE.Box3().setFromObject(clone).max.y;

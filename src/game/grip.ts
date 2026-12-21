@@ -49,7 +49,7 @@ export function reach(rig:HumanoidRig, side:'Left'|'Right', goal:T.Vector3, weig
   rotate(lower,from.subVectors(c,b),to.subVectors(goal,b),weight);
 }
 
-function hand(rig:HumanoidRig,side:'Left'|'Right',mount:T.Object3D,x:number,y:number,z:number,weight:number,grip:'gun'|'bars'|'tool'='gun') {
+function hand(rig:HumanoidRig,side:'Left'|'Right',mount:T.Object3D,x:number,y:number,z:number,weight:number,grip:'gun'|'bars'|'tool'='gun',cup=0) {
   target.set(x,y,z);
   mount.localToWorld(target);
   const wrist=rig.joints[side+'Hand']?.bone;
@@ -59,8 +59,10 @@ function hand(rig:HumanoidRig,side:'Left'|'Right',mount:T.Object3D,x:number,y:nu
     tangent.set(0,0,1);
     normal.set(0,-1,0);
   } else if(side==='Left' && grip!=='tool') {
-    tangent.set(-.94,0,.34).normalize();
-    normal.set(0,1,0);
+    // Roll the palm up around the near side of the magazine as it lowers.
+    const angle=cup*.88;
+    tangent.set(-.94*Math.cos(angle),.94*Math.sin(angle),.34).normalize();
+    normal.set(Math.sin(angle),Math.cos(angle),0);
   } else {
     tangent.set(0,0,1);
     normal.set(side==='Right'?1:-1,0,0);
@@ -71,18 +73,43 @@ function hand(rig:HumanoidRig,side:'Left'|'Right',mount:T.Object3D,x:number,y:nu
   posePalm(rig,wrist,tangent,normal,weight);
 }
 
-export function holdGun(rig:HumanoidRig,mount:T.Object3D,index:number,pitch:number,kick:number,weight:number) {
+function extraction(phase:number) {
+  return T.MathUtils.smoothstep(phase,.32,.5)-T.MathUtils.smoothstep(phase,.53,.71);
+}
+
+// gun_ar.glb has a separate magazine group at the model origin, scaled by .85.
+export function moveCarbineMagazine(weapon:T.Object3D,phase:number) {
+  const part=weapon.getObjectByName('magazine');
+  if (!part) return;
+  const pull=extraction(phase)/.85;
+  part.position.set(.065*pull,-.18*pull,-.052*pull);
+}
+
+export function holdGun(rig:HumanoidRig,mount:T.Object3D,index:number,pitch:number,kick:number,weight:number,phase=0) {
   const shoulder=rig.joints.RightArm?.bone;
   if(!shoulder || !mount.parent) return;
   const [rearZ,rearY,supportZ,supportY,muzzleZ,muzzleY]=weaponGrips[index]??weaponGrips[0];
   shoulder.getWorldPosition(anchor);
   mount.parent.worldToLocal(anchor);
   const recoil=T.MathUtils.clamp(kick,0,1);
-  mount.rotation.set(T.MathUtils.clamp(pitch,-.95,.95)-.067*recoil+(1-weight)*.65,0,0);
-  mount.position.set(-.083,anchor.y-(index===3 ? .29 : .027),anchor.z+.207-.046*recoil);
+  // Keep the trigger hand as pivot. Ease off the sight line before reaching
+  // under the receiver, then seat the hand before returning to the foregrip.
+  const ease=T.MathUtils.smoothstep;
+  const ready=ease(phase,0,.31)-ease(phase,.72,1);
+  const reachIn=ease(phase,.08,.32)-ease(phase,.74,.97);
+  const pull=extraction(phase);
+  const heavy=index>=3;
+  mount.rotation.set(T.MathUtils.clamp(pitch,-.95,.95)*(1-ready*.72)-.067*recoil+(1-weight)*.65
+    -ready*(heavy ? .09 : .18),ready*.08,ready*(heavy ? .12 : .28),'YXZ');
+  mount.position.set(-.083,anchor.y-(index===3 ? .29 : .027)-ready*.088,anchor.z+.207-.046*recoil-ready*.034);
   mount.position.sub(from.set(0,rearY,rearZ).applyQuaternion(mount.quaternion));
   hand(rig,'Right',mount,-.017,rearY,rearZ,weight);
-  hand(rig,'Left',mount,.023,supportY,supportZ,weight);
+  const seatZ=index===0 ? -.048 : rearZ+(index===1 ? .16 : index===2 ? .095 : heavy ? .18 : .125);
+  const seatY=index===0 ? .05 : rearY-(heavy ? .025 : .065);
+  const arc=4*reachIn*(1-reachIn);
+  hand(rig,'Left',mount,.023+.045*arc+.065*pull,
+    T.MathUtils.lerp(supportY,seatY,reachIn)-.065*arc-(heavy ? .105 : .18)*pull,
+    T.MathUtils.lerp(supportZ,seatZ,reachIn)-.052*pull,weight,'gun',reachIn);
   return end.set(0,muzzleY,muzzleZ).applyQuaternion(mount.quaternion).add(mount.position);
 }
 

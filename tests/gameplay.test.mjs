@@ -1635,10 +1635,12 @@ test('last shot starts one timed refill and held fire cannot bypass it', () => {
     const half=s.reloadLeft/2;
     mags.tickMagazine(s,half);
     assert.equal(mags.reloadPose(s),1);
+    assert.equal(mags.reloadProgress(s),.5);
     assert.equal(mags.consumeRound(s),false);
     mags.tickMagazine(s,half);
     assert.equal(s.ammo,s.maxAmmo);
     assert.equal(mags.reloadPose(s),0);
+    assert.equal(mags.reloadProgress(s),0);
   }
 });
 
@@ -2115,4 +2117,43 @@ test('Bay Sprint retains exact gate poses through multiple replay compactions', 
   assert.ok(race.readGhost(pose));
   assert.equal(pose.z,424);
   assert.equal(pose.lift,.5);
+});
+
+test('third-person reload releases the support hand, seats it and recovers the grip on all five slots',async()=>{
+  const {createHumanoidRig}=await import('../src/game/humanoid.ts');
+  const {holdGun}=await import('../src/game/grip.ts');
+  for(let slot=0;slot<5;slot++){
+    const rig=buildFullRig(createHumanoidRig);
+    const root=new Group(), mount=new Group();
+    root.add(rig.wrapper,mount);
+    root.rotation.y=1.3;
+    const wrist=()=>mount.worldToLocal(rig.joints.LeftHand.bone.getWorldPosition(new Vector3()));
+    const pose=t=>holdGun(rig,mount,slot,0,0,1,t);
+    const start=pose(0).clone(), grip=wrist();
+    let last=grip;
+    for(let i=1;i<=100;i++){
+      pose(i/100);
+      const next=wrist();
+      assert.ok(next.distanceTo(last)<.045,'wrist jumped at '+slot+'/'+i);
+      if(i===50) assert.ok(next.y<grip.y-.12,'hand did not pull away for slot '+slot);
+      last=next;
+    }
+    assert.ok(last.distanceTo(grip)<1e-5);
+    assert.ok(pose(1).distanceTo(start)<1e-6);
+  }
+});
+
+test('carbine magazine travels with the hand and resets on seating or cancellation',async()=>{
+  const {moveCarbineMagazine}=await import('../src/game/grip.ts');
+  const rifle=new Group(), magazine=new Group();
+  magazine.name='magazine';
+  rifle.scale.setScalar(.85);
+  rifle.add(magazine);
+  for (const t of [0,.32,.5,.71,.46,0]) {
+    moveCarbineMagazine(rifle,t);
+    const offset=magazine.getWorldPosition(new Vector3());
+    if(t===.5) assert.ok(offset.distanceTo(new Vector3(.065,-.18,-.052))<1e-6);
+    else if(t===.46) assert.ok(offset.y<-.1);
+    else assert.equal(offset.length(),0);
+  }
 });
