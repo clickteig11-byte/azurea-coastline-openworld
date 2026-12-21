@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { weaponGrips } from './grip';
+import { weaponGrips, magazineOffset, receiverReach } from './grip';
 
 // One textured-by-vertex-colour mesh per hand. Local Y runs along the grip.
 export function makeGlove(side: -1 | 1) {
@@ -34,7 +34,7 @@ export function makeGlove(side: -1 | 1) {
 const up=new T.Vector3(0,1,0), direction=new T.Vector3();
 const pickRotation=new T.Euler(0,0,-.12);
 
-export function fitViewArm(hand:T.Object3D, sleeve:T.Object3D, side:-1|1, index:number, pick:T.Object3D|null, reload=0) {
+export function fitViewArm(hand:T.Object3D, sleeve:T.Object3D, side:-1|1, index:number, pick:T.Object3D|null, phase=0) {
   const [rearZ,rearY,frontZ,frontY]=weaponGrips[index]??weaponGrips[0];
   if(pick) {
     hand.position.set(0,side===1?-.19:.09,0).applyEuler(pickRotation)
@@ -45,7 +45,17 @@ export function fitViewArm(hand:T.Object3D, sleeve:T.Object3D, side:-1|1, index:
     hand.position.set(0,side===1?rearY:frontY,side===1?-rearZ:-frontZ);
     hand.rotation.set(side===1?0:-Math.PI/2,0,0);
     // Release the fore-end, reach below the receiver, then regrip.
-    if(side===-1 && reload>0) {
+    if(side===-1 && index===0 && phase>0) {
+      // The view weapon is rotated by pi around Y relative to the gloves.
+      const grip=receiverReach(phase);
+      const arc=4*grip*(1-grip);
+      const travel=magazineOffset(direction,phase);
+      hand.position.set(-.11*arc-travel.x,
+        T.MathUtils.lerp(frontY,.072,grip)-.098*arc+travel.y,
+        T.MathUtils.lerp(-frontZ,.044,grip)-travel.z);
+      hand.rotation.x=-Math.PI/2*(1-grip);
+    } else if(side===-1 && phase>0) {
+      const reload=Math.sin(Math.PI*phase)**2;
       const arc = Math.sin(Math.PI*reload);
       hand.position.x = -.038*reload - .085*arc;
       hand.position.y += (rearY-.058-frontY)*reload - .12*arc;

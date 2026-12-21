@@ -123,4 +123,8 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 
 ### Third-person reloads
 - Compare work/film/closeA and closeC with close.json. Downtown uses the carbine, the dock uses the sniper. The capture sets the reload clock partway through and advances the game at 50 ms per frame. The support wrist follows the receiver and the carbine magazine uses the same pull curve.
-- Only the third-person carbine has a moving magazine. Check hand clearance on other character sizes, especially at steep pitch. The other four slots share a reach and return with different offsets. Individual shell, bolt and belt animations remain open.
+- The carbine has a moving magazine in both views. Check hand clearance on other character sizes, especially at steep pitch. The other four slots share a reach and return with different offsets. Individual shell, bolt and belt animations remain open.
+
+### First-person carbine
+- Compare work/film/magA and magB (mag.json, scripted on foot, 50 ms steps). Downtown and dock shots start a reload and follow the same magazine travel as third person. Frame 002 shows extraction. The view rolls left to expose the magazine.
+- Contact is tested at six poses and timing at 30, 60 and 120 Hz. Check narrow mobile views and repeated camera changes while running next. The same magazine is reseated, with no inventory prop swap.

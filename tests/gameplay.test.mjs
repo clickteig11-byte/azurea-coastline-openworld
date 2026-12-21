@@ -1690,7 +1690,7 @@ test('the support hand reaches under the receiver and returns to its original gr
   for(let i=0;i<5;i++){
     fitViewArm(hand,arm,-1,i,null);
     const rest=hand.position.clone();
-    fitViewArm(hand,arm,-1,i,null,.5);
+    fitViewArm(hand,arm,-1,i,null,i===0 ? .2 : .25);
     assert.ok(hand.position.x<-.08 && hand.position.y<rest.y);
     fitViewArm(hand,arm,-1,i,null,1);
     assert.ok(arm.localToWorld(new Vector3(0,1,0)).distanceTo(new Vector3(-.4,-.27,.74))<1e-6);
@@ -2156,4 +2156,46 @@ test('carbine magazine travels with the hand and resets on seating or cancellati
     else if(t===.46) assert.ok(offset.y<-.1);
     else assert.equal(offset.length(),0);
   }
+});
+
+test('first-person carbine glove tracks the magazine through extraction, seating and mid-cycle entry',async()=>{
+  const { moveCarbineMagazine }=await import('../src/game/grip.ts');
+  const { fitViewArm }=await import('../src/game/viewHands.ts');
+  const weapon=new Group(), magazine=new Group(), hand=new Group(), arm=new Group();
+  weapon.rotation.y=Math.PI;
+  weapon.scale.setScalar(.85);
+  magazine.name='magazine';
+  weapon.add(magazine);
+  const start=new Vector3(0,.072,.044);
+  for(const phase of [.32,.4,.5,.65,.71,.51]){
+    moveCarbineMagazine(weapon,phase);
+    fitViewArm(hand,arm,-1,0,null,phase);
+    const expected=magazine.getWorldPosition(new Vector3()).add(start);
+    assert.ok(hand.position.distanceTo(expected)<1e-6,'lost contact at '+phase);
+    assert.ok(arm.localToWorld(new Vector3(0,1,0)).distanceTo(new Vector3(-.4,-.27,.74))<1e-6);
+  }
+  fitViewArm(hand,arm,-1,0,null,0);
+  assert.ok(hand.position.distanceTo(new Vector3(0,.136,-.046))<1e-6);
+});
+
+test('carbine reload hand path converges at different frame rates without drifting',async()=>{
+  const { fitViewArm }=await import('../src/game/viewHands.ts');
+  const paths=[];
+  for(const hz of [30,60,120]){
+    const hand=new Group(), sleeve=new Group(), state=kit();
+    state.ammo=0;
+    mags.startReload(state);
+    const samples=[];
+    const previous=new Vector3(0,.136,-.046);
+    for(let frame=1;frame<=hz*1.2;frame++){
+      mags.tickMagazine(state,1/hz);
+      fitViewArm(hand,sleeve,-1,0,null,mags.reloadProgress(state));
+      assert.ok(previous.distanceTo(hand.position)*hz<4);
+      previous.copy(hand.position);
+      if(frame%(hz/10)===0) samples.push(hand.position.clone());
+    }
+    assert.ok(hand.position.distanceTo(new Vector3(0,.136,-.046))<1e-6);
+    paths.push(samples);
+  }
+  for(const samples of paths.slice(1)) samples.forEach((point,i)=>assert.ok(point.distanceTo(paths[0][i])<1e-6));
 });

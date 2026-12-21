@@ -77,12 +77,19 @@ function extraction(phase:number) {
   return T.MathUtils.smoothstep(phase,.32,.5)-T.MathUtils.smoothstep(phase,.53,.71);
 }
 
+export function magazineOffset(out:T.Vector3,phase:number) {
+  return out.set(.065,-.18,-.052).multiplyScalar(extraction(phase));
+}
+
+export function receiverReach(phase:number) {
+  return T.MathUtils.smoothstep(phase,.08,.32)-T.MathUtils.smoothstep(phase,.74,.97);
+}
+
 // gun_ar.glb has a separate magazine group at the model origin, scaled by .85.
 export function moveCarbineMagazine(weapon:T.Object3D,phase:number) {
   const part=weapon.getObjectByName('magazine');
   if (!part) return;
-  const pull=extraction(phase)/.85;
-  part.position.set(.065*pull,-.18*pull,-.052*pull);
+  magazineOffset(part.position,phase).divideScalar(.85);
 }
 
 export function holdGun(rig:HumanoidRig,mount:T.Object3D,index:number,pitch:number,kick:number,weight:number,phase=0) {
@@ -96,7 +103,7 @@ export function holdGun(rig:HumanoidRig,mount:T.Object3D,index:number,pitch:numb
   // under the receiver, then seat the hand before returning to the foregrip.
   const ease=T.MathUtils.smoothstep;
   const ready=ease(phase,0,.31)-ease(phase,.72,1);
-  const reachIn=ease(phase,.08,.32)-ease(phase,.74,.97);
+  const reachIn=receiverReach(phase);
   const pull=extraction(phase);
   const heavy=index>=3;
   mount.rotation.set(T.MathUtils.clamp(pitch,-.95,.95)*(1-ready*.72)-.067*recoil+(1-weight)*.65

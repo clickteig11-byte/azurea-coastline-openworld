@@ -2123,6 +2123,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
     if (!isMenuOpen) tickMagazine(simState, dt);
     const heldSlot = visibleSlot(simState);
     const reload = reloadPose(simState);
+    const phase = reloadProgress(simState);
     const draw = drawPose(simState);
     const ctrl = simState.controlSettings;
     const steerSens = ctrl?.steeringSensitivity ?? 1.0;
@@ -3127,7 +3128,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       weaponMountRef.current.position.set(-0.13, 1.23, 0.42 + (isStartMenuOpen ? 0 : recoilOffset));
       if (weaponMountRef.current.visible && heldRig && !showLobbyWeapon) {
         const tip=holdGun(heldRig,weaponMountRef.current,heldSlot,simState.orbitPitch + draw*.85,
-          -recoilOffset/.055,Math.max(.25,heldRig.aim),reloadProgress(simState));
+          -recoilOffset/.055,Math.max(.25,heldRig.aim),phase);
         if (tip) muzzlePoint.current.copy(tip);
       } else weaponMountRef.current.rotation.set(0,0,0);
     }
@@ -3140,7 +3141,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
     }
     weaponMeshesRef.current.forEach((m, idx) => {
       if (m && idx===0 && heldSlot===0) {
-        moveCarbineMagazine(m,simState.mode==='FOOT' && !isStartMenuOpen ? reloadProgress(simState) : 0);
+        moveCarbineMagazine(m,simState.mode==='FOOT' && !isStartMenuOpen ? phase : 0);
       }
       if (m) m.visible = idx === heldSlot;
     });
@@ -3854,22 +3855,25 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         const bob = Math.min(1, speedKmh / 19) * (1 - aim * 0.75);
         const recoil = simState.firingTimer / 0.13;
         const tool = construction.pickaxe ? viewPick.current : null;
+        if (heldSlot===0 && viewWeapon.current) {
+          moveCarbineMagazine(viewWeapon.current,tool ? 0 : phase);
+        }
         const handsVisible = Boolean(tool || weapon);
         if (gloveL.current && gloveR.current && armL.current && armR.current) {
           gloveL.current.visible = gloveR.current.visible = armL.current.visible = armR.current.visible = handsVisible;
-          fitViewArm(gloveL.current,armL.current,-1,heldSlot,tool,reload);
+          fitViewArm(gloveL.current,armL.current,-1,heldSlot,tool,phase);
           fitViewArm(gloveR.current,armR.current,1,heldSlot,tool);
         }
         const service = tool ? 0 : reload;
         const lower = tool ? 0 : draw;
-        const drop = tool ? .135 : viewDrop(weaponHeight.current, aim) + lower*.56 - service*.07;
+        const drop = tool ? .135 : viewDrop(weaponHeight.current, aim) + lower*.56 - service*(heldSlot===0 ? .158 : .07);
         viewRoot.position.set((tool ? .155 : .192) * (1 - aim) - service*.095 + Math.sin(stride * 0.5) * 0.014 * bob,
           -drop - Math.abs(Math.cos(stride)) * 0.018 * bob, -0.61 + recoil * 0.045);
         viewRoot.position.applyQuaternion(state.camera.quaternion).add(state.camera.position);
         viewRoot.quaternion.copy(state.camera.quaternion);
         viewRoot.rotateY(service*.56);
         viewRoot.rotateX(recoil * 0.058 - swing * 0.63 + service*.32 - lower*.51);
-        viewRoot.rotateZ(Math.sin(stride * 0.5) * bob * 0.021 + swing * 0.14 + service*.74 - lower*.28);
+        viewRoot.rotateZ(Math.sin(stride * 0.5) * bob * 0.021 + swing * 0.14 + service*(heldSlot===0 ? -.78 : .74) - lower*.28);
         if (viewWeapon.current) viewWeapon.current.visible = !construction.pickaxe;
         if (viewPick.current) viewPick.current.visible = construction.pickaxe;
       }
