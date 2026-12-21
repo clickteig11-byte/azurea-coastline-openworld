@@ -118,4 +118,5 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 
 ### Bay Sprint personal best
 - Finish once, reload, then rent the Manta and restart. The start panel shows the best time. A non-colliding cyan hull follows that run after the start line and fades within two metres. Saves use browser storage, with an in-memory fallback.
-- Compared work/film/ghostA and ghostC using a scripted 23.35 s reference lap, page reload and live throttle on the third leg. The ghost follows recorded height over jumps and current waves on water. Check ramp takeoff and landing with a full manual lap next. Ghost playback has no rider or wake.
+- Compared work/film/ghostA and ghostC using a scripted 23.35 s reference lap, page reload and live throttle on the third leg. The ghost follows recorded height over jumps and current waves on water. Check ramp takeoff and landing with a full manual lap next. At that stage the ghost was an empty hull.
+- Replay rider pass (work/film/riderBefore and riderAfter). Repeat the reload and leg-three throttle test above. An independent tourist rig now leans with the hull. Gate poses survive repeated sample thinning in a ten-minute regression. Older saves still load but lost poses cannot be reconstructed. Next check tight turns and ramp landings by hand, then profile on GPU before adding a separate ghost wake.

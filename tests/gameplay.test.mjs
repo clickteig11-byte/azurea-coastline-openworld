@@ -2034,6 +2034,9 @@ test('Bay Sprint replays only the fastest completed run and interpolates heading
   assert.equal(pose.z,355);
   assert.equal(pose.lift,1.5);
   assert.ok(Math.abs(pose.yaw-Math.PI)<1e-6);
+  assert.ok(Math.abs(pose.turnRate-.4)<1e-6);
+  assert.equal(pose.speed,20);
+  assert.equal(pose.climb,6);
   race.stop(true);
   assert.equal(race.readGhost(pose),false);
   lap(.25,2);
@@ -2092,4 +2095,24 @@ test('Bay Sprint reloads the best splits and replay together, tolerating blocked
   blocked.start();
   for (const gate of BUOYS) blocked.step(...gate,1);
   assert.equal(blocked.best,first.best);
+});
+
+test('Bay Sprint retains exact gate poses through multiple replay compactions', async () => {
+  const { BaySprint, BUOYS } = await import('../src/game/marina.ts');
+  let saved;
+  const race = new BaySprint({getItem:()=>null,setItem:(_,value)=>{ saved=JSON.parse(value); }});
+  race.start();
+  race.step(...BUOYS[0],.1);
+  race.step(...BUOYS[1],3,.5,.3);
+  for (let i=0;i<6000;i++) race.step(119,430,.1);
+  for (const gate of BUOYS.slice(2)) race.step(...gate,2);
+  assert.ok(saved.samples.length<=1800);
+  for (const time of saved.splits) assert.ok(saved.samples.some(p=>p.time===time), 'missing split '+time);
+  race.start();
+  race.step(...BUOYS[0],.1);
+  race.step(...BUOYS[0],3);
+  const pose = {};
+  assert.ok(race.readGhost(pose));
+  assert.equal(pose.z,424);
+  assert.equal(pose.lift,.5);
 });

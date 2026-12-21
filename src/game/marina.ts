@@ -131,7 +131,7 @@ export function exitDirection(index: number) {
   return Math.abs(turn) < .32 ? 'STRAIGHT' : turn > 0 ? 'LEFT' : 'RIGHT';
 }
 
-export type SprintPose = { x:number; z:number; yaw:number; lift:number };
+export type SprintPose = { x:number; z:number; yaw:number; lift:number; speed?:number; climb?:number; turnRate?:number };
 type Sample = SprintPose & { time:number };
 
 // The replay shares the race clock. Compact long attempts in place to keep
@@ -139,18 +139,25 @@ type Sample = SprintPose & { time:number };
 class SprintTrack {
   samples: Sample[] = [];
   interval = .1;
+  // Only the finite course crossings are pinned. Keep storage format unchanged.
+  private crossings = new Set<Sample>();
 
   record(time:number, x:number, z:number, yaw:number, lift:number, gate=false) {
     const points = this.samples;
     const last = points[points.length-1];
     if (last && !gate && time-last.time < this.interval-1e-6) return;
-    if (last && time === last.time) points.pop();
+    if (last && time === last.time) { this.crossings.delete(last); points.pop(); }
     if (points.length >= 1800) {
-      for (let i=0; i<900; i++) points[i] = points[2*i];
-      points.length = 900;
+      let kept = 0;
+      for (let i=0; i<points.length; i++) {
+        if (i%2 === 0 || this.crossings.has(points[i])) points[kept++] = points[i];
+      }
+      points.length = kept;
       this.interval *= 2;
     }
-    points.push({time,x,z,yaw,lift});
+    const sample = {time,x,z,yaw,lift};
+    if (gate) this.crossings.add(sample);
+    points.push(sample);
   }
 
   read(time:number, out:SprintPose) {
@@ -168,7 +175,12 @@ class SprintTrack {
     out.z = a.z+(b.z-a.z)*u;
     out.lift = a.lift+(b.lift-a.lift)*u;
     const turn = b.yaw-a.yaw;
-    out.yaw = a.yaw+Math.atan2(Math.sin(turn),Math.cos(turn))*u;
+    const delta = Math.atan2(Math.sin(turn),Math.cos(turn));
+    out.yaw = a.yaw+delta*u;
+    const duration = Math.max(.001,b.time-a.time);
+    out.speed = Math.hypot(b.x-a.x,b.z-a.z)/duration;
+    out.climb = (b.lift-a.lift)/duration;
+    out.turnRate = delta/duration;
     return true;
   }
 }

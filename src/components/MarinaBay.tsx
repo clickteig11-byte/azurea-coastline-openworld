@@ -273,13 +273,42 @@ function racePanel() {
   return {map,update};
 }
 
+// Reuse the dock visitor's skeleton, with an independent pose and material.
+function ReplayRider({motion}:{motion:{speed:number;bank:number;opacity:number}}) {
+  const {scene} = useGLTF('/models/human_tourist.glb',false);
+  const {rig,material} = useMemo(()=>{
+    const body = clone(scene);
+    const material = new THREE.MeshBasicMaterial({color:'#65f9e8',transparent:true,depthWrite:false,toneMapped:false});
+    body.traverse(node=>{
+      if (node instanceof THREE.Mesh) {
+        node.material = material;
+        node.renderOrder = 2;
+        node.castShadow = false;
+      }
+    });
+    const wrapper = new THREE.Group();
+    wrapper.add(body);
+    return {rig:createHumanoidRig(wrapper,body),material};
+  },[scene]);
+  useEffect(()=>()=>material.dispose(),[material]);
+  useFrame(({clock},dt)=>{
+    if (!motion.opacity) return;
+    material.opacity = motion.opacity*.64;
+    animateHumanoid(rig,{dt,time:clock.elapsedTime,phase:0,speed:motion.speed,
+      lateral:motion.bank,ridePose:'JET_SKI'});
+  });
+  return <group position={[0,.022,-.27]}><primitive object={rig.wrapper}/></group>;
+}
+
 // Display only. The ghost never joins collision, reward or wake simulation.
 function PersonalBest() {
   const root = useRef<THREE.Group>(null);
-  const hull = useRef<THREE.Mesh>(null);
+  const hull = useRef<THREE.Group>(null);
+  const motion = useMemo(()=>({speed:0,bank:0,opacity:0}),[]);
+  const [loaded,setLoaded] = useState(false);
   const paint = useRef<THREE.MeshBasicMaterial>(null);
   const label = useRef<THREE.SpriteMaterial>(null);
-  const pose = useMemo(() => ({x:0,z:0,lift:0,yaw:0}),[]);
+  const pose = useMemo(() => ({x:0,z:0,lift:0,yaw:0,speed:0,turnRate:0,climb:0}),[]);
   const geometry = useMemo(() => manta('#43ffed'),[]);
   const badge = useMemo(() => {
     const canvas = document.createElement('canvas');
@@ -307,9 +336,11 @@ function PersonalBest() {
     return map;
   },[]);
   useEffect(()=>()=>badge.dispose(),[badge]);
-  useFrame(({clock}) => {
+  useFrame(({clock},dt) => {
     const group = root.current!;
+    const active = group.visible;
     group.visible = false;
+    motion.opacity = 0;
     if (!baySprint.readGhost(pose)) return;
     const player = simState.boatPos;
     const distance = Math.hypot(player.x-pose.x,player.z-pose.z);
@@ -318,15 +349,26 @@ function PersonalBest() {
     const waves = sampleHullBuoyancy(pose.x,pose.z,pose.yaw,1.45,.5,clock.elapsedTime);
     group.visible = true;
     group.position.set(pose.x,simState.tideOffset+Math.max(waves.heave+.2,pose.lift),pose.z);
-    hull.current!.rotation.set(waves.pitch-.07,pose.yaw,waves.roll,'YXZ');
+    if (!loaded) setLoaded(true);
+    const bank = -.42*THREE.MathUtils.clamp(pose.turnRate/2.85,-1,1)*Math.min(1,pose.speed/14);
+    const pitch = waves.pitch*.92-Math.min(.11,pose.speed*.0028)-THREE.MathUtils.clamp(pose.climb*.029,-.28,.46);
+    const angles = hull.current!.rotation;
+    const smooth = (from:number,to:number) => active ? THREE.MathUtils.damp(from,to,8,dt) : to;
+    motion.speed = smooth(motion.speed,pose.speed);
+    motion.bank = smooth(angles.z,waves.roll*.92+bank);
+    motion.opacity = fade;
+    angles.set(smooth(angles.x,pitch),pose.yaw,motion.bank,'YXZ');
     paint.current!.opacity = .76*fade;
     label.current!.opacity = fade;
   });
   return <group ref={root} visible={false}>
-    <mesh geometry={geometry} ref={hull} renderOrder={2}>
-      <meshBasicMaterial ref={paint} vertexColors transparent depthWrite={false} toneMapped={false}/>
-    </mesh>
-    <sprite position={[0,2.1,0]} scale={[3.6,1.05,1]} renderOrder={3}>
+    <group ref={hull}>
+      <mesh geometry={geometry} renderOrder={2}>
+        <meshBasicMaterial ref={paint} vertexColors transparent depthWrite={false} toneMapped={false}/>
+      </mesh>
+      {loaded && <Suspense fallback={null}><ReplayRider motion={motion}/></Suspense>}
+    </group>
+    <sprite position={[0,2.45,0]} scale={[3.6,1.05,1]} renderOrder={3}>
       <spriteMaterial ref={label} map={badge} transparent toneMapped={false} depthWrite={false}/>
     </sprite>
   </group>;
