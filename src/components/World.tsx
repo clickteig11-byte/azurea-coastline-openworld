@@ -1,3 +1,4 @@
+import { avenueGuide, ShelterBench, GroundShade } from './AvenueShelter';
 import { createWake } from './WakeTrail';
 import { avenueBlocks } from '../game/worldMath';
 import { SignalLights } from './Cybercab';
@@ -1245,6 +1246,7 @@ export function VegasStripDetails() {
   }, []);
 
   const lampGlowRef = useRef(0.43);
+  const guide = useMemo(avenueGuide, []);
   const { streetLampBulbMat, busLedMat, busKioskMat } = useMemo(() => ({
     streetLampBulbMat: new THREE.MeshStandardMaterial({
       color: '#fef9c3',
@@ -1259,14 +1261,16 @@ export function VegasStripDetails() {
       roughness: 0.22,
     }),
     busKioskMat: new THREE.MeshStandardMaterial({
-      color: '#38bdf8',
-      emissive: '#0284c7',
+      map: guide,
+      emissiveMap: guide,
+      emissive: '#ffffff',
       emissiveIntensity: 0.85,
       roughness: 0.18,
     }),
-  }), []);
+  }), [guide]);
 
   useEffect(() => () => {
+    guide.dispose();
     mainAsphaltTex.dispose();
     crossAsphaltTex.dispose();
     mainAsphaltRough.dispose();
@@ -1274,7 +1278,7 @@ export function VegasStripDetails() {
     streetLampBulbMat.dispose();
     busLedMat.dispose();
     busKioskMat.dispose();
-  }, [mainAsphaltTex, crossAsphaltTex, mainAsphaltRough, crossAsphaltRough, streetLampBulbMat, busLedMat, busKioskMat]);
+  }, [guide, mainAsphaltTex, crossAsphaltTex, mainAsphaltRough, crossAsphaltRough, streetLampBulbMat, busLedMat, busKioskMat]);
 
   const paving = useMemo(() => ({
     sidewalkTex: coastTile('pavers'),
@@ -1448,7 +1452,7 @@ export function VegasStripDetails() {
     lampGlowRef.current = THREE.MathUtils.lerp(lampGlowRef.current, targetLampGlow, damp);
     streetLampBulbMat.emissiveIntensity = lampGlowRef.current;
     busLedMat.emissiveIntensity = 0.35 + lampGlowRef.current * 0.65;
-    busKioskMat.emissiveIntensity = 0.65 + lampGlowRef.current * 0.45;
+    busKioskMat.emissiveIntensity = .28 + lampGlowRef.current * .55;
     if (fountainRef.current) {
       fountainRef.current.children.forEach((jet, i) => {
         const wave = 0.5 + 0.5 * Math.sin(t * 4.2 + i * 0.55);
@@ -1870,6 +1874,7 @@ export function VegasStripDetails() {
       {urbanStreetTrees.map((tree) => (
         <DamageableProp key={tree.key} id={tree.key} label="Street tree" material="wood"
           position={tree.pos} center={[0, 1.92, 0]} size={[0.66, 3.84, 0.66]}>
+          {tree.key.startsWith('ave-tree') && <GroundShade width={5.8} depth={6.2} kind="tree" y={.184}/>}
           <BotanicalTree yaw={tree.rotY} scale={tree.scale} />
         </DamageableProp>
       ))}
@@ -1884,6 +1889,9 @@ export function VegasStripDetails() {
               label="Bus shelter" material="glass" durability={115}
               position={[bx, by + 0.14, bz]} center={[0, 1.72, 0]} size={[2.15, 3.43, 5.55]}>
               <group rotation={[0, bx < 0 ? 0 : Math.PI, 0]}>
+              <group scale-z={faceSign}>
+                <GroundShade kind="shelter" width={4.8} depth={7.6} y={.044}/>
+              </group>
               {/* Dark-Steel Architectural Shelter Frame Columns */}
               {[-2.4, 2.4].map((dz) => (
                 <mesh key={`post-${dz}`} position={[-0.85, 1.65, dz]} castShadow>
@@ -1912,11 +1920,7 @@ export function VegasStripDetails() {
                   clearcoat={1}
                 />
               </mesh>
-              {/* Commuter Bench */}
-              <mesh position={[-0.42, 0.58, -0.5]} castShadow>
-                <boxGeometry args={[0.62, 0.12, 2.8]} />
-                <meshStandardMaterial color="#334155" metalness={0.65} roughness={0.35} />
-              </mesh>
+              <ShelterBench side={faceSign}/>
               {/* Illuminated City Metro Map & Route Kiosk Totem */}
               <mesh position={[0.1, 1.55, 2.45 * faceSign]} castShadow>
                 <boxGeometry args={[1.35, 2.55, 0.22]} />

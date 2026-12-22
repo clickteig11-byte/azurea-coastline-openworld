@@ -128,3 +128,7 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 ### First-person carbine
 - Compare work/film/magA and magB (mag.json, scripted on foot, 50 ms steps). Downtown and dock shots start a reload and follow the same magazine travel as third person. Frame 002 shows extraction. The view rolls left to expose the magazine.
 - Contact is tested at six poses and timing at 30, 60 and 120 Hz. Check narrow mobile views and repeated camera changes while running next. The same magazine is reseated, with no inventory prop swap.
+
+### Grand Central pedestrian and shelter pass
+- Compare work/film/shadeA and shadeC with shade.json. At the east shelter near z=35 check the walkers' shoulder and wrist height. The calibrated arm swing replaces raised arms from imported walking clips and yields to emotes. The raised-arm regression fails on 877be7e.
+- The six shelter panels list actual Cybercab stops in street order. The supported benches and kiosks share one geometry batch per shelter. Contact shading under shelters, avenue trees and the dock booth uses flat decals. Next check tree edges, tilted shelters and night sign contrast on a hardware GPU. Software captures have shadow maps disabled.

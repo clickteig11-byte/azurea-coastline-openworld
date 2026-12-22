@@ -1,3 +1,4 @@
+import { GroundShade } from './AvenueShelter';
 import { memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
@@ -165,6 +166,9 @@ function Pontoon() {
       }}/>
       <meshStandardMaterial map={deck} bumpMap={deck} bumpScale={.041} roughness={.71}/>
     </mesh>)}
+    <group position={[KIOSK.x,DOCK_Y,KIOSK.z]}>
+      <GroundShade kind="dock" width={6.8} depth={7.2} y={.005}/>
+    </group>
     <Sign text="MARINA BAY" sub="JET SKI RENTALS    /    PIER 01" position={[115.75,4.04,317.59]} />
     <Sign text="MARINA BAY" sub="JET SKI RENTALS    /    PIER 01" position={[115.75,3.74,312.29]} yaw={pi}/>
     {[[106,286],[114,290],[117,285],[101,290],[103,281],[118,277]].map(([x,z],i)=>

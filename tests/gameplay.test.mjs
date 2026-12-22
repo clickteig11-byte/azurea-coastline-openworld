@@ -2199,3 +2199,24 @@ test('carbine reload hand path converges at different frame rates without drifti
   }
   for(const samples of paths.slice(1)) samples.forEach((point,i)=>assert.ok(point.distanceTo(paths[0][i])<1e-6));
 });
+
+test('walking pedestrians swing their arms below shoulder height even with a raised-arm source clip',async()=>{
+  const {createHumanoidRig,animateHumanoid}=await import('../src/game/humanoid.ts');
+  for (const hz of [20,60,120]) {
+    const rig=buildFullRig(createHumanoidRig,true);
+    for (const action of [rig.clips.walk,rig.clips.run]) {
+      const track=action.getClip().tracks.find(t=>t.name==='RightArm.quaternion');
+      track.values.set([1,0,0,0,1,0,0,0]);
+    }
+    const at=name=>rig.joints[name].bone.getWorldPosition(new Vector3());
+    const positions=[];
+    for(let i=0;i<hz*2;i++){
+      animateHumanoid(rig,{pedestrian:true,dt:1/hz,time:i/hz,phase:i/hz*Math.PI*2,speed:1.55});
+      if(i<hz) continue;
+      const wrist=at('RightHand'), shoulder=at('RightArm');
+      assert.ok(wrist.y<shoulder.y-.15);
+      positions.push(wrist.z-shoulder.z);
+    }
+    assert.ok(Math.max(...positions)-Math.min(...positions)>.2);
+  }
+});

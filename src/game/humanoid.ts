@@ -750,7 +750,10 @@ export function animateHumanoid(rig: HumanoidRig, motion: Pose) {
     setPose(joints[side + 'ToeBase'], Math.max(0, -cycle) * stride * 0.58, 0, 0, overlay);
 
     // Shoulder subtle float & aim alignment
-    const shoulderBlend = Math.max(baseBlend * 0.7, rig.aim * 0.75, rig.air * 0.65, procEmoteWeight);
+    // Imported crowd clips can lift the shoulders above the head. Keep the
+    // locomotion swing in the calibrated joint frame and fade for dance clips.
+    const crowdSwing = motion.pedestrian ? groundBlend*(1-emoteWeight) : 0;
+    const shoulderBlend = Math.max(crowdSwing, baseBlend * 0.7, rig.aim * 0.75, rig.air * 0.65, procEmoteWeight);
     setPose(
       joints[side + 'Shoulder'],
       rig.aim * (sign < 0 ? -0.10 : -0.06),
@@ -766,8 +769,8 @@ export function animateHumanoid(rig: HumanoidRig, motion: Pose) {
     const idleRelaxForeWeight = animated && rig.posture !== 'robotic'
       ? idleStance * (rig.posture === 'feminine' ? 0.58 : 0.44)
       : 0;
-    const armWeight = Math.max(motion.pedestrian ? idleStance : 0,baseBlend, rig.aim, rig.air, landComp * 0.65, procEmoteWeight, idleRelaxArmWeight);
-    const foreArmWeight = Math.max(motion.pedestrian ? idleStance : 0,baseBlend, rig.aim, rig.air, landComp * 0.65, procEmoteWeight, idleRelaxForeWeight);
+    const armWeight = Math.max(crowdSwing,baseBlend, rig.aim, rig.air, landComp * 0.65, procEmoteWeight, idleRelaxArmWeight);
+    const foreArmWeight = Math.max(crowdSwing,baseBlend, rig.aim, rig.air, landComp * 0.65, procEmoteWeight, idleRelaxForeWeight);
     const jumpArmReach = -0.78 * takeoffTuck - 0.38 * apexBalance - 0.34 * descentPrep;
     const reach = chute ? -1.85 : glide ? -0.53 : jumpArmReach;
     const armSwing = cycle * stride * (0.78 + run * 0.38 + sprint * 0.22) - idleStance * (0.035 - breath * 0.012) - landComp * 0.42;
