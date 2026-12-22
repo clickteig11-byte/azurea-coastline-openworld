@@ -131,6 +131,17 @@ interface GroundMotion {
   heightAt: (x: number, z: number) => number;
 }
 
+// On an unmounted import the left shoulder should point toward local +X.
+// Resolve the export axis before measuring bounds or capturing joint bases.
+export function humanoidYaw(model:THREE.Object3D) {
+  const arm=(side:string)=>model.getObjectByName('mixamorig:'+side+'Arm') ??
+    model.getObjectByName('mixamorig'+side+'Arm') ?? model.getObjectByName(side+'Arm');
+  const left=arm('Left'), right=arm('Right');
+  if(!left || !right) return 0;
+  const across=left.getWorldPosition(new THREE.Vector3()).sub(right.getWorldPosition(new THREE.Vector3()));
+  return Math.hypot(across.x,across.z)>.05 ? Math.atan2(across.z,across.x) : 0;
+}
+
 export function createHumanoidRig(
   wrapper: THREE.Group,
   model: THREE.Object3D,
@@ -230,6 +241,22 @@ export function createHumanoidRig(
     correction.setFromEuler(anatomical.set(0, 0, -sign * drop));
     rootInverse.copy(parentBasis).invert();
     arm.quaternion.premultiply(rootInverse.multiply(correction).multiply(parentBasis));
+  }
+  // Some wrist-only imports bake a sideways elbow flare into the bind pose.
+  // Preserve the original retarget basis and segment lengths. Correct only
+  // the lateral swing in the rig frame before taking the relaxed snapshot.
+  for(const side of ['Left','Right']){
+    const elbow=bones[side+'ForeArm'], wrist=bones[side+'Hand'];
+    if(!elbow?.parent || !wrist || wrist.children.some(child=>(child as THREE.Bone).isBone)) continue;
+    const fore=wrist.getWorldPosition(new THREE.Vector3())
+      .sub(elbow.getWorldPosition(new THREE.Vector3())).applyQuaternion(root).normalize();
+    if(fore.y>-.6 || Math.abs(fore.x)<.09) continue;
+    const desired=fore.clone();
+    desired.x=Math.sign(fore.x)*.055;
+    desired.y=-Math.sqrt(1-desired.x**2-desired.z**2);
+    const parentBasis=elbow.parent.getWorldQuaternion(new THREE.Quaternion()).premultiply(root);
+    correction.setFromUnitVectors(fore,desired);
+    elbow.quaternion.premultiply(rootInverse.copy(parentBasis).invert().multiply(correction).multiply(parentBasis));
   }
   wrapper.updateWorldMatrix(true, true);
   for (const [name, bone] of Object.entries(bones)) {

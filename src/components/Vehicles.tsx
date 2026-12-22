@@ -33,7 +33,7 @@ import { crossesRaceGate } from '../game/grandPrix';
 import { soundEngine } from '../game/soundEngine';
 import { createCarShadow, createShadowTexture, createLimestonePBR, createSkyscraperPBR } from './Textures';
 import { REPAIR_BAY_COORDS } from './World';
-import { animateHumanoid, createHumanoidRig, retargetMixamoClips, strideDistance, type HumanoidRig, type RigPosture } from '../game/humanoid';
+import { animateHumanoid, humanoidYaw, createHumanoidRig, retargetMixamoClips, strideDistance, type HumanoidRig, type RigPosture } from '../game/humanoid';
 import { computeChassisWeightTransfer, computeFootWishVelocity, rearSlip, shoreReturn, steeringPolarity, surfaceStep, suspensionStep } from '../game/motion';
 import { injureBot, injurePlayer } from '../game/combat';
 import { blastWorld, damageWorld, emitEnvironment, traceGround, traceWorld, type WorldHit } from '../game/worldDamage';
@@ -1648,16 +1648,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
               if (finish.name === 'Reflective Safety Trim') materials.accents.push(finish);
             }
           });
-          const lArm = model.getObjectByName('mixamorig:LeftArm') ?? model.getObjectByName('mixamorigLeftArm') ?? model.getObjectByName('LeftArm');
-          const rArm = model.getObjectByName('mixamorig:RightArm') ?? model.getObjectByName('mixamorigRightArm') ?? model.getObjectByName('RightArm');
-          let rotY = 0;
-          if (lArm && rArm) {
-            model.updateMatrixWorld(true);
-            const lr = lArm.getWorldPosition(new THREE.Vector3()).sub(rArm.getWorldPosition(new THREE.Vector3()));
-            if (Math.hypot(lr.x, lr.z) > 0.05) {
-              rotY = Math.atan2(lr.z, lr.x);
-            }
-          }
+          const rotY = humanoidYaw(model);
           const bounds = new THREE.Box3().setFromObject(model);
           const height = bounds.max.y - bounds.min.y;
           autoGroundAndCenter(model, spec.height / Math.max(0.2, height), rotY);

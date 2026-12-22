@@ -140,3 +140,7 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 ### Night character lighting and rental staff
 - Compare work/film/actorA and actorE using actor.json and actorWalk.json. The second route approaches the counter via the pier. The new fill follows skinned vertices under the shelter, counter, string lights and player headlights. It has no occlusion test and fades from 42 to 60 m.
 - The detailed counter rigs stream within 42 m (20 m on Performance) with 10 m hysteresis. Check cold fast travel again on mobile. An early direct jump showed an empty counter while assets loaded. The final approach test loaded both before the first counter frame. Check greeting poses, hand clearance and hardware frame time next.
+
+### Imported character alignment
+- Compare work/film/arms2A and arms2C with arms2.json at Grand Central, the rental counter and the pier. Unmounted downtown and counter models now use the same shoulder-axis correction as the player before joint calibration.
+- Four imported skeletons showed 11–19 degrees of lateral forearm spread at idle after yaw alignment alone, then 6–7 degrees with the relaxed elbow correction. Segment lengths are unchanged. Check finger curl, hip clearance on heavier jackets and transitions between distant and close pedestrians next.

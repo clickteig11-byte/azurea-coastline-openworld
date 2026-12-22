@@ -2288,3 +2288,42 @@ test('character lighting preserves kit tint, patches shared materials once and f
   lightActor(flat);
   assert.equal(flat.version,0);
 });
+
+test('downtown and marina imports face local +Z and keep relaxed wrists near the hips',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const {humanoidYaw,createHumanoidRig,animateHumanoid}=await import('../src/game/humanoid.ts');
+  for(const id of ['marcus-vance-v31','liam-sterling-v31','lola-quinn-v31-street','tripo-nike-blonde-varsity']){
+    const bytes=await readFile(new URL('../public/models/characters/'+id+'.glb',import.meta.url));
+    const data=JSON.parse(bytes.toString('utf8',20,20+bytes.readUInt32LE(12)));
+    // Reconstruct the actual exported skeleton without decoding images in Node.
+    const bones=data.nodes.map(n=>{
+      const bone=new Bone();
+      bone.name=n.name??'';
+      if(n.translation) bone.position.fromArray(n.translation);
+      if(n.rotation) bone.quaternion.fromArray(n.rotation);
+      if(n.scale) bone.scale.fromArray(n.scale);
+      if(n.matrix) bone.matrix.fromArray(n.matrix).decompose(bone.position,bone.quaternion,bone.scale);
+      return bone;
+    });
+    data.nodes.forEach((n,i)=>n.children?.forEach(c=>bones[i].add(bones[c])));
+    const model=new Group(), wrapper=new Group();
+    data.scenes[0].nodes.forEach(i=>model.add(bones[i]));
+    model.rotation.y=humanoidYaw(model);
+    assert.ok(Math.abs(humanoidYaw(model))<1e-5,id);
+    wrapper.add(model);
+    const lengths=['Left','Right'].map(side=>{
+      const position=suffix=>bones.find(b=>b.name.endsWith(side+suffix)).getWorldPosition(new Vector3());
+      return position('Hand').distanceTo(position('ForeArm'));
+    });
+    const rig=createHumanoidRig(wrapper,model);
+    for(let i=0;i<20;i++)animateHumanoid(rig,{dt:.05,phase:0,speed:0,time:i*.05,pedestrian:true});
+    const point=key=>rig.joints[key].bone.getWorldPosition(new Vector3());
+    for(const side of ['Left','Right']){
+      const wrist=point(side+'Hand'), elbow=point(side+'ForeArm');
+      assert.ok(Math.abs(wrist.distanceTo(elbow)-lengths[side==='Left'?0:1])<1e-5,id);
+      const direction=wrist.sub(elbow).normalize();
+      assert.ok(Math.abs(direction.x)<.19,id+' '+side+' wrist spread '+direction.x);
+      assert.ok(direction.y<-.8,id+' '+side+' wrist height '+direction.y);
+    }
+  }
+});

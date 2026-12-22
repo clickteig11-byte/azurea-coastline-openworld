@@ -8,7 +8,7 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { baySprint, exitDirection, PRECISION_RADIUS, BERTH, course, GATE_HALF_WIDTH, DOCK_Y, DOCKS, JET_SKI, KIOSK } from '../game/marina';
 import { getTerrainHeight, getWaveHeight, sampleHullBuoyancy } from '../game/worldMath';
 import { registerWorldSection } from '../game/worldDamage';
-import { createHumanoidRig, animateHumanoid } from '../game/humanoid';
+import { humanoidYaw, createHumanoidRig, animateHumanoid } from '../game/humanoid';
 import { COASTAL_CHARACTERS, simState } from '../game/store';
 import { createBoardwalkWoodPBR } from './Textures';
 import { MarinaBatch, MarinaSki, manta } from './MarinaSki';
@@ -234,6 +234,7 @@ function Local({model, at, yaw, size=1,close=false}:{model:string;at:Point;yaw:n
   const actor=useMemo(()=>{
     const obj=clone(scene);
     if(detail){
+      obj.rotation.y+=humanoidYaw(obj);
       obj.updateMatrixWorld(true);
       const bounds=new THREE.Box3().setFromObject(obj);
       const scale=detail.height/Math.max(.2,bounds.max.y-bounds.min.y);

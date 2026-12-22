@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { GLTFLoader, GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { animateHumanoid, strideDistance, createHumanoidRig, retargetMixamoClips, type HumanoidRig, type RigPosture } from '../game/humanoid';
+import { animateHumanoid, strideDistance, humanoidYaw, createHumanoidRig, retargetMixamoClips, type HumanoidRig, type RigPosture } from '../game/humanoid';
 import { getTerrainHeight, getTravelHeight, getWaveHeight, SURF_VILLAGE } from '../game/worldMath';
 import { simState, COASTAL_CHARACTERS } from '../game/store';
 import { pedestrianContact } from '../game/vehicleContact';
@@ -1221,6 +1221,7 @@ export function LivingWorldNPCs() {
         }
         mesh.material = mat;
       });
+      clone.rotation.y += humanoidYaw(clone);
       clone.updateWorldMatrix(true, true);
       const bounds = new THREE.Box3().setFromObject(clone);
       const scale = height / Math.max(0.2, bounds.max.y - bounds.min.y);
