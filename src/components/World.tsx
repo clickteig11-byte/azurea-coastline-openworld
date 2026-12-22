@@ -2,6 +2,7 @@ import { avenueGuide, ShelterBench, GroundShade } from './AvenueShelter';
 import { createWake } from './WakeTrail';
 import { avenueBlocks } from '../game/worldMath';
 import { SignalLights } from './Cybercab';
+import { nightLevel } from '../game/nightLighting';
 import { weather } from '../game/coastalWeather';
 import { CoastalWeather, wetPavement } from './CoastalWeather';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -1447,7 +1448,7 @@ export function VegasStripDetails() {
   useFrame((state, dt) => {
     const t = state.clock.elapsedTime;
     const activeThemeId = resolveActiveThemeId(simState.startMenuOpen, simState.lobbyTheme, simState.worldTimeTheme);
-    const targetLampGlow = 0.28 + LOBBY_THEMES[activeThemeId].windowGlow * 1.85;
+    const targetLampGlow = 0.28 + nightLevel(activeThemeId,weather.nextTime,weather.blend) * 1.85;
     const damp = 1 - Math.exp(-2.8 * Math.min(dt, 0.1));
     lampGlowRef.current = THREE.MathUtils.lerp(lampGlowRef.current, targetLampGlow, damp);
     streetLampBulbMat.emissiveIntensity = lampGlowRef.current;

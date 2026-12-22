@@ -2220,3 +2220,45 @@ test('walking pedestrians swing their arms below shoulder height even with a rai
     assert.ok(Math.max(...positions)-Math.min(...positions)>.2);
   }
 });
+
+test('street and pier lights follow the forecast through sunset and dawn',async()=>{
+  const {nightLevel}=await import('../src/game/nightLighting.ts');
+  const cycle=['SUNLIT_RIVIERA','SUNSET_BOARDWALK','TACTICAL_OVERLOOK','MIDNIGHT_HARBOR'];
+  assert.equal(nightLevel(cycle[0],cycle[1],0),0);
+  for(let i=1;i<cycle.length;i++){
+    const from=cycle[i-1], to=cycle[i];
+    const start=nightLevel(from,to,0), end=nightLevel(from,to,1);
+    assert.ok(start<nightLevel(from,to,.5) && nightLevel(from,to,.5)<end);
+    assert.equal(end,nightLevel(to,from,0));
+    assert.equal(start,nightLevel(to,from,1));
+  }
+});
+
+test('nearby traffic lights track direction and size, prioritise approaching cars and clear stale slots',async()=>{
+  const {TrafficLights}=await import('../src/game/nightLighting.ts');
+  const lights=new TrafficLights();
+  const car=(z,yaw=0,speed=10)=>[0,3,z,yaw,speed,1,2.4];
+  lights.update([car(80),car(40),car(16),car(12),car(8),car(-8,0,0),car(5,Math.PI)],0,0);
+  assert.equal(lights.count,4);
+  assert.deepEqual(lights.poses.map(p=>p.y),[5,-8,8,12]);
+  assert.equal(lights.poses[0].w,-1);
+  assert.deepEqual(lights.dimensions[1].toArray(),[2.4,.66,1,1]);
+  lights.update([car(40)],0,0);
+  assert.equal(lights.count,1);
+  assert.ok(lights.dimensions[0].z>0 && lights.dimensions[0].z<1);
+  lights.update([],0,0);
+  assert.equal(lights.count,0);
+});
+
+test('traffic lenses sit outside both bumpers without snapping to recesses or missing geometry',async()=>{
+  const {fitTrafficLens}=await import('../src/game/nightLighting.ts');
+  const {Mesh,BoxGeometry}=await import('three');
+  const model=new Mesh(new BoxGeometry(2,1,5));
+  model.position.set(0,.5,.1);
+  model.updateMatrixWorld(true);
+  for(const [x,nominal,expected] of [[.7,2.3,2.618],[-.7,-2.6,-2.418],[1.2,2,2],[.7,3.8,3.8]]){
+    const pos=new Vector3(x,.55,nominal);
+    fitTrafficLens(model,pos);
+    assert.ok(pos.distanceTo(new Vector3(x,.55,expected))<1e-6);
+  }
+});

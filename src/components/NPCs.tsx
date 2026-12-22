@@ -1,3 +1,4 @@
+import { fitTrafficLens } from '../game/nightLighting';
 import { holdGun } from '../game/grip';
 import { passingOffset, glance, vehicleSidestep, stepAside } from '../game/sidewalk';
 import { Cybercab } from './Cybercab';
@@ -1359,6 +1360,11 @@ export function LivingWorldNPCs() {
           }
 
           const clone = template.clone(true);
+          clone.updateMatrixWorld(true);
+          for(const part of carRefs.current[idx]?.children ?? []) {
+            if(part instanceof THREE.Mesh && (part.geometry===headlightGeo || part.geometry===taillightGeo))
+              fitTrafficLens(clone,part.position);
+          }
           mount.add(clone);
 
           const wheelNames = ['wheel-fl', 'wheel-fr', 'wheel-rl', 'wheel-rr'];

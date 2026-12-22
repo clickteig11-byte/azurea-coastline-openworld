@@ -2,11 +2,15 @@ import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { advanceWeather, weather } from '../game/coastalWeather';
-import { LOBBY_THEMES, resolveActiveThemeId } from '../game/lobbyThemes';
+import { nightLevel, TrafficLights } from '../game/nightLighting';
+import { resolveActiveThemeId } from '../game/lobbyThemes';
 import { simState } from '../game/store';
 
+const traffic = new TrafficLights();
+export const nightGlow={value:0};
 const streetLighting = {
-  uAfterDark:{value:0}, uDriving:{value:0}, uCar:{value:new THREE.Vector4()}
+  uFleet:{value:traffic.poses}, uSize:{value:traffic.dimensions}, uCount:{value:0},
+  uAfterDark:nightGlow, uDriving:{value:0}, uCar:{value:new THREE.Vector4()}
 };
 const pavementWater = { value: 0 };
 
@@ -18,7 +22,7 @@ export const wetPavement: THREE.MeshStandardMaterial['onBeforeCompile'] = (shade
     #include <begin_vertex>
     vPavement = (modelMatrix * vec4(transformed, 1.)).xz;
   `);
-  shader.fragmentShader = 'uniform vec4 uCar; uniform float uDriving, uAfterDark, uWetPavement; varying vec2 vPavement;\n' +
+  shader.fragmentShader = 'uniform vec4 uCar, uFleet[4], uSize[4]; uniform int uCount; uniform float uDriving, uAfterDark, uWetPavement; varying vec2 vPavement;\n' +
     shader.fragmentShader.replace('#include <roughnessmap_fragment>', `
     #include <roughnessmap_fragment>
     if (uWetPavement > .002) {
@@ -52,6 +56,24 @@ export const wetPavement: THREE.MeshStandardMaterial['onBeforeCompile'] = (shade
         float streak=exp(-off*off*.17)*smoothstep(.25,.83,along);
         light+=color*streak*(.22+1.6*uWetPavement);
       }
+      if(sx<23. && abs(p.y)<210.) {
+        for(int i=0;i<4;i++){
+          if(i>=uCount) break;
+          vec4 car=uFleet[i], spec=uSize[i];
+          vec2 rel=p-car.xy;
+          float along=dot(rel,car.zw);
+          float side=abs(dot(rel,vec2(car.w,-car.z)));
+          if(side>6. || along>18. || along< -8.) continue;
+          float d=along-spec.x;
+          float spread=(side-spec.y)/(.48+.16*max(d,0.));
+          float cone=smoothstep(.1,1.8,d)*(1.-smoothstep(4.,14.,d));
+          float rear=along+spec.x;
+          vec2 tail=vec2((side-spec.y)/.8,(rear+.75)/1.6);
+          vec3 white=vec3(.73,.86,1.)*cone*exp(-spread*spread)*1.85;
+          vec3 red=vec3(1.,.017,.008)*exp(-dot(tail,tail))*(.65+1.65*spec.w);
+          light+=(white+red)*spec.z*(1.+.65*uWetPavement);
+        }
+      }
       if(uDriving>.5){
         vec2 rel=p-uCar.xy;
         float forward=dot(rel,uCar.zw);
@@ -81,12 +103,17 @@ export function CoastalWeather() {
       uniforms: { uTime: { value: 0 }, uStrength: { value: 0 }, uTide: { value: 0 } },
     };
   }, []);
-  useFrame(({ clock }, delta) => {
+  useFrame(({ clock,camera }, delta) => {
     simState.lobbyTheme = advanceWeather(delta, simState.startMenuOpen, simState.lobbyTheme, simState.worldTimeTheme);
     pavementWater.value = weather.wetness;
-    const theme=LOBBY_THEMES[resolveActiveThemeId(simState.startMenuOpen,simState.lobbyTheme,simState.worldTimeTheme)];
+    const theme=resolveActiveThemeId(simState.startMenuOpen,simState.lobbyTheme,simState.worldTimeTheme);
     const u=streetLighting;
-    u.uAfterDark.value=THREE.MathUtils.damp(u.uAfterDark.value,theme.windowGlow,6,delta);
+    u.uAfterDark.value=THREE.MathUtils.damp(u.uAfterDark.value,nightLevel(theme,weather.nextTime,weather.blend),6,delta);
+    u.uCount.value=0;
+    if(nightGlow.value>.005 && simState.controlSettings.graphics!=='Performance'){
+      traffic.update(simState.trafficPositions,camera.position.x,camera.position.z);
+      u.uCount.value=traffic.count;
+    }
     u.uDriving.value=simState.mode==='CAR' && !simState.vehicleWrecked && simState.carPos.y<6 ? 1:0;
     u.uCar.value.set(simState.carPos.x,simState.carPos.z,Math.sin(simState.carYaw),Math.cos(simState.carYaw));
     if (!drops.current) return;

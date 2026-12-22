@@ -1,3 +1,4 @@
+import { nightGlow } from './CoastalWeather';
 import { GroundShade } from './AvenueShelter';
 import { memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
@@ -17,7 +18,49 @@ const cream = '#fff1cf', dark = '#152637', teal = '#08747b', coral = '#ef5838', 
 const pi = Math.PI;
 type Point = [number,number,number];
 
+// Project a single linear light atlas over the deck and fixed fittings.
+function pierLighting() {
+  const canvas=document.createElement('canvas');
+  canvas.width=256;
+  canvas.height=512;
+  const c=canvas.getContext('2d')!;
+  c.fillStyle='#000';
+  c.fillRect(0,0,256,512);
+  c.globalCompositeOperation='lighter';
+  function glow(x:number,z:number,w:number,d:number,color:string) {
+    c.save();
+    c.translate((x-80)*6,(z-275)*8);
+    c.scale(w*6,d*8);
+    const g=c.createRadialGradient(0,0,0,0,0,1);
+    g.addColorStop(0,color);
+    g.addColorStop(1,'#000');
+    c.fillStyle=g;
+    c.fillRect(-1,-1,2,2);
+    c.restore();
+  }
+  const map=new THREE.CanvasTexture(canvas);
+  map.flipY=false;
+  const apply:THREE.MeshStandardMaterial['onBeforeCompile']=shader=>{
+    shader.uniforms.uPier={value:map};
+    shader.uniforms.uNight=nightGlow;
+    shader.vertexShader='varying vec2 vPier;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      vPier=((modelMatrix*vec4(transformed,1.)).xz-vec2(80.,275.))*vec2(6./256.,8./512.);
+    `);
+    shader.fragmentShader='varying vec2 vPier;uniform sampler2D uPier;uniform float uNight;\n'+
+      shader.fragmentShader.replace('#include <emissivemap_fragment>',`
+      #include <emissivemap_fragment>
+      if(uNight>.005){
+        vec3 localLight=texture2D(uPier,vPier).rgb;
+        totalEmissiveRadiance+=localLight*uNight*(.045+diffuseColor.rgb*1.42);
+      }
+    `);
+  };
+  return {map,glow,apply};
+}
+
 function fittings() {
+  const atlas=pierLighting();
   const kit = new MarinaBatch();
   const light = new MarinaBatch();
   // Deck plinths, rubbing strips, posts, mooring ropes and cleats.
@@ -34,6 +77,7 @@ function fittings() {
       for(let n=0;n<4;n++) kit.add(new THREE.TorusGeometry(.185,.021,6,12),'#d4b997',[px,1.51+n*.045,pz],[pi/2,0,0]);
       if(i%2===0) {
         kit.rod(dark,[px,2.19,pz],.09,.09);
+        atlas.glow(px,pz,2.55,2.55,'#ffd079');
         light.rod(cream,[px,2.29,pz],.078,.15);
         kit.rod(dark,[px,2.39,pz],.098,.045);
       }
@@ -51,6 +95,9 @@ function fittings() {
   }
 
   const {x,z}=KIOSK;
+  atlas.glow(x,z+2.12,4.2,3.15,'#ffd182');
+  atlas.glow(x,z-.95,3.5,2.9,'#5ec8dc');
+  light.box(cream,[x,4.105,z+1.86],[3.96,.047,.065]);
   // Recessed boathouse with glazed pegboard, counter, weatherboarding and folded standing-seam roof.
   kit.box('#163947',[x,2.81,z-2.28],[4.8,3,.12]);
   for(let i=0;i<18;i++){
@@ -88,6 +135,7 @@ function fittings() {
   }
   // Signal pennants across the jetty, with low-intensity bulbs on a sagging catenary.
   for(const z0 of [310,300,290]) {
+    atlas.glow(110,z0,4.5,4.8,'#ffb259');
     kit.rod(dark,[107.47,2.87,z0],.048,3.17);
     kit.rod(dark,[112.53,2.87,z0],.048,3.17);
     kit.pipe(dark,[[107.47,4.41,z0],[110,3.96,z0],[112.53,4.41,z0]],.014);
@@ -111,7 +159,7 @@ function fittings() {
       }
     }
   }
-  return [kit.finish(),light.finish()];
+  return [kit.finish(),light.finish(),atlas] as const;
 }
 
 function Sign({text, sub, position, yaw = 0}: {text:string;sub:string;position:Point;yaw?:number}) {
@@ -137,7 +185,10 @@ function Sign({text, sub, position, yaw = 0}: {text:string;sub:string;position:P
 }
 
 function Pontoon() {
-  const [kit,lights]=useMemo(fittings,[]);
+  const [kit,lights,atlas]=useMemo(fittings,[]);
+  const bulbs=useRef<THREE.MeshBasicMaterial>(null);
+  useEffect(()=>()=>atlas.map.dispose(),[atlas]);
+  useFrame(()=>{ bulbs.current!.color.setRGB(1,.8,.52).multiplyScalar(1+nightGlow.value*3); });
   const deck=useMemo(()=>{
     const map = createBoardwalkWoodPBR();
     map.repeat.set(1,1);
@@ -154,9 +205,9 @@ function Pontoon() {
   },[]);
   return <>
     <mesh geometry={kit} castShadow receiveShadow>
-      <meshStandardMaterial vertexColors roughness={.68} side={THREE.DoubleSide}/>
+      <meshStandardMaterial vertexColors onBeforeCompile={atlas.apply} roughness={.68} side={THREE.DoubleSide}/>
     </mesh>
-    <mesh geometry={lights}><meshBasicMaterial color="#ffe1aa" toneMapped={false}/></mesh>
+    <mesh geometry={lights}><meshBasicMaterial ref={bulbs} color="#ffe1aa" toneMapped={false}/></mesh>
     {DOCKS.map(({x,z,width,depth})=><mesh key={x} position={[x,DOCK_Y,z]} rotation-x={-pi/2} receiveShadow>
       <planeGeometry args={[width,depth]} ref={geo=>{
         if(!geo || geo.userData.tiled)return;
@@ -164,7 +215,7 @@ function Pontoon() {
         const uv=geo.attributes.uv;
         for(let i=0;i<uv.count;i++)uv.setXY(i, uv.getX(i)*width/4,uv.getY(i)*depth/2.7);
       }}/>
-      <meshStandardMaterial map={deck} bumpMap={deck} bumpScale={.041} roughness={.71}/>
+      <meshStandardMaterial map={deck} onBeforeCompile={atlas.apply} bumpMap={deck} bumpScale={.041} roughness={.71}/>
     </mesh>)}
     <group position={[KIOSK.x,DOCK_Y,KIOSK.z]}>
       <GroundShade kind="dock" width={6.8} depth={7.2} y={.005}/>

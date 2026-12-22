@@ -132,3 +132,7 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 ### Grand Central pedestrian and shelter pass
 - Compare work/film/shadeA and shadeC with shade.json. At the east shelter near z=35 check the walkers' shoulder and wrist height. The calibrated arm swing replaces raised arms from imported walking clips and yields to emotes. The raised-arm regression fails on 877be7e.
 - The six shelter panels list actual Cybercab stops in street order. The supported benches and kiosks share one geometry batch per shelter. Contact shading under shelters, avenue trees and the dock booth uses flat decals. Next check tree edges, tilted shelters and night sign contrast on a hardware GPU. Software captures have shadow maps disabled.
+
+### Night lighting
+- Compare work/film/darkA and darkC with dark.json at Grand Central, the rental window and the pier. Four nearby traffic light pools run outside Performance mode. Parked player lights remain off on foot. The pier uses one projected 256 × 512 light texture tied to the fixture layout. Both fade with the forecast.
+- Check the fifth vehicle entering a busy junction for abrupt light changes and profile wet roads on a hardware GPU. The dock lighting covers fixed surfaces, not visiting characters. Verify light placement on imported vans at close range.
