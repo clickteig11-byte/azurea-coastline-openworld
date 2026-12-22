@@ -1,4 +1,4 @@
-import { nightGlow } from './CoastalWeather';
+import { nightGlow } from '../game/actorLighting';
 import { GroundShade } from './AvenueShelter';
 import { memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
@@ -9,7 +9,7 @@ import { baySprint, exitDirection, PRECISION_RADIUS, BERTH, course, GATE_HALF_WI
 import { getTerrainHeight, getWaveHeight, sampleHullBuoyancy } from '../game/worldMath';
 import { registerWorldSection } from '../game/worldDamage';
 import { createHumanoidRig, animateHumanoid } from '../game/humanoid';
-import { simState } from '../game/store';
+import { COASTAL_CHARACTERS, simState } from '../game/store';
 import { createBoardwalkWoodPBR } from './Textures';
 import { MarinaBatch, MarinaSki, manta } from './MarinaSki';
 import { CoastalPalm } from './BotanicalFoliage';
@@ -227,20 +227,29 @@ function Pontoon() {
   </>;
 }
 
-function Local({model, at, yaw, size=1}:{model:string;at:Point;yaw:number;size?:number}) {
-  const {scene,animations}=useGLTF('/models/'+model+'.glb',false);
+function Local({model, at, yaw, size=1,close=false}:{model:string;at:Point;yaw:number;size?:number;close?:boolean}) {
+  const detail=!close ? null : model==='human_server' ? COASTAL_CHARACTERS.MARCUS_VANCE :
+    model==='human_tourist' ? COASTAL_CHARACTERS.LOLA_QUINN_STREET : null;
+  const {scene,animations}=useGLTF(detail?.url ?? '/models/'+model+'.glb',false);
   const actor=useMemo(()=>{
     const obj=clone(scene);
+    if(detail){
+      obj.updateMatrixWorld(true);
+      const bounds=new THREE.Box3().setFromObject(obj);
+      const scale=detail.height/Math.max(.2,bounds.max.y-bounds.min.y);
+      obj.scale.multiplyScalar(scale);
+      obj.position.y-=bounds.min.y*scale;
+    }
     obj.traverse(n=>{if ((n as THREE.Mesh).isMesh) n.castShadow=true;});
     return obj;
-  },[scene]);
+  },[scene,detail]);
   const person=model.startsWith('human_');
   const resident=useMemo(()=>{
     if(!person) return null;
     const wrapper=new THREE.Group();
     wrapper.add(actor);
-    return createHumanoidRig(wrapper,actor,animations);
-  },[actor,animations,person]);
+    return createHumanoidRig(wrapper,actor,animations,model==='human_tourist'?'feminine':'athletic');
+  },[actor,animations,person,model]);
   const greeting=useRef({armed:true,remaining:0,look:0});
   const root=useRef<THREE.Group>(null);
   useFrame(({clock,camera},dt)=>{
@@ -259,7 +268,9 @@ function Local({model, at, yaw, size=1}:{model:string;at:Point;yaw:number;size?:
         state.remaining=1.6;
       }
       state.remaining=Math.max(0,state.remaining-step);
-      state.look=THREE.MathUtils.damp(state.look,interest*THREE.MathUtils.clamp(turn,-1.45,1.45),6,step);
+      // Ease attention out behind the shoulders instead of flipping at +/- pi.
+      const attention=interest*(1-THREE.MathUtils.smoothstep(Math.abs(turn),1.7,pi));
+      state.look=THREE.MathUtils.damp(state.look,attention*THREE.MathUtils.clamp(turn,-1.45,1.45),6,step);
       root.current!.rotation.y=THREE.MathUtils.damp(root.current!.rotation.y,yaw+state.look*.58,4,step);
       animateHumanoid(resident,{dt:step,time:clock.elapsedTime+at[0],phase:at[2],speed:0,
         pedestrian:true,lookYaw:state.look*.68,emote:state.remaining,emoteStyle:'WAVE'});
@@ -272,7 +283,10 @@ function Local({model, at, yaw, size=1}:{model:string;at:Point;yaw:number;size?:
       root.current!.rotation.z=.034*Math.sin(t+at[0]);
     }
   });
-  return <group ref={root} position={at} rotation={[0,yaw,0]} scale={size}><primitive object={resident?.wrapper??actor}/></group>;
+  return <group ref={root} position={at} rotation={[0,yaw,0]} scale={size}>
+    {resident && <GroundShade width={1.15} depth={.82} y={.007} kind="tree"/>}
+    <primitive object={resident?.wrapper??actor}/>
+  </group>;
 }
 
 function RentalCraft({x,z,primary=false}:{x:number;z:number;primary?:boolean}) {
@@ -504,8 +518,23 @@ function Course() {
 
 export const MarinaBay = memo(function MarinaBay() {
   const [near,setNear]=useState(false);
+  const [close,setClose]=useState(false);
+  // Start the small stand-ins together on approach. A fast travel can
+  // enter both ranges in one frame, so request the close pair in parallel too.
+  useEffect(()=>{
+    if(near){
+      useGLTF.preload('/models/human_server.glb',false);
+      useGLTF.preload('/models/human_tourist.glb',false);
+    }
+    if(close){
+      useGLTF.preload(COASTAL_CHARACTERS.MARCUS_VANCE.url,false);
+      useGLTF.preload(COASTAL_CHARACTERS.LOLA_QUINN_STREET.url,false);
+    }
+  },[near,close]);
   useFrame(({camera})=>{
     const dx=camera.position.x-110,dz=camera.position.z-315;
+    const radius=simState.controlSettings.graphics==='Performance' ? 20 : 42;
+    if(close ? dx*dx+dz*dz>(radius+10)**2 : dx*dx+dz*dz<radius**2)setClose(!close);
     if(near ? dx*dx+dz*dz>245**2 : dx*dx+dz*dz<190**2)setNear(!near);
   });
   return <group name="Marina Bay • South waterfront">
@@ -516,8 +545,14 @@ export const MarinaBay = memo(function MarinaBay() {
       <RentalCraft x={BERTH.x} z={BERTH.z} primary/>
       <RentalCraft x={114.1} z={321.5}/>
       <Suspense fallback={null}>
-        <Local model="human_server" at={[115.66,DOCK_Y,316.19]} yaw={-.24}/>
-        <Local model="human_tourist" at={[114.49,DOCK_Y-.05,318.38]} yaw={2.58}/>
+        <Suspense fallback={<Local model="human_server" at={[115.66,DOCK_Y,316.19]} yaw={-.24}/>}>
+          <Local model="human_server" at={[115.66,DOCK_Y,316.19]} yaw={-.24} close={close}/>
+        </Suspense>
+        <Suspense fallback={<Local model="human_tourist" at={[114.28,DOCK_Y,318.38]} yaw={2.58}/>}>
+          <Local model="human_tourist" at={[114.28,DOCK_Y,318.38]} yaw={2.58} close={close}/>
+        </Suspense>
+      </Suspense>
+      <Suspense fallback={null}>
         <Local model="human_pool_guest" at={[107.98,DOCK_Y,315.85]} yaw={-.99}/>
         <Local model="human_hotel_guest" at={[101.83,DOCK_Y,312.81]} yaw={-1.87}/>
         <Local model="sloop_yacht" at={[102.42,-.47,321]} yaw={.05} size={1.24}/>

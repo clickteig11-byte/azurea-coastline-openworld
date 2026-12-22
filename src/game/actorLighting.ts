@@ -1,0 +1,86 @@
+import { Vector4, type MeshStandardMaterial } from 'three';
+
+// Shared with pavement and pier shading. No additional scene lights or passes.
+export const nightGlow={value:0};
+export const driving={value:0};
+export const headlights={value:new Vector4()};
+const installed=new WeakSet<MeshStandardMaterial>();
+
+// Evaluate local diffuse fill after skinning so moving limbs cross light pools
+// independently. Work in world space to handle scaled and parented rigs.
+const lighting=`
+varying vec3 vLocalFill;
+uniform float uActorNight, uActorDriving;
+uniform vec4 uActorCar;
+float lamp(vec3 p,vec3 n,vec3 source,float radius){
+  vec3 d=source-p;
+  float r2=max(.01,dot(d,d));
+  float facing=max(0.,dot(n,d)*inversesqrt(r2));
+  return (1.-smoothstep(.04,1.,r2/(radius*radius)))*(.19+.81*facing);
+}
+vec3 localFill(vec3 p,vec3 n){
+  vec3 warm=vec3(1.,.68,.37);
+  vec3 cool=vec3(.52,.82,1.);
+  vec3 lit=vec3(0.);
+  if(abs(p.x)<28. && abs(p.z)<200.){
+    float side=sign(p.x);
+    float z=round((p.z+25.)/60.)*60.-25.;
+    if(z>=-85. && z<=35.){
+      lit+=warm*lamp(p,n,vec3(side*20.35,6.75,z),5.6)*1.45;
+      lit+=cool*lamp(p,n,vec3(side*20.4,5.,z+2.45),3.8)*.9;
+    }
+    float pole=round((p.z+180.)/28.)*28.-180.;
+    if(pole>=-180. && pole<=168. && abs(pole+120.)>=16. && abs(pole)>=17. && abs(pole-80.)>=16.)
+      lit+=warm*lamp(p,n,vec3(side*17.85,11.65,pole),11.)*.72;
+  }
+  if(abs(p.x-112.)<10. && abs(p.z-305.)<32.){
+    lit+=warm*lamp(p,n,vec3(115.75,4.1,316.56),5.)*1.52;
+    lit+=cool*lamp(p,n,vec3(115.75,3.5,319.2),4.)*.68;
+    float row=clamp(round((p.z-290.)*.1),0.,2.);
+    lit+=warm*lamp(p,n,vec3(clamp(p.x,107.66,112.34),4.,290.+10.*row),4.9)*1.25;
+    float post=clamp(round((p.z-278.2)/10.72),0.,5.);
+    float z=278.2+post*10.72;
+    if(z<307. || z>319.){
+      lit+=warm*lamp(p,n,vec3(107.33,2.29,z),3.65)*.93;
+      lit+=warm*lamp(p,n,vec3(112.67,2.29,z),3.65)*.93;
+    }
+  }
+  if(uActorDriving>.5){
+    vec2 delta=p.xz-uActorCar.xy;
+    float d=dot(delta,uActorCar.zw);
+    float off=abs(dot(delta,vec2(uActorCar.w,-uActorCar.z)));
+    float beam=(off-.72)/(.62+.17*max(0.,d));
+    float facing=max(0.,-dot(n.xz,uActorCar.zw));
+    lit+=cool*exp(-beam*beam)*smoothstep(1.65,3.6,d)*(1.-smoothstep(7.,21.,d))*(.15+facing);
+  }
+  return lit;
+}
+`;
+
+export function lightActor(material:MeshStandardMaterial){
+  if(!material.isMeshStandardMaterial || installed.has(material)) return;
+  installed.add(material);
+  const previous=material.onBeforeCompile;
+  const key=material.customProgramCacheKey();
+  material.customProgramCacheKey=()=>key+'-local-fill-v1';
+  material.onBeforeCompile=function(shader,renderer){
+    previous.call(this,shader,renderer);
+    shader.uniforms.uActorNight=nightGlow;
+    shader.uniforms.uActorDriving=driving;
+    shader.uniforms.uActorCar=headlights;
+    shader.vertexShader=lighting+shader.vertexShader.replace('#include <project_vertex>',`
+      #include <project_vertex>
+      vLocalFill=vec3(0.);
+      if(uActorNight>.005 && dot(mvPosition.xyz,mvPosition.xyz)<3600.){
+        vec3 p=(modelMatrix*vec4(transformed,1.)).xyz;
+        vec3 n=normalize(transformedNormal * mat3(viewMatrix));
+        vLocalFill=localFill(p,n)*uActorNight*(1.-smoothstep(42.,60.,length(mvPosition.xyz)));
+      }
+    `);
+    shader.fragmentShader='varying vec3 vLocalFill;\n'+shader.fragmentShader.replace('#include <lights_fragment_end>',`
+      #include <lights_fragment_end>
+      reflectedLight.indirectDiffuse+=vLocalFill*material.diffuseColor;
+    `);
+  };
+  material.needsUpdate=true;
+}

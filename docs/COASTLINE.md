@@ -136,3 +136,7 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 ### Night lighting
 - Compare work/film/darkA and darkC with dark.json at Grand Central, the rental window and the pier. Four nearby traffic light pools run outside Performance mode. Parked player lights remain off on foot. The pier uses one projected 256 × 512 light texture tied to the fixture layout. Both fade with the forecast.
 - Check the fifth vehicle entering a busy junction for abrupt light changes and profile wet roads on a hardware GPU. The dock lighting covers fixed surfaces, not visiting characters. Verify light placement on imported vans at close range.
+
+### Night character lighting and rental staff
+- Compare work/film/actorA and actorE using actor.json and actorWalk.json. The second route approaches the counter via the pier. The new fill follows skinned vertices under the shelter, counter, string lights and player headlights. It has no occlusion test and fades from 42 to 60 m.
+- The detailed counter rigs stream within 42 m (20 m on Performance) with 10 m hysteresis. Check cold fast travel again on mobile. An early direct jump showed an empty counter while assets loaded. The final approach test loaded both before the first counter frame. Check greeting poses, hand clearance and hardware frame time next.

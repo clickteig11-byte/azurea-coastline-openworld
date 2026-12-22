@@ -2262,3 +2262,29 @@ test('traffic lenses sit outside both bumpers without snapping to recesses or mi
     assert.ok(pos.distanceTo(new Vector3(x,.55,expected))<1e-6);
   }
 });
+
+test('character lighting preserves kit tint, patches shared materials once and follows skinned geometry',async()=>{
+  const { MeshStandardMaterial, MeshBasicMaterial, ShaderLib }=await import('three');
+  const { lightActor, nightGlow, headlights, driving }=await import('../src/game/actorLighting.ts');
+  const material=new MeshStandardMaterial();
+  material.customProgramCacheKey=()=>'kit-test';
+  const tint={value:1};
+  material.onBeforeCompile=shader=>{shader.uniforms.tint=tint;};
+  lightActor(material);
+  const version=material.version;
+  lightActor(material);
+  assert.equal(material.version,version);
+  assert.ok(material.customProgramCacheKey().startsWith('kit-test'));
+  const shader={...ShaderLib.standard,uniforms:{}};
+  material.onBeforeCompile(shader);
+  assert.equal(shader.uniforms.tint,tint);
+  assert.equal(shader.uniforms.uActorNight,nightGlow);
+  assert.equal(shader.uniforms.uActorCar,headlights);
+  assert.equal(shader.uniforms.uActorDriving,driving);
+  assert.ok(shader.vertexShader.indexOf('vLocalFill=localFill')>shader.vertexShader.indexOf('#include <skinning_vertex>'));
+  assert.equal(shader.fragmentShader.split('vLocalFill*material.diffuseColor').length,2);
+  assert.ok(!shader.fragmentShader.includes('\\n'));
+  const flat=new MeshBasicMaterial();
+  lightActor(flat);
+  assert.equal(flat.version,0);
+});

@@ -1,3 +1,4 @@
+import { nightGlow, driving, headlights } from '../game/actorLighting';
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
@@ -7,10 +8,10 @@ import { resolveActiveThemeId } from '../game/lobbyThemes';
 import { simState } from '../game/store';
 
 const traffic = new TrafficLights();
-export const nightGlow={value:0};
+
 const streetLighting = {
   uFleet:{value:traffic.poses}, uSize:{value:traffic.dimensions}, uCount:{value:0},
-  uAfterDark:nightGlow, uDriving:{value:0}, uCar:{value:new THREE.Vector4()}
+  uAfterDark:nightGlow, uDriving:driving, uCar:headlights
 };
 const pavementWater = { value: 0 };
 

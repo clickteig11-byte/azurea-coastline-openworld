@@ -1,3 +1,4 @@
+import { lightActor } from './actorLighting';
 import { relaxPalm } from './palm';
 import * as THREE from 'three';
 import type { AmusementRideId } from './worldMath';
@@ -152,6 +153,10 @@ export function createHumanoidRig(
     });
   }
   model.traverse((object) => {
+    if (object instanceof THREE.Mesh) {
+      if(Array.isArray(object.material)) object.material.forEach(lightActor);
+      else lightActor(object.material);
+    }
     if (/tripo/i.test(object.name)) rig.tripo = true;
     if (!(object as THREE.Bone).isBone) return;
     const name = object.name.replace(/^mixamorig:?/, '').replace(/[.]/g, '');
