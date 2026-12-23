@@ -148,3 +148,7 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 ### Wrist-only locomotion
 - Compare work/film/palmsA and palmsC (palms.json). Downtown idle and pier movement use a forearm-relative wrist and a shared curl morph with separate weights per actor. GunCheck is the aiming control.
 - The Chloe GLB test checks curl and wrist convergence at 30 and 120 Hz and independent grip and release. Next inspect close NPC detail swaps on hardware and the support thumb during reload. Wrist-only meshes still lack individual finger joints.
+
+### Third-person support hand
+- Compare work/film/gripsA and gripsC with grips.json. Check the downtown carbine from the side and front, then the shotgun. The support wrist now trails the contact point and rolls toward the magazine. Player weapons retain their exported material finishes.
+- The 1.72 m Chloe rig test checks three long guns through 60 reload steps each. Next inspect the trigger hand and thumb clearance with other body sizes, particularly at steep aim angles. Individual finger placement is still approximate.

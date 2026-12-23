@@ -2328,12 +2328,9 @@ test('downtown and marina imports face local +Z and keep relaxed wrists near the
   }
 });
 
-test('wrist-only avatars share curl geometry but blend gestures independently at 30 and 120 Hz', async () => {
+async function loadWristAvatar() {
   const { readFile } = await import('node:fs/promises');
   const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
-  const { clone } = await import('three/addons/utils/SkeletonUtils.js');
-  const { createHumanoidRig, humanoidYaw } = await import('../src/game/humanoid.ts');
-  const { relaxPalm, posePalm } = await import('../src/game/palm.ts');
   // Strip image references from the JSON chunk for headless loading. Preserve binary offsets.
   const bytes = await readFile(new URL('../public/models/characters/chloe-reed-v31-base.glb', import.meta.url));
   const size = bytes.readUInt32LE(12);
@@ -2345,6 +2342,14 @@ test('wrist-only avatars share curl geometry but blend gestures independently at
   bytes.fill(32, 20, 20 + size);
   bytes.write(JSON.stringify(data), 20, size);
   const { scene } = await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length), '');
+  return scene;
+}
+
+test('wrist-only avatars share curl geometry but blend gestures independently at 30 and 120 Hz', async () => {
+  const { clone } = await import('three/addons/utils/SkeletonUtils.js');
+  const { createHumanoidRig, humanoidYaw } = await import('../src/game/humanoid.ts');
+  const { relaxPalm, posePalm } = await import('../src/game/palm.ts');
+  const scene = await loadWristAvatar();
   const runners = [30, 120].map(hz => {
     const model = clone(scene);
     model.rotation.y = humanoidYaw(model);
@@ -2367,4 +2372,35 @@ test('wrist-only avatars share curl geometry but blend gestures independently at
   assert.ok(Math.abs(a.hand.morphTargetInfluences[0] - .26) < 1e-6);
   for (let i = 0; i < 60; i++) relaxPalm(a.rig, 1/60);
   assert.ok(a.hand.morphTargetInfluences[0] < 1e-6);
+});
+
+test('support wrist sits behind the fore-end and recovers its rotation after reload', async () => {
+  const { createHumanoidRig, humanoidYaw } = await import('../src/game/humanoid.ts');
+  const { holdGun, weaponGrips } = await import('../src/game/grip.ts');
+  const model = await loadWristAvatar();
+  const { Box3 } = await import("three");
+  model.scale.setScalar(1.72 / new Box3().setFromObject(model).getSize(new Vector3()).y);
+  model.rotation.y = humanoidYaw(model);
+  const rig = createHumanoidRig(new Group().add(model), model);
+  const mount = new Group();
+  const root = new Group().add(rig.wrapper, mount);
+  root.rotation.y = -.85;
+  const wrist = rig.joints.LeftHand.bone;
+  for (const slot of [0, 1, 2]) {
+    const pose = phase => holdGun(rig, mount, slot, .12, 0, 1, phase);
+    pose(0);
+    const start = wrist.getWorldQuaternion(wrist.quaternion.clone()).normalize();
+    const local = mount.worldToLocal(wrist.getWorldPosition(new Vector3()));
+    const [, , z, y] = weaponGrips[slot];
+    assert.ok(local.z < z - .045 && local.z > z - .095, JSON.stringify(local));
+    assert.ok(local.y < y && local.y > y - .075, JSON.stringify(local));
+    let last = start;
+    for (let frame = 1; frame <= 60; frame++) {
+      pose(frame / 60);
+      const next = wrist.getWorldQuaternion(wrist.quaternion.clone()).normalize();
+      assert.ok(last.angleTo(next) < .24);
+      last = next;
+    }
+    assert.ok(start.angleTo(last) < 1e-6, String(start.angleTo(last)));
+  }
 });

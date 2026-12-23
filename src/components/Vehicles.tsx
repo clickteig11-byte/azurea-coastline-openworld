@@ -1838,13 +1838,6 @@ export function VehicleDirector({ onHudUpdate }: Props) {
     });
 
     // 6. 5-Slot Real 3D GLB Tactical Weapon Loadout (WEAPON_SPECS)
-    const weaponMat = new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      roughness: 0.25,
-      metalness: 0.65,
-      envMapIntensity: 1.6,
-    });
-
     WEAPON_SPECS.forEach((spec, idx) => {
       gltfLoader.load(spec.url, (gltf) => {
         if (disposed) return;
@@ -1854,7 +1847,6 @@ export function VehicleDirector({ onHudUpdate }: Props) {
             const mesh = child as THREE.Mesh;
             mesh.castShadow = true;
             mesh.receiveShadow = true;
-            mesh.material = weaponMat;
           }
         });
 

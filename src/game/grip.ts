@@ -59,10 +59,11 @@ function hand(rig:HumanoidRig,side:'Left'|'Right',mount:T.Object3D,x:number,y:nu
     tangent.set(0,0,1);
     normal.set(0,-1,0);
   } else if(side==='Left' && grip!=='tool') {
-    // Roll the palm up around the near side of the magazine as it lowers.
-    const angle=cup*.88;
-    tangent.set(-.94*Math.cos(angle),.94*Math.sin(angle),.34).normalize();
-    normal.set(Math.sin(angle),Math.cos(angle),0);
+    // Carry the fore-end along the palm, thumb up. Roll inward as
+    // the support hand leaves the fore-end to take the magazine.
+    const roll=.94*(1-cup);
+    normal.set(-Math.cos(roll),Math.sin(roll),0);
+    tangent.set(.46*Math.sin(roll),.46*Math.cos(roll),1).normalize();
   } else {
     tangent.set(0,0,1);
     normal.set(side==='Right'?1:-1,0,0);
@@ -114,8 +115,8 @@ export function holdGun(rig:HumanoidRig,mount:T.Object3D,index:number,pitch:numb
   const seatZ=index===0 ? -.048 : rearZ+(index===1 ? .16 : index===2 ? .095 : heavy ? .18 : .125);
   const seatY=index===0 ? .05 : rearY-(heavy ? .025 : .065);
   const arc=4*reachIn*(1-reachIn);
-  hand(rig,'Left',mount,.023+.045*arc+.065*pull,
-    T.MathUtils.lerp(supportY,seatY,reachIn)-.065*arc-(heavy ? .105 : .18)*pull,
+  hand(rig,'Left',mount,.003+.045*arc+.065*pull,
+    T.MathUtils.lerp(supportY+.015,seatY,reachIn)-.065*arc-(heavy ? .105 : .18)*pull,
     T.MathUtils.lerp(supportZ,seatZ,reachIn)-.052*pull,weight,'gun',reachIn);
   return end.set(0,muzzleY,muzzleZ).applyQuaternion(mount.quaternion).add(mount.position);
 }
