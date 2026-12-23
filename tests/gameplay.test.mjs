@@ -2374,7 +2374,7 @@ test('wrist-only avatars share curl geometry but blend gestures independently at
   assert.ok(a.hand.morphTargetInfluences[0] < 1e-6);
 });
 
-test('support wrist sits behind the fore-end and recovers its rotation after reload', async () => {
+test('long guns keep the trigger wrist aligned and the support hand seated after reload', async () => {
   const { createHumanoidRig, humanoidYaw } = await import('../src/game/humanoid.ts');
   const { holdGun, weaponGrips } = await import('../src/game/grip.ts');
   const model = await loadWristAvatar();
@@ -2389,6 +2389,12 @@ test('support wrist sits behind the fore-end and recovers its rotation after rel
   for (const slot of [0, 1, 2]) {
     const pose = phase => holdGun(rig, mount, slot, .12, 0, 1, phase);
     pose(0);
+    // In weapon space a bent-back wrist leaves the forearm almost vertical.
+    const relative = key => mount.worldToLocal(rig.joints[key].bone.getWorldPosition(new Vector3()));
+    const trigger = relative('RightHand');
+    const forearm = trigger.clone().sub(relative('RightForeArm'));
+    assert.ok(forearm.angleTo(new Vector3(0, 0, 1)) < Math.PI / 3, 'forearm too steep on slot ' + slot);
+    assert.ok(trigger.y < weaponGrips[slot][1] - .035, 'wrist above grip on slot ' + slot);
     const start = wrist.getWorldQuaternion(wrist.quaternion.clone()).normalize();
     const local = mount.worldToLocal(wrist.getWorldPosition(new Vector3()));
     const [, , z, y] = weaponGrips[slot];

@@ -49,7 +49,7 @@ export function reach(rig:HumanoidRig, side:'Left'|'Right', goal:T.Vector3, weig
   rotate(lower,from.subVectors(c,b),to.subVectors(goal,b),weight);
 }
 
-function hand(rig:HumanoidRig,side:'Left'|'Right',mount:T.Object3D,x:number,y:number,z:number,weight:number,grip:'gun'|'bars'|'tool'='gun',cup=0) {
+function hand(rig:HumanoidRig,side:'Left'|'Right',mount:T.Object3D,x:number,y:number,z:number,weight:number,grip:'gun'|'trigger'|'bars'|'tool'='gun',cup=0) {
   target.set(x,y,z);
   mount.localToWorld(target);
   const wrist=rig.joints[side+'Hand']?.bone;
@@ -64,6 +64,10 @@ function hand(rig:HumanoidRig,side:'Left'|'Right',mount:T.Object3D,x:number,y:nu
     const roll=.94*(1-cup);
     normal.set(-Math.cos(roll),Math.sin(roll),0);
     tangent.set(.46*Math.sin(roll),.46*Math.cos(roll),1).normalize();
+  } else if(grip==='trigger') {
+    // Follow the forearm up and inward. Keep the palm normal perpendicular.
+    tangent.set(.28,.56,1).normalize();
+    normal.set(1,0,-.28).normalize();
   } else {
     tangent.set(0,0,1);
     normal.set(side==='Right'?1:-1,0,0);
@@ -109,9 +113,13 @@ export function holdGun(rig:HumanoidRig,mount:T.Object3D,index:number,pitch:numb
   const heavy=index>=3;
   mount.rotation.set(T.MathUtils.clamp(pitch,-.95,.95)*(1-ready*.72)-.067*recoil+(1-weight)*.65
     -ready*(heavy ? .09 : .18),ready*.08,ready*(heavy ? .12 : .28),'YXZ');
-  mount.position.set(-.083,anchor.y-(index===3 ? .29 : .027)-ready*.088,anchor.z+.207-.046*recoil-ready*.034);
+  // Lower and centre shoulder arms without exceeding the support arm's reach.
+  mount.position.set(heavy ? -.083 : -.053,
+    anchor.y-(index===3 ? .29 : heavy ? .027 : .077)-ready*.088,
+    anchor.z+(heavy ? .207 : .218)-.046*recoil-ready*.034);
   mount.position.sub(from.set(0,rearY,rearZ).applyQuaternion(mount.quaternion));
-  hand(rig,'Right',mount,-.017,rearY,rearZ,weight);
+  if(heavy) hand(rig,'Right',mount,-.017,rearY,rearZ,weight);
+  else hand(rig,'Right',mount,.002,rearY-.018,rearZ+(index===0 ? .045 : .018),weight,'trigger');
   const seatZ=index===0 ? -.048 : rearZ+(index===1 ? .16 : index===2 ? .095 : heavy ? .18 : .125);
   const seatY=index===0 ? .05 : rearY-(heavy ? .025 : .065);
   const arc=4*reachIn*(1-reachIn);

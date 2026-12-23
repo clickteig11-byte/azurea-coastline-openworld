@@ -152,3 +152,7 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 ### Third-person support hand
 - Compare work/film/gripsA and gripsC with grips.json. Check the downtown carbine from the side and front, then the shotgun. The support wrist now trails the contact point and rolls toward the magazine. Player weapons retain their exported material finishes.
 - The 1.72 m Chloe rig test checks three long guns through 60 reload steps each. Next inspect the trigger hand and thumb clearance with other body sizes, particularly at steep aim angles. Individual finger placement is still approximate.
+
+### Trigger wrist
+- Compare work/film/triggerA and triggerC with trigger.json. In the Chloe test at 0.12 radians pitch, the right forearm angle to the barrel went from 88.4° to 55.3–57.8°. Keep the previous support reach check. Pushing the mount farther forward in triggerB left the carbine support wrist about 6 cm short.
+- Next check stock clearance against clothing and steep angles on other rigs. Finger curl is still shared across digits. Heavy weapon poses were left unchanged.
