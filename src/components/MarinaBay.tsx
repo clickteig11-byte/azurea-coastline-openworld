@@ -274,7 +274,7 @@ function Local({model, at, yaw, size=1,close=false}:{model:string;at:Point;yaw:n
       state.look=THREE.MathUtils.damp(state.look,attention*THREE.MathUtils.clamp(turn,-1.45,1.45),6,step);
       root.current!.rotation.y=THREE.MathUtils.damp(root.current!.rotation.y,yaw+state.look*.58,4,step);
       animateHumanoid(resident,{dt:step,time:clock.elapsedTime+at[0],phase:at[2],speed:0,
-        pedestrian:true,lookYaw:state.look*.68,emote:state.remaining,emoteStyle:'WAVE'});
+        pedestrian:true,detailedHands:!!detail,lookYaw:state.look*.68,emote:state.remaining,emoteStyle:'WAVE'});
     }
     else {
       const t=clock.elapsedTime;

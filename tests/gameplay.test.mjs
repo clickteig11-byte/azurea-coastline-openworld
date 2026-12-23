@@ -2327,3 +2327,44 @@ test('downtown and marina imports face local +Z and keep relaxed wrists near the
     }
   }
 });
+
+test('wrist-only avatars share curl geometry but blend gestures independently at 30 and 120 Hz', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+  const { clone } = await import('three/addons/utils/SkeletonUtils.js');
+  const { createHumanoidRig, humanoidYaw } = await import('../src/game/humanoid.ts');
+  const { relaxPalm, posePalm } = await import('../src/game/palm.ts');
+  // Strip image references from the JSON chunk for headless loading. Preserve binary offsets.
+  const bytes = await readFile(new URL('../public/models/characters/chloe-reed-v31-base.glb', import.meta.url));
+  const size = bytes.readUInt32LE(12);
+  const data = JSON.parse(bytes.toString('utf8', 20, 20 + size));
+  for (const mesh of data.meshes) for (const part of mesh.primitives) delete part.material;
+  delete data.materials;
+  delete data.textures;
+  delete data.images;
+  bytes.fill(32, 20, 20 + size);
+  bytes.write(JSON.stringify(data), 20, size);
+  const { scene } = await new GLTFLoader().parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length), '');
+  const runners = [30, 120].map(hz => {
+    const model = clone(scene);
+    model.rotation.y = humanoidYaw(model);
+    const rig = createHumanoidRig(new Group().add(model), model);
+    for (let i = 0; i < hz / 6; i++) relaxPalm(rig, 1 / hz, true, 1, 1, 1);
+    let hand;
+    model.traverse(node => { if (node.morphTargetInfluences?.length) hand = node; });
+    assert.ok(hand);
+    return { rig, hand, wrist: rig.joints.RightHand.bone };
+  });
+  const [a, b] = runners;
+  assert.equal(a.hand.geometry, b.hand.geometry);
+  assert.ok(a.wrist.quaternion.angleTo(b.wrist.quaternion) < 1e-6);
+  const running = .82 * (1 - Math.exp(-3));
+  for (const { hand } of runners) assert.ok(Math.abs(hand.morphTargetInfluences[0] - running) < 1e-6);
+  posePalm(a.rig, a.wrist, new Vector3(0,0,1), new Vector3(1,0,0), 1);
+  assert.equal(a.hand.morphTargetInfluences[0], 1);
+  assert.ok(Math.abs(b.hand.morphTargetInfluences[0] - running) < 1e-6);
+  for (let i = 0; i < 60; i++) relaxPalm(a.rig, 1/60, true, 0, 0, 1);
+  assert.ok(Math.abs(a.hand.morphTargetInfluences[0] - .26) < 1e-6);
+  for (let i = 0; i < 60; i++) relaxPalm(a.rig, 1/60);
+  assert.ok(a.hand.morphTargetInfluences[0] < 1e-6);
+});

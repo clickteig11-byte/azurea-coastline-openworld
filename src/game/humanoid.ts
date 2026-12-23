@@ -58,6 +58,7 @@ export interface Pose {
   lookPitch?: number;
   lookYaw?: number;
   pedestrian?: boolean;
+  detailedHands?: boolean;
   ground?: GroundMotion;
 }
 
@@ -580,8 +581,8 @@ export function animateHumanoid(rig: HumanoidRig, motion: Pose) {
       if(bone && !rig.release.has(bone)) rig.release.set(bone,bone.quaternion.clone());
     }
   } else if (rig.release?.size) rig.release.clear();
-  relaxPalm(rig,dt);
   if (motion.ridePose) {
+    relaxPalm(rig,dt);
     rig.gait = rig.aim = rig.air = rig.swim = rig.freestyle = rig.emoteElapsed = rig.emoteBlend = 0;
     animateRide(rig, motion.ridePose, time, lookPitch, lookYaw, lateral, Math.min(1,Math.abs(speed)/36));
     return;
@@ -835,6 +836,10 @@ export function animateHumanoid(rig: HumanoidRig, motion: Pose) {
       foreArmWeight
     );
   }
+
+  // Run after the animation mixer, before gestures or prop IK take over.
+  relaxPalm(rig,dt,Boolean(ground || motion.detailedHands),rig.gait,run,
+    groundBlend*(1-emoteWeight)*(1-rig.aim));
 
   // Expressive Full-Body Emotes (WAVE, DANCE, SPIN, FLEX, SHUFFLE)
   let emoteDrop = 0;

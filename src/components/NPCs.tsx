@@ -1654,7 +1654,7 @@ export function LivingWorldNPCs() {
         const social = (p.greeting??0) > 0;
         const performance = p.activity==='busker' || p.activity==='fan';
         animateHumanoid(rig, {
-          pedestrian:true, dt:p.animationTime, time: elapsed + i * 0.57, phase: p.phase, speed: strideSpeed,
+          pedestrian:true, detailedHands:rig===near, dt:p.animationTime, time: elapsed + i * 0.57, phase: p.phase, speed: strideSpeed,
           emote: escape ? 0 : cheering || performance ? 1 : social ? .56 : 0,
           emoteStyle: watchingFinale ? 'FLEX' : p.activity==='busker' ? 'DANCE' : p.activity==='fan' ? 'APPLAUSE' : 'WAVE',
           lookYaw: p.glance + p.dodgeAlert * 0.45, lateral: p.dodgeAlert * 0.35 + p.passing*.28,

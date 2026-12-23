@@ -144,3 +144,7 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 ### Imported character alignment
 - Compare work/film/arms2A and arms2C with arms2.json at Grand Central, the rental counter and the pier. Unmounted downtown and counter models now use the same shoulder-axis correction as the player before joint calibration.
 - Four imported skeletons showed 11–19 degrees of lateral forearm spread at idle after yaw alignment alone, then 6–7 degrees with the relaxed elbow correction. Segment lengths are unchanged. Check finger curl, hip clearance on heavier jackets and transitions between distant and close pedestrians next.
+
+### Wrist-only locomotion
+- Compare work/film/palmsA and palmsC (palms.json). Downtown idle and pier movement use a forearm-relative wrist and a shared curl morph with separate weights per actor. GunCheck is the aiming control.
+- The Chloe GLB test checks curl and wrist convergence at 30 and 120 Hz and independent grip and release. Next inspect close NPC detail swaps on hardware and the support thumb during reload. Wrist-only meshes still lack individual finger joints.

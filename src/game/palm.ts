@@ -2,20 +2,34 @@ import * as T from 'three';
 import type { HumanoidRig } from './humanoid';
 
 type Palm = { axis:T.Vector3; inward:T.Vector3 };
-type Grip = { palms:Map<T.Bone,Palm>; shapes:number[][] };
+type Grip = { palms:Map<T.Bone,Palm>; shapes:number[][]; relaxed:Map<T.Bone,T.Quaternion> };
 const cache = new WeakMap<HumanoidRig,Grip>();
+
+// Clones of a crowd model share bind data. Only the influence weights
+// and bone references belong to an individual character.
+const prepared=new WeakMap<T.BufferGeometry,{geometry:T.BufferGeometry; palms:Map<number,Palm>}>();
 
 // Some imported avatars end at the wrist. Build a relative curl morph once,
 // from their own bind pose, without moving sleeves or changing shared geometry.
 function prepare(rig:HumanoidRig) {
-  const grip:Grip={palms:new Map(),shapes:[]};
+  const grip:Grip={palms:new Map(),shapes:[],relaxed:new Map()};
   cache.set(rig,grip);
-  if (rig.joints.LeftHand?.bone.children.some(c=>(c as T.Bone).isBone)) return grip;
+  if (['LeftHand','RightHand'].some(key=>rig.joints[key]?.bone.children.some(c=>(c as T.Bone).isBone))) return grip;
   rig.model.traverse(node=>{
     if (!(node instanceof T.SkinnedMesh) || node.geometry.morphAttributes.position) return;
     const {skinIndex,skinWeight,position}=node.geometry.attributes;
     if(!skinIndex || !skinWeight) return;
     const {bones,boneInverses}=node.skeleton;
+    const source=node.geometry;
+    const cached=prepared.get(source);
+    if(cached){
+      node.geometry=cached.geometry;
+      node.updateMorphTargets();
+      grip.shapes.push(node.morphTargetInfluences!);
+      for(const [index,palm] of cached.palms) grip.palms.set(bones[index],palm);
+      return;
+    }
+    const palms=new Map<number,Palm>();
     const bind=(i:number)=>new T.Vector3().setFromMatrixPosition(boneInverses[i].clone().invert());
     let offsets:Float32Array|undefined;
     for(const [side,other] of [['Right','Left'],['Left','Right']]) {
@@ -54,16 +68,33 @@ function prepare(rig:HumanoidRig) {
         offsets ??= new Float32Array(position.count*3);
         diff.toArray(offsets,i*3);
       }
-      grip.palms.set(bone,{axis:axis.clone().transformDirection(boneInverses[index]),
-        inward:inward.clone().transformDirection(boneInverses[index])});
+      const palm={axis:axis.clone().transformDirection(boneInverses[index]),
+        inward:inward.clone().transformDirection(boneInverses[index])};
+      grip.palms.set(bone,palm);
+      palms.set(index,palm);
     }
     if(!offsets) return;
     const geometry=node.geometry=node.geometry.clone();
+    prepared.set(source,{geometry,palms});
     geometry.morphTargetsRelative=true;
     geometry.morphAttributes.position=[new T.BufferAttribute(offsets,3)];
     node.updateMorphTargets();
     grip.shapes.push(node.morphTargetInfluences!);
   });
+  // Calibrate in the forearm frame once. The fingers follow the elbow
+  // through a stride and the palm faces the thigh instead of the camera.
+  for(const side of ['Right','Left']){
+    const wrist=rig.joints[side+'Hand'], elbow=rig.joints[side+'ForeArm'];
+    const palm=grip.palms.get(wrist?.bone);
+    if(!palm || !elbow || wrist.bone.parent!==elbow.bone) continue;
+    const axis=wrist.bone.position.clone().normalize();
+    const inward=new T.Vector3(side==='Left'?-1:1,0,0).applyQuaternion(local.copy(elbow.basis).invert());
+    inward.addScaledVector(axis,-axis.dot(inward)).normalize();
+    if(axis.lengthSq()<.9 || inward.lengthSq()<.9) continue;
+    basis(palm.axis,palm.inward,local).invert();
+    basis(axis,inward,rot).multiply(local);
+    grip.relaxed.set(wrist.bone,wrist.rest.clone().slerp(rot,.94));
+  }
   return grip;
 }
 
@@ -82,12 +113,16 @@ export function posePalm(rig:HumanoidRig,bone:T.Bone,tangent:T.Vector3,normal:T.
   bone.parent.getWorldQuaternion(local).invert();
   bone.quaternion.slerp(local.multiply(rot),weight);
 }
-export function relaxPalm(rig:HumanoidRig,dt:number) {
-  const grip=cache.get(rig);
-  if(!grip) return;
-  for(const shape of grip.shapes) shape[0]*=Math.exp(-20*dt);
+export function relaxPalm(rig:HumanoidRig,dt:number,detail=false,gait=0,run=0,weight=0) {
+  const grip=cache.get(rig) ?? (detail ? prepare(rig) : undefined);
+  if(!grip?.palms.size) return;
+  const curl=(.26+.22*gait+.34*run)*weight;
+  const blend=1-Math.exp(-18*dt);
+  for(const shape of grip.shapes) shape[0]+=(curl-shape[0])*blend;
   for(const side of ['Right','Left']) {
     const joint=rig.joints[side+'Hand'];
-    if(joint) joint.bone.quaternion.slerp(joint.rest,1-Math.exp(-18*dt));
+    if(!joint) continue;
+    const neutral=grip.relaxed.get(joint.bone);
+    joint.bone.quaternion.slerp(neutral ? local.copy(joint.rest).slerp(neutral,weight) : joint.rest,blend);
   }
 }
