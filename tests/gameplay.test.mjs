@@ -2448,3 +2448,47 @@ test('foam follows the trailing end of each hull and leaves gaps across jumps an
   wake.update(4,0,78,0,0,...hullSizes[1]);
   assert.equal(lines.length,0);
 });
+
+test('marine steering integrates the same arc at 20, 60 and 120 Hz and eases out on release', async () => {
+  const { steerHull, JET_SKI } = await import('../src/game/marina.ts');
+  function arc(slot, hz, speed = 12) {
+    const helm = { rate: 0 };
+    let yaw = 0;
+    for (let i = 0; i < hz; i++) yaw += steerHull(helm, slot, 1, speed, 1/hz);
+    const rate = helm.rate;
+    const drift = steerHull(helm, slot, 0, speed, 1/hz);
+    assert.ok(Math.abs(helm.rate) < Math.abs(rate) && drift * rate > 0);
+    return yaw;
+  }
+  for (const slot of [1, 2, 3, JET_SKI]) {
+    assert.ok(Math.abs(arc(slot, 20) - arc(slot, 120)) < 1e-8);
+    assert.ok(Math.abs(arc(slot, 60) + arc(slot, 120, -12)) < 1e-8);
+  }
+  assert.ok(arc(1, 60) < .35);
+  assert.ok(arc(JET_SKI, 60) > 2.6);
+});
+
+test('liner propulsion builds speed gradually and brakes without snapping into reverse', async () => {
+  const { displacementSpeed } = await import('../src/game/marina.ts');
+  const drive = (hz, boost = false) => {
+    let speed = 12;
+    for (let i = 0; i < hz; i++) speed = displacementSpeed(speed,1,1,boost,false,1/hz);
+    return speed;
+  };
+  assert.ok(drive(60) > 12 && drive(60) < 13);
+  assert.ok(Math.abs(drive(20) - drive(120)) < 1e-8);
+  assert.ok(drive(60,true) > drive(60));
+  const brake = displacementSpeed(12,1,-1,false,true,.05);
+  assert.ok(brake > 0 && brake < displacementSpeed(12,1,0,false,false,.05));
+  assert.ok(displacementSpeed(0,1,-1,false,false,.05) < 0);
+});
+
+test('jet skis lean into turns and the liner heels out without rolling at rest', async () => {
+  const { hullBank, JET_SKI } = await import('../src/game/marina.ts');
+  assert.equal(hullBank(1, 1, 0), 0);
+  assert.ok(hullBank(1, .3, 12) > 0);
+  assert.equal(hullBank(1, .3, 12), hullBank(1, -.3, -12));
+  assert.ok(hullBank(1, 1, 74) < .06);
+  assert.equal(hullBank(JET_SKI, 2.85, 57), -.42);
+  assert.equal(hullBank(JET_SKI, -2.85, 57), .42);
+});

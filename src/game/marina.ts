@@ -286,3 +286,37 @@ function localSprint() {
   catch { return new BaySprint(); }
 }
 export const baySprint = localSprint();
+
+// Integrate the rudder's exponential response over the whole tick. Using
+// the end rate alone would make turns tighter at lower frame rates.
+export function steerHull(helm: {rate:number}, slot:number, input:number, speed:number,
+  dt:number, turnLimit?:number) {
+  const length = hullSizes[slot]?.[1] ?? 4;
+  const response = slot===JET_SKI ? 21 : Math.max(3, 24/length);
+  const limit = turnLimit ?? (slot===JET_SKI ? 2.85 : Math.min(2.4, 39/(length*length)));
+  const authority = .42 + .58*Math.min(1,Math.abs(speed)/10);
+  const target = input*limit*authority*(speed < -.2 ? -1 : 1);
+  const change = (target-helm.rate)*-Math.expm1(-response*dt);
+  helm.rate += change;
+  return target*dt-change/response;
+}
+
+// Displacement hulls take time to build speed. Preserve excess speed from
+// hydro rings, and bleed it off gradually when the boost expires.
+export function displacementSpeed(speed:number, slot:number, throttle:number, boost:boolean,
+  brake:boolean, dt:number) {
+  const cruise = slot===1;
+  const drag = brake ? 1.65 : cruise ? .4 : .54;
+  const max = cruise ? 14 : 18;
+  const target = brake ? 0 : throttle * (throttle<0 ? max*.42 : max*(boost ? 1.35 : 1));
+  return speed+(target-speed)*-Math.expm1(-drag*dt);
+}
+
+// A ski leans into a turn. Displacement hulls heel outward, with the liner
+// limited to a few degrees. Reversing changes the sign of both speed and yaw.
+export function hullBank(slot:number, yawRate:number, speed:number) {
+  const lateral = speed*yawRate;
+  const limit = slot===JET_SKI ? .42 : slot===1 ? .055 : .14;
+  const gain = slot===JET_SKI ? -.0105 : slot===1 ? .012 : .005;
+  return Math.max(-limit,Math.min(limit,lateral*gain));
+}

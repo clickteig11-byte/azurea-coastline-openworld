@@ -9,7 +9,7 @@ import { electricVehicle, fleet, dentPanel, restorePanels } from '../game/electr
 import { roadEVs, launches, launchModel } from '../game/extendedFleet';
 import { cab } from '../game/traffic';
 import { MarinaSki, MarinaSpindrift } from './MarinaSki';
-import { JET_SKI, dockContact, overlapsDock } from '../game/marina';
+import { JET_SKI, dockContact, overlapsDock, steerHull, displacementSpeed, hullBank } from '../game/marina';
 import { queueSkid } from './SkidMarks';
 import { aiming, civilianTargets, targetDistance } from '../game/aim';
 import { BUILD_MATERIALS, BUILD_TYPES, construction, harvestResource, placeBuild, planBuild } from '../game/building';
@@ -548,6 +548,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
   const activePlaneIdxRef = useRef<number>(0);
   const planeRigsRef = useRef<(PlaneFleetRig | null)[]>([null, null, null, null, null, null]);
 
+  const helm = useRef({rate:0});
   const activeBoatIdxRef = useRef<number>(0);
   const boatRigsRef = useRef<(BoatFleetRig | null)[]>([null, null, null, null, null, null]);
 
@@ -1002,6 +1003,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
 
   const syncBoatFleet = (nextIdx: number) => {
     const safeIdx = ((nextIdx % BOAT_NAMES.length) + BOAT_NAMES.length) % BOAT_NAMES.length;
+    helm.current.rate = 0;
     activeBoatIdxRef.current = safeIdx;
     simState.activeBoatIdx = safeIdx;
     simState.activeBoatName = BOAT_NAMES[safeIdx];
@@ -2788,28 +2790,37 @@ export function VehicleDirector({ onHudUpdate }: Props) {
     if (simState.mode!=='PLANE') flightStick.current.pitch=flightStick.current.roll=0;
     const isSki = activeBoatIdxRef.current === JET_SKI;
     if (skiRef.current) skiRef.current.visible = isSki;
+    if (simState.mode !== 'BOAT' || isStartMenuOpen) helm.current.rate = 0;
     // 3. MARITIME & CRUISE LINER FLEET (4-POINT ARCHIMEDES GERSTNER WAVE BUOYANCY + PLANING HYDRODYNAMICS)
     if (simState.mode === 'BOAT' && !isStartMenuOpen) {
       previous.copy(simState.boatPos);
       const marineThrottle = Math.max(fwd, touchThrottle) - back;
       const vessel = launches.find(v=>v.idx===activeBoatIdxRef.current);
-      const accel = marineThrottle * (vessel?.thrust ?? 1) * (simState.vehicleWrecked ? 14 : boost ? 68 : 44) * throttleSens;
-      simState.boatSpeed += (brake || space ? 0 : accel) * dt;
-      if (brake || space) simState.boatSpeed = THREE.MathUtils.damp(simState.boatSpeed, 0, 5.5, dt);
-      else if (marineThrottle * simState.boatSpeed < 0) simState.boatSpeed += marineThrottle * 60 * dt;
-      simState.boatSpeed *= Math.pow(simState.vehicleWrecked ? 0.2 : 0.32, dt);
+      const slot = activeBoatIdxRef.current;
+      if ((slot===1 || slot===2 || slot===3) && !simState.vehicleWrecked) {
+        simState.boatSpeed = displacementSpeed(simState.boatSpeed,slot,marineThrottle*throttleSens,
+          !!boost,!!(brake || space),dt);
+      } else {
+        const accel = marineThrottle * (vessel?.thrust ?? 1) * (simState.vehicleWrecked ? 14 : boost ? 68 : 44) * throttleSens;
+        simState.boatSpeed += (brake || space ? 0 : accel) * dt;
+        if (brake || space) simState.boatSpeed = THREE.MathUtils.damp(simState.boatSpeed, 0, 5.5, dt);
+        else if (marineThrottle * simState.boatSpeed < 0) simState.boatSpeed += marineThrottle * 60 * dt;
+        simState.boatSpeed *= Math.pow(simState.vehicleWrecked ? 0.2 : 0.32, dt);
+      }
       const hydroActive = coastalPlay && now < simState.coastal.hydroUntil;
       const maxSpeed = simState.vehicleWrecked ? 6 : hydroActive ? 74 : boost ? 57 : 40;
       simState.boatSpeed = THREE.MathUtils.clamp(simState.boatSpeed, simState.vehicleWrecked ? -6 : -15, maxSpeed);
-      const boatTurnAuthority = 0.42 + 0.58 * Math.min(1, Math.abs(simState.boatSpeed) / 10);
-      const steerDirection = simState.boatSpeed < -0.2 ? -1 : 1;
       const oldYaw = simState.boatYaw;
-      simState.boatYaw += (left - right) * (isSki ? 2.85 : vessel?.turn ?? 2.4) * boatTurnAuthority * steerSens * dt * steerDirection;
+      const turn = steerHull(helm.current,slot,(left-right)*steerSens,simState.boatSpeed,dt,vessel?.turn);
+      simState.boatYaw += turn;
 
       const prevX = simState.boatPos.x;
       const prevZ = simState.boatPos.z;
       if (simState.boatYaw !== oldYaw && overlapsDock(prevX,prevZ,activeBoatIdxRef.current,simState.boatYaw)
-          && !overlapsDock(prevX,prevZ,activeBoatIdxRef.current,oldYaw)) simState.boatYaw = oldYaw;
+          && !overlapsDock(prevX,prevZ,activeBoatIdxRef.current,oldYaw)) {
+        simState.boatYaw = oldYaw;
+        helm.current.rate = 0;
+      }
       const nextX = prevX + Math.sin(simState.boatYaw) * simState.boatSpeed * dt;
       const nextZ = prevZ + Math.cos(simState.boatYaw) * simState.boatSpeed * dt;
       const nextGround = getTerrainHeight(nextX, nextZ);
@@ -2893,6 +2904,15 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       simState.boatYaw += current.turn * (0.57 + Math.min(1.2, Math.abs(simState.boatSpeed) / 23)) * dt * af;
       simState.boatPos.x += current.x * 10.5 * dt;
       simState.boatPos.z += current.z * 10.5 * dt;
+      // Carry the chase camera with the ski horizontally. Keep vertical
+      // damping for chop and let the camera trail slightly through corners.
+      if (isSki && simState.cameraView !== 1) {
+        const dx=(simState.boatPos.x-previous.x)*.78, dz=(simState.boatPos.z-previous.z)*.78;
+        state.camera.position.x+=dx;
+        state.camera.position.z+=dz;
+        camTarget.current.x+=dx;
+        camTarget.current.z+=dz;
+      }
       simState.playerPos.copy(simState.boatPos);
       speedKmh = Math.round(Math.abs(simState.boatSpeed) * 3.6);
       activePos = simState.boatPos;
@@ -3292,9 +3312,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         isCruise ? 2.6 : isSki ? 0.5 : 1.15,
         t
       );
-      const turnHeel = simState.mode === 'BOAT' && !isCruise
-        ? (left - right) * THREE.MathUtils.clamp(simState.boatSpeed / 14, -1, 1) * (isSki ? -0.42 : 0.14)
-        : 0;
+      const turnHeel = hullBank(activeBoatIdxRef.current,helm.current.rate,simState.boatSpeed);
       const bowLift = simState.mode === 'BOAT' && !isCruise
         ? -Math.min(0.11, Math.max(-0.04, simState.boatSpeed * 0.0028))
         : 0;
@@ -3640,9 +3658,9 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         : simState.mode === 'CAR'
         ? 10.5
         : isCruiseShip
-        ? 22
+        ? 18
         : simState.mode === 'BOAT'
-        ? isSki ? 5.65 : 13
+        ? isSki ? 5.15 : 13
         : 4.4;
       const camHeight = isPara
         ? 4.4
@@ -3653,7 +3671,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         : simState.mode === 'CAR'
         ? 3.5
         : isCruiseShip
-        ? 7.8
+        ? 7.2
         : simState.mode === 'BOAT'
         ? isSki ? 2.12 : 4.2
         : 1.95;

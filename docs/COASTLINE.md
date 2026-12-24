@@ -160,3 +160,7 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 ### Hull wakes
 - Compare work/film/surfA and surfD using surf.json. The 832×468 Pace_002 sunset capture went from 46% to 15% of the bottom 76 rows above 65% grayscale brightness. This measures image coverage, not performance. The daylight Chase view checks the wake from the side.
 - Sync foam to the rendered hull after physics. Negative vertical velocity also occurs on ordinary waves. Keep the ramp and height checks when refining airborne contact. Next check high-speed turns, large hulls and frame time on hardware.
+
+### Marine steering and chase framing
+- Compare work/film/helmA and helmC using helm.json. Full throttle and left steering from 12 m/s for 0.8 s changed the liner from 98.2 km/h and 110° of turn to 45.2 km/h and 10.5°. The helm calculation agreed at 20, 60 and 120 Hz.
+- The jet ski camera follows horizontal displacement while damping wave motion. Check rapid slalom reversals and switching from first person near the rental docks on hardware next. Captures use fixed simulation steps in software rendering.
