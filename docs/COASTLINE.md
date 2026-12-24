@@ -156,3 +156,7 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 ### Trigger wrist
 - Compare work/film/triggerA and triggerC with trigger.json. In the Chloe test at 0.12 radians pitch, the right forearm angle to the barrel went from 88.4° to 55.3–57.8°. Keep the previous support reach check. Pushing the mount farther forward in triggerB left the carbine support wrist about 6 cm short.
 - Next check stock clearance against clothing and steep angles on other rigs. Finger curl is still shared across digits. Heavy weapon poses were left unchanged.
+
+### Hull wakes
+- Compare work/film/surfA and surfD using surf.json. The 832×468 Pace_002 sunset capture went from 46% to 15% of the bottom 76 rows above 65% grayscale brightness. This measures image coverage, not performance. The daylight Chase view checks the wake from the side.
+- Sync foam to the rendered hull after physics. Negative vertical velocity also occurs on ordinary waves. Keep the ramp and height checks when refining airborne contact. Next check high-speed turns, large hulls and frame time on hardware.

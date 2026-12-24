@@ -282,6 +282,7 @@ export const waterFragmentShader = /* glsl */ `
   uniform float uSunsetWarmth;
   uniform vec3 uCameraPos;
   uniform vec4 uBoatWake;
+  uniform vec3 uHull;
   uniform sampler2D uFoamTrail;
   uniform sampler2D uSandBed;
   float dockDistance(vec2 p, vec2 center, vec2 halfSize) {
@@ -535,31 +536,36 @@ export const waterFragmentShader = /* glsl */ `
     whitecap *= 1. + 1.8 * uRain;
     float wakeFoam = 0.0;
     float wakeSpeed = abs(uBoatWake.w);
-    if (wakeSpeed > 1.2) {
-      vec2 boatFwd = vec2(sin(uBoatWake.z), cos(uBoatWake.z)) * sign(uBoatWake.w);
-      vec2 boatRight = vec2(boatFwd.y, -boatFwd.x);
-      vec2 rel = p - uBoatWake.xy;
-      float behind = -dot(rel, boatFwd);
-      float sideDist = abs(dot(rel, boatRight));
-      if (behind > -1.8 && behind < 44.0) {
-        float wakeLen = clamp(behind / 40.0, 0.0, 1.0);
-        float armOffset = 1.05 + max(0.0, behind) * 0.34;
-        float armMask = exp(-pow(abs(sideDist - armOffset + (windFine - .5) * 1.5) / (.72 + wakeLen * 1.65), 2.0));
-        float centerProp = exp(-pow(sideDist / (0.75 + wakeLen * 0.98), 2.0)) * (1.0 - wakeLen * 0.62);
-        float wakeTurb = .62 + .6 * spindrift + .22 * sin(behind * 2.4 - uTime * 9.8 + windFine * 5.2);
-        float speedFactor = clamp(wakeSpeed / 22.0, 0.0, 1.0);
-        float spread = smoothstep(-1.74,.46,behind+(windFine-.5)*.65);
-        float wash = smoothstep(.8,2.4,behind);
-        float crest=1.-smoothstep(.04,.38,abs(sideDist-.57-.225*abs(behind)));
-        float bow=crest*(1.-smoothstep(1.,6.,abs(behind)))*(.48+foamWeb);
-        wakeFoam = (bow * spread + armMask * .68 * spread + centerProp * .86 * wash) * (1.0 - wakeLen) * wakeTurb * speedFactor;
+    vec2 rel = p - uBoatWake.xy;
+    float range2 = dot(rel,rel);
+    if (uHull.z > .5 && range2 < 1024.) {
+      vec2 fwd = vec2(sin(uBoatWake.z), cos(uBoatWake.z));
+      float along = dot(rel, fwd);
+      float side = abs(dot(rel, vec2(fwd.y,-fwd.x)) + (windFine-.5)*.22);
+      float beam = uHull.x, len = uHull.y;
+      // Soft contact under the keel, broken up by surface ripples.
+      vec2 hull = vec2(side,along)/(uHull.xy+vec2(.25,.12));
+      col *= 1.-.55*(1.-smoothstep(.26,1.78,dot(hull,hull)));
+      if (wakeSpeed > 1.2) {
+        float aft = -along*sign(uBoatWake.w);
+        float stern = aft-.76*len;
+        float wash = smoothstep(-.52,.1,stern);
+        float width = beam*(.48+.52*smoothstep(-len,0.,aft)) + max(0.,stern)*.30;
+        float ridge = abs(side-width+(windFine-.5)*.38);
+        float bow = 1.-smoothstep(.03,.22+.22*beam+.07*max(stern,0.),ridge);
+        float jet = 1.-smoothstep(.12,.74*beam+.14*max(stern,0.),side);
+        float fade = smoothstep(-len,-.36*len,aft)*(1.-smoothstep(1.,9.,stern));
+        float power = smoothstep(1.2,21.,wakeSpeed)*fade;
+        float froth = .32+.52*foamWeb+.38*spindrift;
+        col += vec3(.015,.17,.16)*wash*jet*power*daySun;
+        wakeFoam = (bow*.80+jet*.83*wash)*power*froth;
       }
     }
 
     vec2 wakeUV=(p-uBoatWake.xy+(chop.xy-.5)*1.65)/128.+.5;
     if (all(lessThan(abs(wakeUV-.5),vec2(.498)))) {
       float history=texture2D(uFoamTrail,wakeUV).a;
-      wakeFoam=max(wakeFoam*(1.-smoothstep(3.,14.,distance(p,uBoatWake.xy))),history*(.52+foamWeb*.78));
+      wakeFoam=max(wakeFoam,history*(.22+foamWeb*.68+.32*spindrift));
     }
     // Broken reflections from the two jet ski pontoons and their support piles.
     if (p.y>295. && p.y<399. && p.x>57. && p.x<132.) {

@@ -2410,3 +2410,41 @@ test('long guns keep the trigger wrist aligned and the support hand seated after
     assert.ok(start.angleTo(last) < 1e-6, String(start.angleTo(last)));
   }
 });
+
+test('foam follows the trailing end of each hull and leaves gaps across jumps and retries', async t => {
+  const { createWake } = await import('../src/components/WakeTrail.ts');
+  const { hullSizes, JET_SKI } = await import('../src/game/marina.ts');
+  const lines = [];
+  const ctx = {
+    clearRect() { lines.length = 0; },
+    beginPath() {}, stroke() {},
+    moveTo(x,z) { lines.push({ x,z,width:this.lineWidth }); },
+    lineTo() {},
+  };
+  const previous = globalThis.document;
+  globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
+  t.after(() => {
+    if (previous === undefined) delete globalThis.document;
+    else globalThis.document = previous;
+  });
+  const wake = createWake();
+  t.after(() => wake.texture.dispose());
+  const ski = hullSizes[JET_SKI];
+  wake.update(0,0,0,0,18,...ski);
+  wake.update(.1,0,2,0,18,...ski);
+  assert.equal(lines.length,3);
+  assert.ok(lines.every(line => line.z < 128));
+  const skiWidth = lines[1].width;
+  wake.update(.12,0,2.4,0,0,...ski);
+  wake.update(.2,0,4,0,18,...ski);
+  assert.equal(lines.length,3,'no connecting line over a short jump');
+  wake.update(.3,0,80,0,18,...ski);
+  assert.equal(lines.length,0,'reset clears old water');
+  wake.update(.4,0,79,0,-10,...hullSizes[1]);
+  wake.update(.5,0,78,0,-10,...hullSizes[1]);
+  assert.equal(lines.length,3);
+  assert.ok(lines.every(line => line.z > 128));
+  assert.ok(lines[1].width > skiWidth);
+  wake.update(4,0,78,0,0,...hullSizes[1]);
+  assert.equal(lines.length,0);
+});

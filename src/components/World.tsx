@@ -1,4 +1,5 @@
 import { avenueGuide, ShelterBench, GroundShade } from './AvenueShelter';
+import { hullSizes, JET_SKI } from '../game/marina';
 import { createWake } from './WakeTrail';
 import { avenueBlocks } from '../game/worldMath';
 import { SignalLights } from './Cybercab';
@@ -330,6 +331,7 @@ export function StylizedOcean() {
       uCameraPos: { value: new THREE.Vector3() },
       uFoamTrail:{value:trail.texture},
       uSandBed:{value:coastTile('ground')},
+      uHull: { value: new THREE.Vector3() },
       uBoatWake: { value: new THREE.Vector4(0, 0, 0, 0) },
     }),
     []
@@ -365,17 +367,26 @@ export function StylizedOcean() {
     uniforms.uSkyZenith.value.lerp(target.zenith, damp);
     uniforms.uMoonVis.value = THREE.MathUtils.lerp(uniforms.uMoonVis.value, target.moonVisibility, damp);
     uniforms.uSunsetWarmth.value = THREE.MathUtils.lerp(uniforms.uSunsetWarmth.value, target.sunsetWarmth, damp);
-    const wakeSpd = !simState.startMenuOpen && simState.mode === 'BOAT' ? simState.boatSpeed : 0;
-    trail.update(state.clock.elapsedTime,simState.boatPos.x,simState.boatPos.z,simState.boatYaw,
-      simState.boatPos.y<simState.tideOffset+1.1 ? wakeSpd : 0);
-    uniforms.uBoatWake.value.set(simState.boatPos.x, simState.boatPos.z, simState.boatYaw, simState.boatPos.y<simState.tideOffset+1.1 ? wakeSpd : 0);
     if (meshRef.current) {
       meshRef.current.position.set(state.camera.position.x, simState.tideOffset, state.camera.position.z);
     }
   });
 
+  // Read the final hull transform after all simulation callbacks, so even
+  // a slow frame cannot leave a boat-length gap between the jet and its wash.
+  function syncHull() {
+    const { boatPos, boatYaw, activeBoatIdx } = simState;
+    const [beam,length] = hullSizes[activeBoatIdx] ?? hullSizes[JET_SKI];
+    const afloat = !simState.startMenuOpen && simState.mode === 'BOAT' &&
+      !simState.boatOnRamp && simState.boatAirVelocity <= 0 && boatPos.y < simState.tideOffset + 1.1;
+    const wakeSpd = afloat ? simState.boatSpeed : 0;
+    trail.update(uniforms.uTime.value,boatPos.x,boatPos.z,boatYaw,wakeSpd,beam,length);
+    uniforms.uHull.value.set(beam,length,afloat ? 1 : 0);
+    uniforms.uBoatWake.value.set(boatPos.x,boatPos.z,boatYaw,wakeSpd);
+  }
+
   return (
-    <mesh ref={meshRef} geometry={geometry}>
+    <mesh ref={meshRef} geometry={geometry} onBeforeRender={syncHull}>
       <shaderMaterial
         vertexShader={waterVertexShader}
         fragmentShader={waterFragmentShader}
