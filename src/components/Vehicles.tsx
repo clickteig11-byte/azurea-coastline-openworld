@@ -1,5 +1,5 @@
 import { EnginePlume } from './EnginePlume';
-import { serviceVehicle } from '../game/service';
+import { createFleetDamage, serviceVehicle } from '../game/service';
 import { newMagazines, consumeRound, drawPose, equip, reloadPose, reloadProgress, startReload, tickMagazine, visibleSlot } from '../game/magazine';
 import { fitRodArm, fitViewArm, makeGlove, makeSleeve, viewDrop } from '../game/viewHands';
 import { fishingGrip, holdRod, holdGun, moveCarbineMagazine, holdBars, holdPick } from '../game/grip';
@@ -21,7 +21,7 @@ import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
-import { simState, GameHudSnapshot, WEAPON_SPECS, freshAircraftDamage, COASTAL_CHARACTERS, requestGamePointerLock, type AircraftDamageStage, type CoastalCharacter, type CharacterCustomization } from '../game/store';
+import { simState, GameHudSnapshot, WEAPON_SPECS, COASTAL_CHARACTERS, requestGamePointerLock, type AircraftDamageStage, type CoastalCharacter, type CharacterCustomization } from '../game/store';
 import { getTerrainHeight, getTravelHeight, getWaveHeight, marineRampHeight, sampleHullBuoyancy, isConstructionClosed, islandTwoRadius, CONSTRUCTION_ISLAND, LANDMARKS, RouletteOutcome, AMUSEMENT_PARK_RIDES, sampleAmusementRidePose, type AmusementRideId } from '../game/worldMath';
 import {
   closeScope, coastalBurst, coastalNow, coastalPrompt, collectNearbyRelic,
@@ -889,7 +889,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
     soundEngine.playConstruction(resource);
   };
 
-  const damagedCar=useRef<THREE.Group|null>(null);
+  const switchDamage = useMemo(createFleetDamage, []);
   const recentRepair=useRef({hp:0, until:0, mode:simState.mode});
   const repairVehicle = () => {
     const restored = serviceVehicle(simState);
@@ -939,7 +939,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       if (simState.mode === 'CAR' && (!hit || Math.abs(hit.normal.y)<.7)) {
         const rig=carRigsRef.current[activeCarIdxRef.current];
         const local=hitPos.clone().sub(simState.carPos).applyAxisAngle(UP,-simState.carYaw);
-        if (rig) {dentPanel(rig.wrapper,local,severity); damagedCar.current=rig.wrapper;}
+        if (rig) dentPanel(rig.wrapper,local,severity);
       }
       damage.hp = Math.max(0, damage.hp - dmg);
       damage.wrecked = damage.hp <= 0;
@@ -969,16 +969,12 @@ export function VehicleDirector({ onHudUpdate }: Props) {
 
   const syncCarFleet = (nextIdx: number) => {
     const safeIdx = ((nextIdx % CAR_NAMES.length) + CAR_NAMES.length) % CAR_NAMES.length;
-    const previousRig=carRigsRef.current[activeCarIdxRef.current];
-    if (previousRig) restorePanels(previousRig.wrapper);
+    if (switchDamage(simState, 'CAR', activeCarIdxRef.current, safeIdx)) {
+      if (recentRepair.current.mode === 'CAR') recentRepair.current.until = 0;
+    }
     activeCarIdxRef.current = safeIdx;
     simState.activeCarIdx = safeIdx;
     simState.activeCarName = CAR_NAMES[safeIdx];
-    Object.assign(simState.carDamage, { hp: 100, wrecked: false });
-    if (simState.mode === 'CAR') {
-      simState.vehicleHp = 100;
-      simState.vehicleWrecked = false;
-    }
     carRigsRef.current.forEach((rig, idx) => {
       if (rig) rig.wrapper.visible = idx === safeIdx;
     });
@@ -986,16 +982,12 @@ export function VehicleDirector({ onHudUpdate }: Props) {
 
   const syncPlaneFleet = (nextIdx: number) => {
     const safeIdx = ((nextIdx % PLANE_NAMES.length) + PLANE_NAMES.length) % PLANE_NAMES.length;
+    if (switchDamage(simState, 'PLANE', activePlaneIdxRef.current, safeIdx)) {
+      if (recentRepair.current.mode === 'PLANE') recentRepair.current.until = 0;
+    }
     activePlaneIdxRef.current = safeIdx;
     simState.activePlaneIdx = safeIdx;
     simState.activePlaneName = PLANE_NAMES[safeIdx];
-    simState.aircraftDamage = freshAircraftDamage();
-    simState.planeVel.set(0, 0, 0);
-    simState.planeRoll = 0;
-    if (simState.mode === 'PLANE') {
-      simState.vehicleHp = 100;
-      simState.vehicleWrecked = false;
-    }
     planeRigsRef.current.forEach((rig, idx) => {
       if (rig) rig.wrapper.visible = idx === safeIdx;
     });
@@ -1003,15 +995,13 @@ export function VehicleDirector({ onHudUpdate }: Props) {
 
   const syncBoatFleet = (nextIdx: number) => {
     const safeIdx = ((nextIdx % BOAT_NAMES.length) + BOAT_NAMES.length) % BOAT_NAMES.length;
-    helm.current.rate = 0;
+    if (switchDamage(simState, 'BOAT', activeBoatIdxRef.current, safeIdx)) {
+      if (recentRepair.current.mode === 'BOAT') recentRepair.current.until = 0;
+      helm.current.rate = 0;
+    }
     activeBoatIdxRef.current = safeIdx;
     simState.activeBoatIdx = safeIdx;
     simState.activeBoatName = BOAT_NAMES[safeIdx];
-    Object.assign(simState.boatDamage, { hp: 100, wrecked: false });
-    if (simState.mode === 'BOAT') {
-      simState.vehicleHp = 100;
-      simState.vehicleWrecked = false;
-    }
     boatRigsRef.current.forEach((rig, idx) => {
       if (rig) rig.wrapper.visible = idx === safeIdx;
     });
@@ -1106,19 +1096,19 @@ export function VehicleDirector({ onHudUpdate }: Props) {
           ? detail.idx
           : typeof detail?.carIdx === 'number'
           ? detail.carIdx
-          : s.activeCarIdx;
+          : undefined;
       const planeIdx =
         detail?.kind === 'PLANE' && typeof detail.idx === 'number'
           ? detail.idx
           : typeof detail?.planeIdx === 'number'
           ? detail.planeIdx
-          : s.activePlaneIdx;
+          : undefined;
       const boatIdx =
         detail?.kind === 'BOAT' && typeof detail.idx === 'number'
           ? detail.idx
           : typeof detail?.boatIdx === 'number'
           ? detail.boatIdx
-          : s.activeBoatIdx;
+          : undefined;
       if (typeof carIdx === 'number') syncCarFleet(carIdx);
       if (typeof planeIdx === 'number') syncPlaneFleet(planeIdx);
       if (typeof boatIdx === 'number') syncBoatFleet(boatIdx);
@@ -3207,10 +3197,6 @@ export function VehicleDirector({ onHudUpdate }: Props) {
     const targetWheelSteer = !isStartMenuOpen && simState.mode === 'CAR' ? (left - right) * 0.38 + (isDrifting ? suspension.current.slip * 0.57 : 0) : 0;
     const activeRig = carRigsRef.current[activeCarIdxRef.current];
     if (activeRig) {
-      if (simState.carDamage.hp===100 && damagedCar.current) {
-        restorePanels(damagedCar.current);
-        damagedCar.current=null;
-      }
       for (const sNode of activeRig.steerNodes) {
         sNode.rotation.y = THREE.MathUtils.lerp(sNode.rotation.y, targetWheelSteer, Math.min(1, 14 * dt));
       }

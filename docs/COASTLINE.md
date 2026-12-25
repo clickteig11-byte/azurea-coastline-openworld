@@ -164,3 +164,7 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 ### Marine steering and chase framing
 - Compare work/film/helmA and helmC using helm.json. Full throttle and left steering from 12 m/s for 0.8 s changed the liner from 98.2 km/h and 110° of turn to 45.2 km/h and 10.5°. The helm calculation agreed at 20, 60 and 120 Hz.
 - The jet ski camera follows horizontal displacement while damping wave motion. Check rapid slalom reversals and switching from first person near the rental docks on hardware next. Captures use fixed simulation steps in software rendering.
+
+### Fleet damage
+- Reproduce with work/film/panel.json and captures panelA and panelB. Two scripted 44 m/s front impacts leave the downtown car at 24 HP. Selecting the jet ski previously restored it to 100. It now retains the dent and fire until service.
+- Damage is per model for the current session. Use the director's previous index because the lobby updates the requested index before sending the event. Check aircraft switching after a wreck and marina recovery on hardware next.

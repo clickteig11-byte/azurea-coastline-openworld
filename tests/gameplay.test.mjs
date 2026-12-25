@@ -2492,3 +2492,48 @@ test('jet skis lean into turns and the liner heels out without rolling at rest',
   assert.equal(hullBank(JET_SKI, 2.85, 57), -.42);
   assert.equal(hullBank(JET_SKI, -2.85, 57), .42);
 });
+
+test('lobby and fleet changes preserve the condition of each vehicle until serviced', async () => {
+  const { createFleetDamage, serviceVehicle } = await import('../src/game/service.ts');
+  const select = createFleetDamage();
+  const s = {
+    mode:'CAR', vehicleHp:24, vehicleWrecked:false,
+    carDamage:{hp:24,wrecked:false}, boatDamage:{hp:0,wrecked:true},
+    aircraftDamage:{hull:30,left:20,right:80,state:'failing',settled:false},
+    planeVel:new Vector3(8,2,6), planeRoll:.32,
+  };
+  select(s,'BOAT',0,6);
+  assert.equal(s.boatDamage.hp,100);
+  assert.equal(s.vehicleHp,24);
+  assert.equal(s.carDamage.hp,24);
+  assert.equal(select(s,'PLANE',0,0),false);
+  assert.equal(s.planeRoll,.32);
+  assert.deepEqual(s.planeVel.toArray(),[8,2,6]);
+  select(s,'CAR',0,2);
+  assert.equal(s.vehicleHp,100);
+  s.carDamage.hp = 41;
+  select(s,'CAR',2,0);
+  assert.equal(s.vehicleHp,24);
+  assert.equal(serviceVehicle(s),76);
+  select(s,'CAR',0,2);
+  assert.equal(s.vehicleHp,41);
+  select(s,'CAR',2,0);
+  assert.equal(s.vehicleHp,100);
+  s.mode='BOAT';
+  select(s,'BOAT',6,0);
+  assert.equal(s.vehicleHp,0);
+  assert.equal(s.vehicleWrecked,true);
+  assert.equal(serviceVehicle(s),100);
+  s.mode='PLANE';
+  select(s,'PLANE',0,1);
+  assert.equal(s.planeVel.length(),0);
+  assert.equal(s.vehicleHp,100);
+  select(s,'PLANE',1,0);
+  assert.equal(s.vehicleHp,30);
+  assert.equal(s.aircraftDamage.left,20);
+  assert.equal(serviceVehicle(s),80);
+  select(s,'PLANE',0,1);
+  select(s,'PLANE',1,0);
+  assert.equal(s.aircraftDamage.state,'sound');
+  assert.equal(s.aircraftDamage.left,100);
+});

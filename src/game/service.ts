@@ -28,3 +28,35 @@ export function serviceVehicle(s: VehicleState) {
   s.vehicleWrecked = false;
   return Math.max(1, Math.ceil(missing));
 }
+
+// The lobby writes the requested index before dispatching the selection.
+// Use the director's previous index to park the live damage object. Repairs
+// (including replacement of aircraftDamage) are saved on the next switch.
+export function createFleetDamage() {
+  const cars = new Map<number, VehicleState['carDamage']>();
+  const boats = new Map<number, VehicleState['boatDamage']>();
+  const planes = new Map<number, VehicleState['aircraftDamage']>();
+  return (s: VehicleState, kind: 'CAR' | 'BOAT' | 'PLANE', previous: number, next: number) => {
+    if (previous === next) return false;
+    if (kind === 'PLANE') {
+      planes.set(previous, s.aircraftDamage);
+      s.aircraftDamage = planes.get(next) ?? freshAircraftDamage();
+      s.planeVel.setScalar(0);
+      s.planeRoll = 0;
+      if (s.mode === kind) {
+        s.vehicleHp = s.aircraftDamage.hull;
+        s.vehicleWrecked = s.aircraftDamage.state === 'wrecked';
+      }
+    } else {
+      const fleet = kind === 'CAR' ? cars : boats;
+      const key = kind === 'CAR' ? 'carDamage' : 'boatDamage';
+      fleet.set(previous, s[key]);
+      s[key] = fleet.get(next) ?? { hp: 100, wrecked: false };
+      if (s.mode === kind) {
+        s.vehicleHp = s[key].hp;
+        s.vehicleWrecked = s[key].wrecked;
+      }
+    }
+    return true;
+  };
+}
