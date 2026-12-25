@@ -1,5 +1,5 @@
 import { EnginePlume } from './EnginePlume';
-import { createFleetDamage, serviceVehicle } from '../game/service';
+import { createFleetDamage, serviceOrigin, serviceVehicle } from '../game/service';
 import { newMagazines, consumeRound, drawPose, equip, reloadPose, reloadProgress, startReload, tickMagazine, visibleSlot } from '../game/magazine';
 import { fitRodArm, fitViewArm, makeGlove, makeSleeve, viewDrop } from '../game/viewHands';
 import { fishingGrip, holdRod, holdGun, moveCarbineMagazine, holdBars, holdPick } from '../game/grip';
@@ -903,9 +903,16 @@ export function VehicleDirector({ onHudUpdate }: Props) {
     }
     simState.cameraShake = 0;
     simState.crashFlashTimer = 0;
-    const position = simState.mode === 'PLANE' ? simState.planePos :
-      simState.mode === 'BOAT' ? simState.boatPos : simState.carPos;
-    emitEnvironment('repair', position.clone().addScaledVector(UP, 0.65), 0.8);
+    // Cars integrate forward speed and lateral slip separately. carVel
+    // only contains the vertical suspension velocity.
+    const boat = simState.mode === 'BOAT';
+    const plane = simState.mode === 'PLANE';
+    const yaw = boat ? simState.boatYaw : simState.carYaw;
+    const speed = boat ? simState.boatSpeed : simState.carSpeed;
+    const slip = boat ? 0 : suspension.current.lateral;
+    emitEnvironment('repair', serviceOrigin(simState), .32+.68*restored/100,
+      plane ? simState.planeVel.x : Math.sin(yaw)*speed + Math.cos(yaw)*slip,
+      plane ? simState.planeVel.z : Math.cos(yaw)*speed - Math.sin(yaw)*slip);
     soundEngine.playRepair();
   };
 

@@ -168,3 +168,7 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 ### Fleet damage
 - Reproduce with work/film/panel.json and captures panelA and panelB. Two scripted 44 m/s front impacts leave the downtown car at 24 HP. Selecting the jet ski previously restored it to 100. It now retains the dent and fire until service.
 - Damage is per model for the current session. Use the director's previous index because the lobby updates the requested index before sending the event. Check aircraft switching after a wreck and marina recovery on hardware next.
+
+### Repair feedback
+- Compare work/film/weldA (weld.json) and weldC (weldClose.json, closer ski camera). Both set the active vehicle to 18 HP and trigger the normal repair event on frame 1. Check the hood and ski exhaust just after service.
+- Smoke and service share local engine mounts. Keep particles in the existing pool. The service origin uses yaw only. Check banked boats, vehicle-specific hood heights and aircraft placement next.

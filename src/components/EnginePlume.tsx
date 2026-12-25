@@ -1,6 +1,7 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as T from 'three';
+import { engineMount } from '../game/service';
 import { simState } from '../game/store';
 
 // One camera-facing sheet. Project the vehicle's local wake into view space
@@ -40,9 +41,9 @@ void main(){
   float radius=.075+y*.32;
   float cloud=1.-smoothstep(.05,1.,abs(x)/radius + (.5-n)*1.3);
   float alpha=cloud*smoothstep(0.,.075,y)*(1.-smoothstep(.22,1.,y))
-             *smoothstep(0.,.14,wear)*(.36+wear*.57)*(.48+n);
+             *smoothstep(0.,.14,wear)*(.42+wear*.66)*(.48+n);
   vec3 smoke=mix(vec3(.39,.43,.46),vec3(.019,.022,.028),smoothstep(.02,.64,wear));
-  smoke=mix(smoke,vec3(.46,.55,.61),marine*.68)*(.45+n);
+  smoke=mix(smoke,vec3(.46,.55,.61),marine*.48)*(.45+n);
   float tip=noise(vec2(x*24.,y*8.-clockTime*6.));
   float heat=1.-abs(x)*7.5-y*3.5+(tip-.5)*.86+(n-.5)*.45;
   float flame=smoothstep(.02,.37,heat)*burn*smoothstep(0.,.035,y);
@@ -51,13 +52,6 @@ void main(){
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
-
-// Exhaust height, distance aft and plume scale at the engine compartment.
-const exhaust = [
-  [1.22,3.78,2.8], [4.85,4.6,4], [.78,4.8,1.9],
-  [.86,4.4,1.9], [1.02,3.95,2.15], [.62,2.22,1.95],
-  [.32,1.19,.72], [.58,3.08,1.35], [.76,4.2,1.62],
-] as const;
 
 export function EnginePlume({ boat=false }: { boat?: boolean }) {
   const ref=useRef<T.Mesh<T.PlaneGeometry,T.ShaderMaterial>>(null);
@@ -77,15 +71,11 @@ export function EnginePlume({ boat=false }: { boat?: boolean }) {
     live.wear.value=wear;
     live.burn.value=boat?0:T.MathUtils.smoothstep(32-hp,0,12);
     live.drift.value=T.MathUtils.clamp((boat?simState.boatSpeed:simState.carSpeed)*.1,-1,2.5);
-    let size=1.85;
-    if(boat) {
-      const [height,aft,scale]=exhaust[simState.activeBoatIdx] ?? exhaust[0];
-      mesh.position.set(0,height,-aft);
-      size=scale;
-    }
+    const [height,offset,size]=engineMount(boat,simState.activeBoatIdx);
+    mesh.position.set(0,height,offset);
     mesh.scale.setScalar(size*(.62+wear*.55));
   });
-  return <mesh ref={ref} position={[0,.77,1.38]} visible={false}>
+  return <mesh ref={ref} visible={false}>
     <planeGeometry args={[1.25,1,1,6]}/>
     <shaderMaterial transparent depthWrite={false} {...{uniforms,vertexShader,fragmentShader}}/>
   </mesh>;

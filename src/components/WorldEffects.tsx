@@ -1248,6 +1248,22 @@ export function WorldEffects() {
           mark.visible = true;
         }
       }
+      if (kind === 'repair') {
+        // Hot flecks follow the vehicle. The vented mist lingers in its wake.
+        const count = Math.round(8 + energy*20);
+        for (let i=0; i<count; i++) {
+          const mist = i%3 === 0;
+          const angle = i*2.39996;
+          const radial = (.6 + Math.random()*1.9)*(mist ? .46 : 1);
+          const carry = mist ? .32 : .72;
+          velocity.set(Math.cos(angle)*radial + motionX*carry,
+            (mist ? .85 : 1.55) + Math.random()*(mist ? 1.15 : 2.1),
+            Math.sin(angle)*radial + motionZ*carry);
+          if (mist) spawn(point,velocity,0,'#d0edea',.58+Math.random()*.48,.27+energy*.28,.53);
+          else spawn(point,velocity,1,i%2 ? '#fff3c7' : '#75ffda',.22+Math.random()*.25,.055+energy*.045,1);
+        }
+        continue;
+      }
       if (kind === 'tire') {
         for (let i = 0; i < 4; i++) {
           velocity.set(
@@ -1273,7 +1289,7 @@ export function WorldEffects() {
         const particle =
           kind === 'blood' ? 4 : water ? (i % 3 === 0 ? 0 : 3) : dust ? (i % 4 === 0 && kind === 'gravel' ? 2 : 0) : 1;
         const tint =
-          kind === 'blood' ? '#952c33' : water ? '#c4e5e1' : dust ? '#af9a80' : kind === 'repair' ? '#99f4dc' : '#ffcf8d';
+          kind === 'blood' ? '#952c33' : water ? '#c4e5e1' : dust ? '#af9a80' : '#ffcf8d';
         spawn(
           point,
           velocity,

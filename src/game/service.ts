@@ -60,3 +60,29 @@ export function createFleetDamage() {
     return true;
   };
 }
+
+// Exhaust height, signed longitudinal offset and plume scale.
+const exhaust = [
+  [1.22,-3.78,2.8], [4.85,-4.6,4], [.78,-4.8,1.9],
+  [.86,-4.4,1.9], [1.02,-3.95,2.15], [.62,-2.22,1.95],
+  [.32,-1.19,.72], [.58,-3.08,1.35], [.76,-4.2,1.62],
+] as const;
+
+// Local height, longitudinal offset (+Z forward), and smoke scale.
+const carEngine = [.77,1.38,1.85] as const;
+export function engineMount(boat: boolean, index: number) {
+  return boat ? exhaust[index] ?? exhaust[0] : carEngine;
+}
+
+export function serviceOrigin(s: Pick<typeof simState, 'mode' | 'activeBoatIdx' |
+  'carPos' | 'carYaw' | 'boatPos' | 'boatYaw' | 'planePos'>) {
+  if (s.mode === 'PLANE') return s.planePos.clone().setY(s.planePos.y + .65);
+  const boat = s.mode === 'BOAT';
+  const point = (boat ? s.boatPos : s.carPos).clone();
+  const yaw = boat ? s.boatYaw : s.carYaw;
+  const [height, offset] = engineMount(boat, s.activeBoatIdx);
+  point.x += Math.sin(yaw)*offset;
+  point.z += Math.cos(yaw)*offset;
+  point.y += height + .09;
+  return point;
+}

@@ -2537,3 +2537,25 @@ test('lobby and fleet changes preserve the condition of each vehicle until servi
   assert.equal(s.aircraftDamage.state,'sound');
   assert.equal(s.aircraftDamage.left,100);
 });
+
+test('repair effects track the damaged engine through turns without moving the vehicle', async () => {
+  const { serviceOrigin, engineMount } = await import('../src/game/service.ts');
+  const { JET_SKI, hullSizes } = await import('../src/game/marina.ts');
+  const s = {
+    mode:'CAR', carPos:new Vector3(3,2,7), carYaw:Math.PI/2,
+    boatPos:new Vector3(10,.2,12), boatYaw:Math.PI, activeBoatIdx:JET_SKI,
+    planePos:new Vector3(-10,30,4),
+  };
+  assert.ok(serviceOrigin(s).distanceTo(new Vector3(4.38,2.86,7)) < 1e-6);
+  s.mode='BOAT';
+  assert.ok(serviceOrigin(s).distanceTo(new Vector3(10,.61,13.19)) < 1e-6);
+  for (const [index, [,length]] of hullSizes.entries()) {
+    const [height,offset,scale] = engineMount(true,index);
+    assert.ok(height > 0 && offset < 0 && -offset <= length && scale > 0);
+  }
+  s.mode='PLANE';
+  assert.ok(serviceOrigin(s).distanceTo(new Vector3(-10,30.65,4)) < 1e-6);
+  assert.deepEqual(s.carPos.toArray(),[3,2,7]);
+  assert.deepEqual(s.boatPos.toArray(),[10,.2,12]);
+  assert.deepEqual(s.planePos.toArray(),[-10,30,4]);
+});
