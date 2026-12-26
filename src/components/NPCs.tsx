@@ -1,6 +1,7 @@
+import { dressResident } from '../game/wardrobe';
 import { fitTrafficLens } from '../game/nightLighting';
 import { holdGun } from '../game/grip';
-import { passingOffset, glance, vehicleSidestep, stepAside } from '../game/sidewalk';
+import { shelterLane, passingOffset, glance, vehicleSidestep, stepAside } from '../game/sidewalk';
 import { Cybercab } from './Cybercab';
 import { trafficClock, driveStep, stopDistance, canCross, cab } from '../game/traffic';
 
@@ -325,7 +326,7 @@ function createPedestrians(): PedestrianAgent[] {
     p.modelUrl = selectHumanModelUrl(i + 4);
     if (i%4===0) { p.activity='jog'; p.speed=3.3; }
   }
-  for (const [x,z] of [[21,-27],[-21,-35],[21,16],[-21,24],[21,105],[-21,-85],[21,-151],[24,-596]]) {
+  for (const [x,z] of [[21,-30.4],[-21,-35],[21,16],[-21,24],[21,105],[-21,-90.4],[21,-151],[24,-596]]) {
     for (const dir of [-1,1]) {
       coastalRoute('STRIP',x,z+.72*dir,z+.72*dir,.5);
       const p = list[list.length-1];
@@ -333,7 +334,7 @@ function createPedestrians(): PedestrianAgent[] {
       p.activity = x===24 ? dir===1 ? 'busker' : 'fan' : 'chat';
       p.facing = dir===1 ? Math.PI : 0;
       p.modelUrl = selectHumanModelUrl(list.length);
-      p.eveningOnly = z===105 || z===-85;
+      p.eveningOnly = z===105 || z===-90.4;
     }
   }
   for(const fraction of [.08,.38,.63,.91]) coastalRoute('COASTAL_X',213,40,90,fraction);
@@ -1265,6 +1266,7 @@ export function LivingWorldNPCs() {
             obj.castShadow=detail;
             obj.receiveShadow=true;
             if(detail && obj.material instanceof THREE.MeshStandardMaterial){
+              dressResident(obj.material,palette.topColor);
               obj.material.metalnessMap=obj.material.roughnessMap=null;
               obj.material.metalness=.015;
               obj.material.roughness=.81;
@@ -1568,7 +1570,7 @@ export function LivingWorldNPCs() {
 
       const alongZ = p.kind === 'STRIP';
       p.passing=THREE.MathUtils.damp(p.passing??0, d2<38**2?passingOffset(p,pedestrians):0,6,dt);
-      const baseX = alongZ ? p.laneCoord+p.passing : p.axisPos;
+      const baseX = alongZ ? shelterLane(p.laneCoord,p.axisPos,p.passing) : p.axisPos;
       const baseZ = alongZ ? p.axisPos : p.laneCoord;
       p.yaw = p.facing ?? (alongZ ? (p.dir > 0 ? 0 : Math.PI) : p.dir * Math.PI / 2);
 
@@ -1622,7 +1624,7 @@ export function LivingWorldNPCs() {
       const moveX=baseX+p.dodgeX-p.x, moveZ=baseZ+p.dodgeZ-p.z;
       const strideSpeed=Math.min(6.8,Math.hypot(moveX,moveZ)/Math.max(dt,.001));
       p.phase+=dt*strideSpeed*Math.PI*2/strideDistance(strideSpeed);
-      if(strideSpeed>.4 && (escape || p.dodgeAlert>0 || p.speed===0)) p.yaw=Math.atan2(moveX,moveZ);
+      if(strideSpeed>.4 && (escape || p.dodgeAlert>0 || p.speed===0 || (alongZ && Math.abs(moveX)>.001))) p.yaw=Math.atan2(moveX,moveZ);
       p.x = baseX + p.dodgeX;
       p.z = baseZ + p.dodgeZ;
 

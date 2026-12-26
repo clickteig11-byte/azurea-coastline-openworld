@@ -7,10 +7,11 @@ export interface Walker {
 // head-on each take their own right. A faster walker yields when boxed in.
 export function passingOffset(self:Walker, walkers:Walker[]) {
   if (self.kind!=='STRIP'||!self.speed||Math.abs(self.laneCoord)>22||Math.abs(self.z)>170) return 0;
+  const lane=shelterLane(self.laneCoord,self.z);
   let offset=0;
   for (const other of walkers) {
     if (other===self || other.impact || other.kind!=='STRIP') continue;
-    const across=other.x-self.laneCoord;
+    const across=other.x-lane;
     const ahead=(other.z-self.z)*self.dir;
     if(Math.abs(across)>1.05||ahead<-.45||ahead>5)continue;
     const closing=self.speed-other.speed*other.dir*self.dir;
@@ -73,4 +74,23 @@ export function stepAside(p:{dodgeX:number;dodgeZ:number},x:number,z:number,dt:n
   const fraction=Math.min(1,rate*dt/distance,1-Math.exp(-13*dt));
   p.dodgeX+=dx*fraction;
   p.dodgeZ+=dz*fraction;
+}
+
+export const shelterStops = [-85,-25,35] as const;
+
+// Ease toward the curb before the guide panel. Keep a passing lane between
+// the road edge and the 2.15 m wide shelter, including on the return trip.
+export function shelterLane(x:number,z:number,passing=0) {
+  const across=Math.abs(x);
+  const free=x+passing;
+  if(across<16 || across>22.5) return free;
+  for(const stop of shelterStops){
+    const distance=Math.abs(z-stop);
+    if(distance>=9) continue;
+    const t=Math.max(0,(distance-3.55)/5.45);
+    const side=Math.sign(x);
+    const clear=side*Math.min(18.85,Math.min(across,18.65)+side*passing);
+    return clear+(free-clear)*t*t*(3-2*t);
+  }
+  return free;
 }

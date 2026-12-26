@@ -1,3 +1,4 @@
+import { dressResident } from '../game/wardrobe';
 import { nightGlow } from '../game/actorLighting';
 import { GroundShade } from './AvenueShelter';
 import { memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -241,9 +242,21 @@ function Local({model, at, yaw, size=1,close=false}:{model:string;at:Point;yaw:n
       obj.scale.multiplyScalar(scale);
       obj.position.y-=bounds.min.y*scale;
     }
-    obj.traverse(n=>{if ((n as THREE.Mesh).isMesh) n.castShadow=true;});
+    obj.traverse(n=>{
+      if(!(n instanceof THREE.Mesh)) return;
+      n.castShadow=true;
+      if(detail===COASTAL_CHARACTERS.MARCUS_VANCE && n.material instanceof THREE.MeshStandardMaterial){
+        n.material=n.material.clone();
+        dressResident(n.material,'#128d86');
+      }
+    });
     return obj;
   },[scene,detail]);
+  useEffect(()=>()=>{
+    if(detail===COASTAL_CHARACTERS.MARCUS_VANCE) actor.traverse(n=>{
+      if(n instanceof THREE.Mesh && n.material instanceof THREE.MeshStandardMaterial) n.material.dispose();
+    });
+  },[actor,detail]);
   const person=model.startsWith('human_');
   const resident=useMemo(()=>{
     if(!person) return null;
@@ -264,7 +277,7 @@ function Local({model, at, yaw, size=1,close=false}:{model:string;at:Point;yaw:n
       const step=Math.min(.05,dt);
       const distance=Math.hypot(dx,dz);
       if(distance>9) state.armed=true;
-      if(state.armed && model==='human_server' && distance<5 && simState.mode==='FOOT'){
+      if(state.armed && model==='human_server' && distance<5 && Math.abs(turn)<1.7 && Math.abs(target.y-at[1])<1.6 && simState.mode==='FOOT'){
         state.armed=false;
         state.remaining=1.6;
       }

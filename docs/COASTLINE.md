@@ -176,3 +176,7 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 ### Flight effects
 - Compare work/film/aeroA and aeroC using aero.json. The capture harness sets a burning left engine at 26 hull HP, banks over the waterfront and triggers repair at frame 1. Engine offsets in airflow.ts use the scaled, grounded GLBs. Recheck them after model changes.
 - Both wingtip ribbons share one mesh. The helicopter has no wing trails. Retest heavy aircraft and sustained dual-engine smoke on hardware next. The software capture checks placement only.
+
+### Grand Central pedestrians
+- In work/film, compare socialA and socialC with wardrobe.json. Shelter and North check glass clearance, Hotel checks jacket detail, compare Counter to Clerk_002 for the rental uniform. Counter still shows occasional low-detail model pop-in after teleport. Check torso masks again if replacing the four close models.
+- The curved lane covers ordinary travel and passing. Test emergency dodges around the benches and crowded oncoming groups next. Measure on hardware before increasing crowd density.

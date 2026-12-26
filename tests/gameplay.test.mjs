@@ -2615,3 +2615,43 @@ test('wingtip trails stay in world space and clear on swaps, damage, teleport an
   assert.ok(!ribbon.visible);
   dispose();
 });
+
+test('Grand Central walkers clear all six shelters and return to their sidewalk lanes', async () => {
+  const { shelterLane, shelterStops } = await import('../src/game/sidewalk.ts');
+  for(const stop of shelterStops) for(const sign of [-1,1]) {
+    for(const lane of [17.4,18.24,20.22,20.78,21.66]) {
+      let previous=sign*lane;
+      for(let cm=-950;cm<=950;cm+=5){
+        const x=shelterLane(sign*lane,stop+cm/100);
+        assert.ok(Math.abs(x-previous)<.065);
+        assert.ok(sign*x>=17.4 && sign*x<=lane);
+        if(Math.abs(cm)<=320) assert.ok(sign*x<20.5-2.15/2-.45);
+        previous=x;
+      }
+      assert.equal(previous,sign*lane);
+    }
+    assert.equal(shelterLane(303,stop),303);
+    assert.ok(sign*shelterLane(sign*21,stop,sign*.88)<18.9);
+    assert.ok(sign*shelterLane(sign*21,stop,-sign*.88)<18);
+  }
+});
+
+test('resident fabrics preserve actor lighting and share shader code without sharing colors', async () => {
+  const { MeshStandardMaterial, ShaderLib }=await import('three');
+  const { dressResident }=await import('../src/game/wardrobe.ts');
+  const { lightActor, nightGlow }=await import('../src/game/actorLighting.ts');
+  const source=new MeshStandardMaterial();
+  const outfits=['#991b1b','#0284c7'].map(color=>{
+    const material=source.clone();
+    lightActor(material);
+    dressResident(material,color);
+    const shader={...ShaderLib.standard,uniforms:{}};
+    material.onBeforeCompile(shader);
+    assert.equal(shader.uniforms.uActorNight,nightGlow);
+    assert.equal('#'+shader.uniforms.uFabric.value.getHexString(),color);
+    assert.ok(shader.vertexShader.indexOf('vCoat=')<shader.vertexShader.indexOf('#include <skinning_vertex>'));
+    return material.customProgramCacheKey();
+  });
+  assert.equal(outfits[0],outfits[1]);
+  assert.equal(source.version,0);
+});

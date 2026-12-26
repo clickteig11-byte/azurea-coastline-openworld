@@ -1,3 +1,4 @@
+import { shelterStops } from '../game/sidewalk';
 import { avenueGuide, ShelterBench, GroundShade } from './AvenueShelter';
 import { hullSizes, JET_SKI } from '../game/marina';
 import { createWake } from './WakeTrail';
@@ -1397,7 +1398,7 @@ export function VegasStripDetails() {
   // Cosmopolitan Urban Deciduous Street Trees along Grand Central Ave (x = ±21.2) & Midtown Cross Ave (z = ±13.5)
   const urbanStreetTrees = useMemo(() => {
     const trees: { key: string; pos: [number, number, number]; scale: number; rotY: number }[] = [];
-    const busShelterZ = [-85, -25, 35];
+
     const isNearLandmark = (px: number, pz: number) =>
       LANDMARKS.some((lm) => Math.hypot(px - lm.position[0], pz - lm.position[2]) < 32);
 
@@ -1405,7 +1406,7 @@ export function VegasStripDetails() {
     // Grand Central Avenue deciduous trees (z = -156..+148 outside intersections & bus shelters)
     for (let z = -156; z <= 148; z += 26) {
       if (Math.abs(z + 120) < 16 || Math.abs(z) < 18 || Math.abs(z - 80) < 16) continue;
-      if (busShelterZ.some((bz) => Math.abs(z - bz) < 9)) continue;
+      if (shelterStops.some((bz) => Math.abs(z - bz) < 9)) continue;
       for (const x of [-21.2, 21.2]) {
         if (isNearLandmark(x, z)) continue;
         const y = getTerrainHeight(x, z);
@@ -1892,7 +1893,7 @@ export function VegasStripDetails() {
       ))}
 
       {/* 6 Sleek Glass & Dark-Steel City Bus Shelters / Metro Kiosks along Grand Central Avenue (x = ±20.5, z = -85, -25, +35) */}
-      {[-85, -25, 35].map((bz) =>
+      {shelterStops.map((bz) =>
         [-20.5, 20.5].map((bx) => {
           const by = getTerrainHeight(bx, bz);
           const faceSign = bx < 0 ? 1 : -1;
