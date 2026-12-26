@@ -2544,7 +2544,8 @@ test('repair effects track the damaged engine through turns without moving the v
   const s = {
     mode:'CAR', carPos:new Vector3(3,2,7), carYaw:Math.PI/2,
     boatPos:new Vector3(10,.2,12), boatYaw:Math.PI, activeBoatIdx:JET_SKI,
-    planePos:new Vector3(-10,30,4),
+    planePos:new Vector3(-10,30,4), activePlaneIdx:0, planePitch:0, planeYaw:0, planeRoll:0,
+    aircraftDamage:{left:12,right:90},
   };
   assert.ok(serviceOrigin(s).distanceTo(new Vector3(4.38,2.86,7)) < 1e-6);
   s.mode='BOAT';
@@ -2554,8 +2555,63 @@ test('repair effects track the damaged engine through turns without moving the v
     assert.ok(height > 0 && offset < 0 && -offset <= length && scale > 0);
   }
   s.mode='PLANE';
-  assert.ok(serviceOrigin(s).distanceTo(new Vector3(-10,30.65,4)) < 1e-6);
+  assert.ok(serviceOrigin(s).distanceTo(new Vector3(-10.95,31.57,1.76)) < 1e-6);
   assert.deepEqual(s.carPos.toArray(),[3,2,7]);
   assert.deepEqual(s.boatPos.toArray(),[10,.2,12]);
   assert.deepEqual(s.planePos.toArray(),[-10,30,4]);
+});
+
+test('aircraft service and smoke follow the struck engine through pitch, roll and heading changes', async () => {
+  const { enginePoint, twinEngine } = await import('../src/game/airflow.ts');
+  const { serviceOrigin } = await import('../src/game/service.ts');
+  const plane = new Group();
+  plane.position.set(15,50,12);
+  plane.rotation.set(-.34,1.2,-.65,'YXZ');
+  const s = {mode:'PLANE',planePos:plane.position,planePitch:.34,planeYaw:1.2,planeRoll:.65,
+    aircraftDamage:{left:100,right:100},activePlaneIdx:0};
+  for(let i=0;i<6;i++){
+    s.activePlaneIdx=i;
+    const left=enginePoint(s,new Vector3(),-1);
+    const right=enginePoint(s,new Vector3(),1);
+    assert.equal(twinEngine(s),i!==1 && i!==2);
+    assert.ok(serviceOrigin(s,-1).distanceTo(left)<1e-6);
+    const a=plane.worldToLocal(left), b=plane.worldToLocal(right);
+    assert.ok(Math.abs(a.x+b.x)<1e-6 && Math.abs(a.y-b.y)<1e-6);
+    assert.ok(a.y>0 && Math.abs(a.z)<5);
+    if(i===2) assert.ok(a.z>3);
+  }
+});
+
+test('wingtip trails stay in world space and clear on swaps, damage, teleport and landing', async () => {
+  const { createVortices } = await import('../src/game/airflow.ts');
+  const s={planePos:new Vector3(),planeRoll:.4,planePitch:0,planeYaw:0,planeSpeed:55,
+    activePlaneIdx:0,aircraftDamage:{state:'sound'}};
+  const {ribbon,update,dispose}=createVortices();
+  const tick=()=>update(s,1/60,true);
+  tick();
+  const p=ribbon.geometry.attributes.position;
+  const start=new Vector3().fromBufferAttribute(p,0);
+  s.planePos.z=1;
+  tick();
+  assert.ok(ribbon.visible);
+  assert.ok(new Vector3().fromBufferAttribute(p,4).equals(start));
+  s.planePos.z+=100;
+  tick();
+  assert.ok(!ribbon.visible);
+  for(let i=0;i<120;i++){s.planePos.z++;tick();}
+  assert.ok(ribbon.geometry.drawRange.count<=12*17);
+  s.activePlaneIdx=1;
+  tick();tick();
+  assert.ok(!ribbon.visible);
+  s.activePlaneIdx=2;
+  tick();tick();
+  assert.ok(ribbon.visible);
+  s.aircraftDamage.state='burning';
+  tick();
+  assert.ok(!ribbon.visible);
+  s.aircraftDamage.state='sound';
+  s.planeSpeed=10;
+  tick();tick();
+  assert.ok(!ribbon.visible);
+  dispose();
 });

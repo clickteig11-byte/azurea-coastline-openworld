@@ -1,3 +1,4 @@
+import { enginePoint, twinEngine } from '../game/airflow';
 import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
@@ -87,7 +88,9 @@ const fragmentShader = `
     vec2 p = gl_PointCoord * 2.0 - 1.0;
     float d = length(p);
     float a;
-    if (vKind < 0.5) {
+    if (vKind > 4.5) {
+      a = .88*(1.-smoothstep(.06,.96,d));
+    } else if (vKind < 0.5) {
       float edge = 0.7 + 0.17 * cos(7.0 * atan(p.y, p.x)) + 0.11 * sin(12.0 * p.x * p.y + p.y * 6.0);
       a = (1.0 - smoothstep(0.12, edge, d)) * 0.73;
     } else if (vKind < 1.5) {
@@ -1061,7 +1064,10 @@ export function WorldEffects() {
   );
   const nextShard = useRef(0);
   const scarSections = useRef<(WorldSection | undefined)[]>([]);
-  const emission = useRef(0);
+  const outlets = useMemo(() => [-1,1].map(side => ({
+    side, last:new THREE.Vector3(), active:false, elapsed:0,
+  })), []);
+  const sample = useMemo(() => new THREE.Vector3(), []);
   const plumes = useRef<{ point: THREE.Vector3; life: number; nextPuff: number }[]>([]);
   const previousDamage = useRef(100);
   const previousAircraft = useRef(-1);
@@ -1128,13 +1134,12 @@ export function WorldEffects() {
     p.size = size;
     p.fade = fade;
     p.flight = flight;
-    pool.kind[i] = type;
+    pool.kind[i] = flight && type===0 ? 5 : type;
     color.set(tint).toArray(pool.tint, i * 3);
   }
 
   const exhaust = useMemo(() => new THREE.Vector3(), []);
   const velocity = useMemo(() => new THREE.Vector3(), []);
-  const rotation = useMemo(() => new THREE.Euler(0, 0, 0, 'YXZ'), []);
   const terrainCollision = useMemo(() => new THREE.Vector3(), []);
 
   useFrame((_, elapsed) => {
@@ -1305,30 +1310,40 @@ export function WorldEffects() {
     const aircraft = simState.aircraftDamage;
     if ((aircraft.hull === 100 && previousDamage.current < 100) || previousAircraft.current !== simState.activePlaneIdx) {
       for (const p of pool.values) if (p.flight) p.life = 0;
+      for (const outlet of outlets) outlet.active = false;
     }
     previousDamage.current = aircraft.hull;
     previousAircraft.current = simState.activePlaneIdx;
-    emission.current -= dt;
-    if (aircraft.hull < 76 && emission.current <= 0) {
-      const heli = simState.activePlaneIdx === 1;
-      emission.current = aircraft.hull < 45 ? 0.043 : 0.095;
-      rotation.set(-simState.planePitch, simState.planeYaw, -simState.planeRoll);
-      const side = aircraft.left < aircraft.right ? -1 : 1;
-      const sources = aircraft.left < 60 && aircraft.right < 60 && !heli ? [-1, 1] : [side];
-      for (const source of sources) {
-        exhaust
-          .set(heli ? source * 0.75 : source * 3.5, heli ? 1.26 : 0.32, heli ? -1.65 : -2.1)
-          .applyEuler(rotation)
-          .add(simState.planePos);
-        velocity.set(Math.random() - 0.5, 1.3 + Math.random(), Math.random() - 0.5);
-        const critical = aircraft.state === 'burning' || aircraft.state === 'wrecked';
-        spawn(exhaust, velocity, 0, critical ? '#292b2c' : '#777979', critical ? 3.2 : 2.1, critical ? 1.85 : 1.25, 0.93, true);
-        if (critical) {
-          velocity.y += 0.8;
-          spawn(exhaust, velocity, 0, Math.random() > 0.45 ? '#ffb24a' : '#e5511a', 0.36, 1.18, 1, true);
-          velocity.x += 2 * (Math.random() - 0.5);
-          spawn(exhaust, velocity, 1, '#ffe6a8', 0.25, 0.21, 1, true);
-        }
+    const twin = twinEngine(simState);
+    const both = twin && aircraft.left < 60 && aircraft.right < 60;
+    const side = twin && aircraft.left < aircraft.right ? -1 : 1;
+    const critical = aircraft.state === 'burning' || aircraft.state === 'wrecked';
+    for (const outlet of outlets) {
+      if (aircraft.hull >= 76 || (!both && outlet.side !== side)) {
+        outlet.active = false;
+        continue;
+      }
+      enginePoint(simState,exhaust,outlet.side);
+      outlet.elapsed += dt;
+      const distance = outlet.last.distanceTo(exhaust);
+      const linked = outlet.active && distance < 12;
+      // Space smoke by travel distance. A timer alone leaves isolated
+      // bursts metres apart in fast flight. Keep a timer for parked wrecks.
+      if (linked && distance < .62 && outlet.elapsed < (critical ? .05 : .095)) continue;
+      const steps = linked ? Math.min(6,Math.max(1,Math.ceil(distance/.86))) : 1;
+      for (let j=1;j<=steps;j++) {
+        sample.lerpVectors(outlet.last,exhaust,j/steps);
+        velocity.set(Math.random()-.5,1.1+Math.random(),Math.random()-.5);
+        spawn(sample,velocity,0,critical ? '#24282c' : '#777979',critical ? 1.9 : 1.35,
+          critical ? 1.55 : 1.12,critical ? .76 : .5,true);
+      }
+      outlet.last.copy(exhaust);
+      outlet.active = true;
+      outlet.elapsed = 0;
+      if (critical) {
+        velocity.y += .65;
+        spawn(exhaust,velocity,0,Math.random()>.45 ? '#ffb24a' : '#e5511a',.17,.8,1,true);
+        spawn(exhaust,velocity,1,'#ffe6a8',.13,.16,1,true);
       }
     }
 
@@ -1345,7 +1360,7 @@ export function WorldEffects() {
       }
       dirty = true;
       const fraction = p.age / p.life;
-      const type = pool.kind[i];
+      const type = pool.kind[i] === 5 ? 0 : pool.kind[i];
       if (type > 0) p.velocity.y -= (type === 1 ? 12 : 17) * dt;
       const moving = p.velocity.lengthSq() > 0.001;
       p.position.addScaledVector(p.velocity, dt);

@@ -214,7 +214,6 @@ const GameWorld = React.memo(function GameWorld({ onHudUpdate }: { onHudUpdate: 
       <District x={0} z={-600} radius={440}><AmusementPark /></District>
       <CoastalCity />
       <GrandPrixCourse />
-      <WorldEffects />
       <SkidMarks />
       <Construction />
       <LobbyStage />
@@ -226,6 +225,7 @@ const GameWorld = React.memo(function GameWorld({ onHudUpdate }: { onHudUpdate: 
       <LandmarkBeacons />
       <LivingWorldNPCs />
       <VehicleDirector onHudUpdate={onHudUpdate} />
+      <WorldEffects />
       <CoastCamera />
     </>
   );

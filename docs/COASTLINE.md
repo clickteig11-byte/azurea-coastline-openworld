@@ -172,3 +172,7 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 ### Repair feedback
 - Compare work/film/weldA (weld.json) and weldC (weldClose.json, closer ski camera). Both set the active vehicle to 18 HP and trigger the normal repair event on frame 1. Check the hood and ski exhaust just after service.
 - Smoke and service share local engine mounts. Keep particles in the existing pool. The service origin uses yaw only. Check banked boats, vehicle-specific hood heights and aircraft placement next.
+
+### Flight effects
+- Compare work/film/aeroA and aeroC using aero.json. The capture harness sets a burning left engine at 26 hull HP, banks over the waterfront and triggers repair at frame 1. Engine offsets in airflow.ts use the scaled, grounded GLBs. Recheck them after model changes.
+- Both wingtip ribbons share one mesh. The helicopter has no wing trails. Retest heavy aircraft and sustained dual-engine smoke on hardware next. The software capture checks placement only.

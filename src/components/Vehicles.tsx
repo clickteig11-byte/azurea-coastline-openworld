@@ -1,3 +1,4 @@
+import { createVortices } from '../game/airflow';
 import { EnginePlume } from './EnginePlume';
 import { createFleetDamage, serviceOrigin, serviceVehicle } from '../game/service';
 import { newMagazines, consumeRound, drawPose, equip, reloadPose, reloadProgress, startReload, tickMagazine, visibleSlot } from '../game/magazine';
@@ -473,7 +474,8 @@ export function VehicleDirector({ onHudUpdate }: Props) {
   const boatModelMountRef = useRef<THREE.Group>(null);
   const planeRef = useRef<THREE.Group>(null);
   const planeModelMountRef = useRef<THREE.Group>(null);
-  const propRef = useRef<THREE.Mesh>(null);
+  const vapor = useMemo(createVortices, []);
+  useEffect(() => () => vapor.dispose(), [vapor]);
   const gliderRef = useRef<THREE.Group>(null);
   const parachuteRef = useRef<THREE.Group>(null);
   const muzzlePoint = useRef(new THREE.Vector3());
@@ -567,8 +569,6 @@ export function VehicleDirector({ onHudUpdate }: Props) {
 
   // Speedboat bow spray, Jet contrails & 3D Swimming Water FX (ripples, foam wake rings, sparkling droplets)
   const skiRef = useRef<THREE.Group>(null);
-  const contrailLeftRef = useRef<THREE.Mesh>(null);
-  const contrailRightRef = useRef<THREE.Mesh>(null);
   const hydroSwimHeading = useRef(new THREE.Vector3());
   const playerShadowRef = useRef<THREE.Mesh>(null);
   const swimFxGroupRef = useRef<THREE.Group>(null);
@@ -892,6 +892,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
   const switchDamage = useMemo(createFleetDamage, []);
   const recentRepair=useRef({hp:0, until:0, mode:simState.mode});
   const repairVehicle = () => {
+    const side = simState.aircraftDamage.left < simState.aircraftDamage.right ? -1 : 1;
     const restored = serviceVehicle(simState);
     if (!restored) return;
     recentRepair.current = { hp: restored, until: performance.now()+2200, mode: simState.mode };
@@ -910,7 +911,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
     const yaw = boat ? simState.boatYaw : simState.carYaw;
     const speed = boat ? simState.boatSpeed : simState.carSpeed;
     const slip = boat ? 0 : suspension.current.lateral;
-    emitEnvironment('repair', serviceOrigin(simState), .32+.68*restored/100,
+    emitEnvironment('repair', serviceOrigin(simState,side), .32+.68*restored/100,
       plane ? simState.planeVel.x : Math.sin(yaw)*speed + Math.cos(yaw)*slip,
       plane ? simState.planeVel.z : Math.cos(yaw)*speed - Math.sin(yaw)*slip);
     soundEngine.playRepair();
@@ -3353,20 +3354,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       }
     });
 
-    if (propRef.current) {
-      propRef.current.rotation.z += dt * (!isStartMenuOpen && simState.mode === 'PLANE' ? 35 : 4);
-      const jetBoostScale = !isStartMenuOpen && simState.mode === 'PLANE' ? 0.9 + Math.sin(t * 42) * 0.25 : 0.4;
-      propRef.current.scale.set(1, jetBoostScale, 1);
-    }
-    const contrailScale = simState.mode === 'PLANE' ? Math.max(0.3, simState.planeSpeed / 36) : 0.15;
-    if (contrailLeftRef.current) {
-      contrailLeftRef.current.visible = !isStartMenuOpen && simState.mode === 'PLANE' && simState.aircraftDamage.state === 'sound';
-      contrailLeftRef.current.scale.set(1, 1, contrailScale * (1 + Math.sin(t * 24) * 0.08));
-    }
-    if (contrailRightRef.current) {
-      contrailRightRef.current.visible = !isStartMenuOpen && simState.mode === 'PLANE' && simState.aircraftDamage.state === 'sound';
-      contrailRightRef.current.scale.set(1, 1, contrailScale * (1 + Math.cos(t * 24) * 0.08));
-    }
+    vapor.update(simState,dt,!isStartMenuOpen && simState.mode==='PLANE' && simState.cameraView!==1);
 
     if (coastalPlay && simState.mode === 'FOOT' && !hanging && !scoped &&
         !simState.activeRide && !simState.parachuting && !simState.gliding) collectNearbyRelic(activePos);
@@ -4330,19 +4318,8 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       {/* REAL 3D SWITCHABLE 6-AIRCRAFT AVIATION FLEET */}
       <group ref={planeRef}>
         <group ref={planeModelMountRef} />
-        <mesh ref={contrailLeftRef} position={[-5.1, 0.95, -3.6]} rotation={[Math.PI / 2, 0, 0]}>
-          <cylinderGeometry args={[0.04, 0.18, 4.2, 8]} />
-          <meshBasicMaterial color="#f8fafc" transparent opacity={0.55} depthWrite={false} />
-        </mesh>
-        <mesh ref={contrailRightRef} position={[5.1, 0.95, -3.6]} rotation={[Math.PI / 2, 0, 0]}>
-          <cylinderGeometry args={[0.04, 0.18, 4.2, 8]} />
-          <meshBasicMaterial color="#f8fafc" transparent opacity={0.55} depthWrite={false} />
-        </mesh>
-        <mesh ref={propRef} position={[0, 1.45, -4.65]} rotation={[Math.PI / 2, 0, 0]}>
-          <coneGeometry args={[0.34, 1.35, 12]} />
-          <meshStandardMaterial color="#38bdf8" emissive="#0ea5e9" emissiveIntensity={2.8} transparent opacity={0.88} />
-        </mesh>
       </group>
+      <primitive object={vapor.ribbon} />
 
       {/* 3D BALLISTIC LASER TRACER BOLT, MUZZLE FLASH STAR & IMPACT BLAST SPHERE */}
       <mesh ref={tracerMeshRef} visible={false}>

@@ -1,3 +1,4 @@
+import { enginePoint } from './airflow';
 import { freshAircraftDamage, type simState } from './store';
 
 type VehicleState = Pick<typeof simState, 'mode' | 'carDamage' | 'boatDamage' |
@@ -75,8 +76,9 @@ export function engineMount(boat: boolean, index: number) {
 }
 
 export function serviceOrigin(s: Pick<typeof simState, 'mode' | 'activeBoatIdx' |
-  'carPos' | 'carYaw' | 'boatPos' | 'boatYaw' | 'planePos'>) {
-  if (s.mode === 'PLANE') return s.planePos.clone().setY(s.planePos.y + .65);
+  'carPos' | 'carYaw' | 'boatPos' | 'boatYaw' | 'planePos' | 'activePlaneIdx' | 'planeYaw' | 'planePitch' |
+  'planeRoll' | 'aircraftDamage'>, side?: number) {
+  if (s.mode === 'PLANE') return enginePoint(s,s.planePos.clone(),side);
   const boat = s.mode === 'BOAT';
   const point = (boat ? s.boatPos : s.carPos).clone();
   const yaw = boat ? s.boatYaw : s.carYaw;
