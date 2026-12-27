@@ -1,4 +1,4 @@
-import { BAY_RAMP, STUNT_PIER, DOCK_Y, onMarinaDock } from './marina';
+import { MARINA_RUN_IN, BAY_RAMP, STUNT_PIER, DOCK_Y, onMarinaDock } from './marina';
 import * as THREE from 'three';
 
 export const COAST_SUN = new THREE.Vector3(-0.61, 0.54, -0.58).normalize();
@@ -606,11 +606,27 @@ function atollHeight(x: number, z: number, atoll: CoastalAtoll): number {
 
 export function marineRampHeight(x: number, z: number): number | undefined {
   for (const ramp of MARINE_RAMPS) {
+    if (Math.abs(x-ramp.x)>ramp.width/2) continue;
     const progress = (z - ramp.z) / ramp.length;
-    if (Math.abs(x - ramp.x) <= ramp.width / 2 && progress >= 0 && progress <= 1) {
+    // Submerge the first metres of the marina slipways, meeting the
+    // curved deck with a horizontal tangent. Island car ramps stay flat.
+    if ((ramp===BAY_RAMP || ramp===STUNT_PIER) && z>=ramp.z-MARINA_RUN_IN && progress<0) {
+      const t=Math.min(1,(z-ramp.z+MARINA_RUN_IN)/7);
+      return .24-.95*(1-t)*(1-t);
+    }
+    if (progress >= 0 && progress <= 1) {
       return 0.24 + ramp.rise * progress ** 2.4;
     }
   }
+}
+
+// Sample the deck along the ski, even at rest or travelling in reverse.
+export function skiDeckPitch(x:number,z:number,yaw:number) {
+  const mid=marineRampHeight(x,z);
+  if(mid===undefined)return 0;
+  const dx=Math.sin(yaw), dz=Math.cos(yaw);
+  const bow=marineRampHeight(x+dx,z+dz), stern=marineRampHeight(x-dx,z-dz);
+  return -Math.atan(((bow??mid)-(stern??mid))/(bow!==undefined && stern!==undefined ? 2 : 1));
 }
 
 export function getTerrainHeight(x: number, z: number): number {

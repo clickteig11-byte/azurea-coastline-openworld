@@ -128,7 +128,7 @@ export function MarinaSpindrift() {
   useFrame(({clock})=>{
     const cloud=spray.current!;
     const intensity=Math.min(1,Math.abs(simState.boatSpeed)/28);
-    cloud.visible=!simState.startMenuOpen && simState.mode==='BOAT' && intensity>.12 && simState.boatPos.y<1;
+    cloud.visible=!simState.startMenuOpen && simState.mode==='BOAT' && intensity>.12 && !simState.boatOnRamp && simState.boatAirVelocity===0 && simState.boatPos.y<simState.tideOffset+1;
     if(!cloud.visible) return;
     const p=geometry.attributes.position;
     for(let i=0;i<p.count;i++){

@@ -23,7 +23,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { simState, GameHudSnapshot, WEAPON_SPECS, COASTAL_CHARACTERS, requestGamePointerLock, type AircraftDamageStage, type CoastalCharacter, type CharacterCustomization } from '../game/store';
-import { getTerrainHeight, getTravelHeight, getWaveHeight, marineRampHeight, sampleHullBuoyancy, isConstructionClosed, islandTwoRadius, CONSTRUCTION_ISLAND, LANDMARKS, RouletteOutcome, AMUSEMENT_PARK_RIDES, sampleAmusementRidePose, type AmusementRideId } from '../game/worldMath';
+import { getTerrainHeight, getTravelHeight, getWaveHeight, marineRampHeight, skiDeckPitch, sampleHullBuoyancy, isConstructionClosed, islandTwoRadius, CONSTRUCTION_ISLAND, LANDMARKS, RouletteOutcome, AMUSEMENT_PARK_RIDES, sampleAmusementRidePose, type AmusementRideId } from '../game/worldMath';
 import {
   closeScope, coastalBurst, coastalNow, coastalPrompt, collectNearbyRelic,
   driveThroughTurboPad, flyThroughHoop, hydroBoost, stepZipline, strikeDuck, stepBaySprint,
@@ -2872,10 +2872,13 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       const terrainY = getTerrainHeight(simState.boatPos.x, simState.boatPos.z);
       const afloatY = Math.max(waveY + 0.15, terrainY + 0.15);
       const ramp = marineRampHeight(simState.boatPos.x, simState.boatPos.z);
-      if (ramp !== undefined && previous.y <= Math.max(afloatY, ramp + 0.85)) {
+      // Fade wave support out as the slipway rises out of the water.
+      // A passing crest must not restart the wake on the dry deck.
+      if (ramp !== undefined && (ramp>=0 || ramp+.35 >= afloatY) && previous.y <= Math.max(afloatY,ramp+.85)) {
         simState.boatOnRamp = true;
-        simState.boatAirVelocity = Math.max(0, (ramp - (rampBefore ?? ramp)) / dt);
-        simState.boatPos.y = Math.max(afloatY, ramp + 0.35);
+        simState.boatAirVelocity = dt>0 ? Math.max(0, (ramp - (rampBefore ?? ramp)) / dt) : 0;
+        simState.boatPos.y = THREE.MathUtils.lerp(Math.max(afloatY,ramp+.35),ramp+.35,
+          THREE.MathUtils.smoothstep(ramp,0,.24));
       } else {
         simState.boatOnRamp = false;
         if (previous.y > afloatY + 0.15 || simState.boatAirVelocity > 0) {
@@ -3310,11 +3313,14 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       const bowLift = simState.mode === 'BOAT' && !isCruise
         ? -Math.min(0.11, Math.max(-0.04, simState.boatSpeed * 0.0028))
         : 0;
+      const ridingDeck=isSki && simState.mode==='BOAT' && simState.boatOnRamp;
+      const pitch=ridingDeck ? skiDeckPitch(simState.boatPos.x,simState.boatPos.z,simState.boatYaw)
+        : hullWave.pitch * (isCruise ? 0.55 : 0.92) + bowLift -
+          (simState.mode === 'BOAT' ? THREE.MathUtils.clamp(simState.boatAirVelocity * 0.029, -0.28, 0.46) : 0);
       boatRef.current.rotation.set(
-        hullWave.pitch * (isCruise ? 0.55 : 0.92) + bowLift -
-          (simState.mode === 'BOAT' ? THREE.MathUtils.clamp(simState.boatAirVelocity * 0.029, -0.28, 0.46) : 0),
+        isSki ? THREE.MathUtils.damp(boatRef.current.rotation.x,pitch,ridingDeck?28:14,dt) : pitch,
         simState.boatYaw,
-        THREE.MathUtils.damp(boatRef.current.rotation.z, hullWave.roll * (isCruise ? 0.55 : 0.92) + turnHeel, 7.5, dt),
+        THREE.MathUtils.damp(boatRef.current.rotation.z, ridingDeck ? 0 : hullWave.roll * (isCruise ? 0.55 : 0.92) + turnHeel, 7.5, dt),
         'YXZ'
       );
       if ((isSki || activeBoatIdxRef.current>=7) && simState.mode === 'BOAT' && playerRef.current && simState.cameraView !== 1) {

@@ -2689,3 +2689,37 @@ test('the full rental window offers a free ski without activating behind the kio
   assert.equal(s.mode,'BOAT');
   assert.equal(s.activeBoatIdx,JET_SKI);
 });
+
+test('marina slipways rise continuously from underwater and support the entire approach',async()=>{
+  const {BAY_RAMP,STUNT_PIER,MARINA_RUN_IN}=await import('../src/game/marina.ts');
+  const {marineRampHeight}=await import('../src/game/worldMath.ts');
+  for(const r of [BAY_RAMP,STUNT_PIER]){
+    const entry=r.z-MARINA_RUN_IN;
+    assert.equal(marineRampHeight(r.x,entry-.01),undefined);
+    let last=marineRampHeight(r.x,entry);
+    assert.ok(last<-.5);
+    for(let i=1;i<=MARINA_RUN_IN*20;i++){
+      const z=entry+i/20;
+      const h=marineRampHeight(r.x,z);
+      assert.ok(h>=last && h-last<.014);
+      assert.equal(marineRampHeight(r.x+r.width/2,z),h);
+      assert.equal(marineRampHeight(r.x+r.width/2+.01,z),undefined);
+      last=h;
+    }
+    assert.equal(last,.24);
+  }
+});
+
+test('ski pitch follows the deck in both directions and stays finite at the lip',async()=>{
+  const {BAY_RAMP,STUNT_PIER}=await import('../src/game/marina.ts');
+  const {skiDeckPitch}=await import('../src/game/worldMath.ts');
+  for(const r of [BAY_RAMP,STUNT_PIER]){
+    const z=r.z+r.length;
+    assert.ok(Math.abs(skiDeckPitch(r.x,r.z-5,0))<1e-8);
+    const pitch=skiDeckPitch(r.x,z,0);
+    assert.ok(pitch<-.3 && pitch>-.55);
+    assert.equal(skiDeckPitch(r.x,z,Math.PI),-pitch);
+    assert.ok(Math.abs(skiDeckPitch(r.x,z,Math.PI/2))<1e-8);
+    assert.equal(skiDeckPitch(r.x,z+.01,0),0);
+  }
+});

@@ -1,6 +1,6 @@
 import { MarinaBay } from './MarinaBay';
-import { BAY_RAMP, STUNT_PIER } from '../game/marina';
-import { memo, useLayoutEffect, useMemo, useRef } from 'react';
+import { MARINA_RUN_IN, BAY_RAMP, STUNT_PIER } from '../game/marina';
+import { useEffect, memo, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { simState } from '../game/store';
@@ -367,8 +367,63 @@ function PilingWake({ x, z, phase }: { x: number; z: number; phase: number }) {
   </mesh>;
 }
 
+// One atlas per course replaces the overlapping arrows and asphalt seams.
+function slipway(stunt:boolean) {
+  const canvas=document.createElement('canvas');
+  canvas.width=512;
+  canvas.height=2048;
+  const ctx=canvas.getContext('2d')!;
+  const accent=stunt?'#24dedd':'#ffac24';
+  ctx.fillStyle='#304653';
+  ctx.fillRect(0,0,512,2048);
+  for(let y=0;y<2048;y+=16){
+    ctx.fillStyle='#1a2d39'; ctx.fillRect(0,y,512,3);
+    ctx.fillStyle='#49616a'; ctx.fillRect(0,y+3,512,1);
+  }
+  for(const x of [0,456]){
+    ctx.fillStyle=accent; ctx.fillRect(x,0,56,2048);
+    ctx.fillStyle='#152b37';
+    for(let y=0;y<2100;y+=100){
+      const a=x? -40:40;
+      ctx.beginPath();
+      ctx.moveTo(x,y); ctx.lineTo(x+56,y+a);
+      ctx.lineTo(x+56,y+a+48); ctx.lineTo(x,y+48); ctx.fill();
+    }
+    ctx.fillStyle='#faf2cd';
+    ctx.fillRect(x?444:62,0,6,2048);
+  }
+  ctx.fillStyle='#112430';
+  ctx.fillRect(114,1140,284,180);
+  ctx.textAlign='center';
+  ctx.fillStyle=accent;
+  ctx.font='italic 900 92px sans-serif';
+  ctx.fillText(stunt?'02':'01',256,1234);
+  ctx.fillStyle='#fcf8dc';
+  ctx.font='900 42px sans-serif';
+  ctx.fillText(stunt?'FREESTYLE':'BAY SPRINT',256,1290,252);
+  for(const y of [110,410,710,988,1390,1620]){
+    ctx.strokeStyle=y===110?'#fff5d5':accent;
+    ctx.lineWidth=24;
+    ctx.beginPath(); ctx.moveTo(112,y+64); ctx.lineTo(256,y); ctx.lineTo(400,y+64); ctx.stroke();
+  }
+  for(let i=0;i<16;i++){
+    ctx.fillStyle=i%2?'#f7ecd2':'#091b25';
+    ctx.fillRect(i*32,0,32,32);
+
+    ctx.fillStyle=i%2?'#091b25':'#f7ecd2';
+    ctx.fillRect(i*32,32,32,32);
+  }
+  const map=new THREE.CanvasTexture(canvas);
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.anisotropy=8;
+  return new THREE.MeshStandardMaterial({map,roughness:.57,emissiveMap:map,emissive:0xffffff,emissiveIntensity:.14});
+}
+
 function Ramp({ ramp, index }: { ramp: typeof AZUREA_RAMPS[number] | typeof BAY_RAMP; index: number }) {
   const { x, z, width, length } = ramp;
+  const marina=ramp===BAY_RAMP || ramp===STUNT_PIER;
+  const paint=useMemo(()=>marina ? slipway(ramp===STUNT_PIER) : null,[marina,ramp]);
+  useEffect(()=>()=>{paint?.map?.dispose(); paint?.dispose();},[paint]);
   const height = (forward: number) => marineRampHeight(x, z + forward) ?? 0.24;
   const surface = useMemo(() => {
     const positions: number[] = [];
@@ -385,26 +440,30 @@ function Ramp({ ramp, index }: { ramp: typeof AZUREA_RAMPS[number] | typeof BAY_
         for (const [xx, zz] of [[left, a - shearL], [left, b - shearL], [right, a - shearR],
           [right, a - shearR], [left, b - shearL], [right, b - shearR]]) {
           positions.push(xx, height(zz) + (chevron ? 0.027 : 0), zz);
-          uvs.push(xx * (material === 0 ? 0.17 : 0.28), zz * (material === 0 ? 0.14 : 0.5));
+          if(marina) uvs.push(.5-xx/width,(zz+MARINA_RUN_IN)/(length+MARINA_RUN_IN));
+          else uvs.push(xx * (material === 0 ? 0.17 : 0.28), zz * (material === 0 ? 0.14 : 0.5));
         }
       }
       geometry.addGroup(vertexStart, segments * 6, material);
     }
-    strip(-width / 2 + 0.62, width / 2 - 0.62, -AZUREA_APPROACH_LENGTH, length, 0);
-    strip(-width / 2, -width / 2 + 0.62, -AZUREA_APPROACH_LENGTH, length, 1);
-    strip(width / 2 - 0.62, width / 2, -AZUREA_APPROACH_LENGTH, length, 1);
-    for (const tip of [4.3, 15, 21.7, 25.7]) for (const side of [-1, 1]) {
-      strip(side < 0 ? -4.05 : 0, side < 0 ? 0 : 4.05, tip, tip + 0.44, 2 + (index + (tip > 23 ? 1 : 0)) % 2, true);
+    if(marina) strip(-width/2,width/2,-MARINA_RUN_IN,length,0);
+    else {
+      strip(-width / 2 + 0.62, width / 2 - 0.62, -AZUREA_APPROACH_LENGTH, length, 0);
+      strip(-width / 2, -width / 2 + 0.62, -AZUREA_APPROACH_LENGTH, length, 1);
+      strip(width / 2 - 0.62, width / 2, -AZUREA_APPROACH_LENGTH, length, 1);
+      for (const tip of [4.3, 15, 21.7, 25.7]) for (const side of [-1, 1]) {
+        strip(side < 0 ? -4.05 : 0, side < 0 ? 0 : 4.05, tip, tip + 0.44, 2 + (index + (tip > 23 ? 1 : 0)) % 2, true);
+      }
     }
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
     geometry.computeVertexNormals();
     return geometry;
-  }, [length, width, x, z, index]);
+  }, [length, width, x, z, index, marina]);
   const bays = ramp===STUNT_PIER ? [-17,0,14,length-.08] : [-17, -11.5, -5.5, 0, 6, 12, 18, 23.2, length - 0.08];
   return <group name="Azurea open-truss stunt pier">
     <group position={[x, 0, z]}>
-      <mesh geometry={surface} material={rampColors} castShadow receiveShadow />
+      <mesh geometry={surface} material={paint??rampColors} castShadow receiveShadow />
       {bays.map((zz, i) => <group key={zz}>
         <Block p={[0, height(zz) - 0.27, zz]} s={[width, 0.27, 0.38]} material={marineSteel} />
         {[-1, 1].map((side) => {
@@ -419,18 +478,18 @@ function Ramp({ ramp, index }: { ramp: typeof AZUREA_RAMPS[number] | typeof BAY_
               <Beam from={[edge, height(prev) - 0.16, prev]} to={[edge, top - 0.16, zz]} section={0.22} material={marineSteel} />
               <Beam from={[edge, height(prev) - 0.43, prev]} to={[edge, top * 0.36 - 1.12, zz]} section={0.14} material={marineSteel} />
               <Beam from={[edge, height(prev) * 0.36 - 1.12, prev]} to={[edge, top - 0.43, zz]} section={0.14} material={marineSteel} />
-              {i < bays.length - 1 && <>
+              {(marina || i < bays.length - 1) && <>
                 <Block p={[edge, top + 0.47, zz]} s={[0.10, 0.94, 0.13]} material={marineSteel} />
                 <Beam from={[edge, height(prev) + 0.91, prev]} to={[edge, top + 0.91, zz]} section={0.11} material={marineSteel} />
                 <Beam from={[edge, height(prev) + 0.43, prev]} to={[edge, top + 0.43, zz]} section={0.064} material={marineSteel} />
               </>}
             </>}
-            {i % 2 === 0 && <mesh geometry={sphere} material={index ? cyanStripe : amberStripe}
+            {(i % 2 === 0 || (marina && i===bays.length-1)) && <mesh geometry={sphere} material={index ? cyanStripe : amberStripe}
               position={[edge, top + 0.96, zz]} scale={[0.125, 0.15, 0.125]} />}
           </group>;
         })}
       </group>)}
-      {[-1, 1].map((side) => <Block key={side} p={[side * (width / 2 - 0.23), 0.72, bays[0]]} s={[0.12, 0.94, 0.14]} material={marineSteel} />)}
+      {[-1, 1].map((side) => <Block key={side} p={[side * (width / 2 - 0.23), height(bays[0])+.47, bays[0]]} s={[0.12, 0.94, 0.14]} material={marineSteel} />)}
     </group>
     {bays.flatMap((zz, bay) => [-1, 1].map((side) => <PilingWake key={side + ':' + zz}
       x={x + side * (width / 2 - 0.23)} z={z + zz} phase={bay * 0.17 + side * 0.12 + 0.2} />))}

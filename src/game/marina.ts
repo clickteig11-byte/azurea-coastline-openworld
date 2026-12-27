@@ -10,6 +10,7 @@ export const DOCKS = [
   { x: 116.3, z: 314, width: 7, depth: 10 },
 ] as const;
 export const KIOSK = { x: 115.75, z: 314.7, width: 4.8, depth: 4.6 };
+export const MARINA_RUN_IN = 20;
 export const BAY_RAMP = { x: BERTH.x, z: 363, width: 12, length: 27, rise: 4.3 };
 // Separate stunt lane west of the timed course.
 export const STUNT_PIER = { x: 72, z: 366, width: 11, length: 27, rise: 6.25 };
