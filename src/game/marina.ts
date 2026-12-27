@@ -92,8 +92,17 @@ export function dockContact(px:number,pz:number,x:number,z:number,slot=-1,yaw=0)
     contactZ:pier.z+Math.max(-pier.depth/2,Math.min(pier.depth/2,hitZ-pier.z))};
 }
 
+// Give the loader a three-second lead at 20 m/s without extending rig updates.
+export function rentalDetail(distanceSquared:number, performanceMode:boolean, close:boolean) {
+  const radius=performanceMode ? 20 : 42;
+  if(distanceSquared<(radius+(close?10:0))**2) return 'show';
+  return distanceSquared<(radius+60)**2 ? 'preload' : 'far';
+}
+
 export function nearRental(x: number, z: number) {
-  return Math.hypot(x - 112, z - 323) < 6.5;
+  const front=KIOSK.z+KIOSK.depth/2;
+  const atWindow=Math.abs(x-KIOSK.x)<=KIOSK.width/2+.35 && z>=front && z<=front+2;
+  return atWindow || Math.hypot(x - 112, z - 323) < 6.5;
 }
 
 export function gateVector(x: number, z: number, yaw: number, index: number) {

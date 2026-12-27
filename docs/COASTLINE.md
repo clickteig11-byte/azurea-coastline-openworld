@@ -180,3 +180,7 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 ### Grand Central pedestrians
 - In work/film, compare socialA and socialC with wardrobe.json. Shelter and North check glass clearance, Hotel checks jacket detail, compare Counter to Clerk_002 for the rental uniform. Counter still shows occasional low-detail model pop-in after teleport. Check torso masks again if replacing the four close models.
 - The curved lane covers ordinary travel and passing. Test emergency dodges around the benches and crowded oncoming groups next. Measure on hardware before increasing crowd density.
+
+### Marina rental approach
+- Compare work/film/pierA and pierC with pierRecord.py and pier.json. After Grand Central, approach from 75 m out and inspect the first Counter frame. The two detailed rigs now preload 60 m before the display threshold. Direct teleports can still show stand-ins on cold caches.
+- Test the full service window, then finish Bay Sprint and return to check the chart against the saved best. Check frame times on hardware and test direct fast travel on a slow connection next.

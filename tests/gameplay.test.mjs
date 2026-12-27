@@ -2655,3 +2655,37 @@ test('resident fabrics preserve actor lighting and share shader code without sha
   assert.equal(outfits[0],outfits[1]);
   assert.equal(source.version,0);
 });
+
+test('rental detail warms before both display ranges and holds through camera jitter', async ()=>{
+  const {rentalDetail}=await import('../src/game/marina.ts');
+  for(const performance of [true,false]){
+    const r=performance?20:42;
+    assert.equal(rentalDetail((r+61)**2,performance,false),'far');
+    assert.equal(rentalDetail((r+59)**2,performance,false),'preload');
+    assert.equal(rentalDetail((r+5)**2,performance,false),'preload');
+    assert.equal(rentalDetail(0,performance,false),'show');
+    assert.equal(rentalDetail((r+5)**2,performance,true),'show');
+    assert.equal(rentalDetail((r+11)**2,performance,true),'preload');
+  }
+});
+
+test('the full rental window offers a free ski without activating behind the kiosk', async t=>{
+  const {arriveAtMarina}=await import('../src/game/arrival.ts');
+  const {simState:s}=await import('../src/game/store.ts');
+  const {KIOSK,DOCK_Y,nearRental,JET_SKI}=await import('../src/game/marina.ts');
+  const {coastalPrompt,interactCoast}=await import('../src/game/coastalPlay.ts');
+  const oldWindow=globalThis.window;
+  globalThis.window=new EventTarget();
+  t.after(()=>{globalThis.window=oldWindow;arriveAtMarina();});
+  arriveAtMarina();
+  s.startMenuOpen=false;
+  s.gameMode='FREE_ROAM';
+  assert.equal(nearRental(KIOSK.x,KIOSK.z-3),false);
+  for(const offset of [-2.3,0,2.3]){
+    s.playerPos.set(KIOSK.x+offset,DOCK_Y,KIOSK.z+KIOSK.depth/2+1);
+    assert.match(coastalPrompt(),/Rent jet ski/);
+  }
+  assert.ok(interactCoast());
+  assert.equal(s.mode,'BOAT');
+  assert.equal(s.activeBoatIdx,JET_SKI);
+});

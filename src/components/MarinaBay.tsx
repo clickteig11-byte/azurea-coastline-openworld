@@ -6,7 +6,7 @@ import { useFrame } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { baySprint, exitDirection, PRECISION_RADIUS, BERTH, course, GATE_HALF_WIDTH, DOCK_Y, DOCKS, JET_SKI, KIOSK } from '../game/marina';
+import { rentalDetail, baySprint, exitDirection, PRECISION_RADIUS, BERTH, course, GATE_HALF_WIDTH, DOCK_Y, DOCKS, JET_SKI, KIOSK } from '../game/marina';
 import { getTerrainHeight, getWaveHeight, sampleHullBuoyancy } from '../game/worldMath';
 import { registerWorldSection } from '../game/worldDamage';
 import { humanoidYaw, createHumanoidRig, animateHumanoid } from '../game/humanoid';
@@ -129,10 +129,20 @@ function fittings() {
   }
   for(const side of [-1,1]) {
     const sx=x+side*2.23;
-    kit.add(new THREE.TorusGeometry(.35,.082,10,28),coral,[sx,1.81,z+2.33]);
-    for(let k=0;k<4;k++) kit.add(new THREE.TorusGeometry(.35,.084,8,5,.33),cream,[sx,1.81,z+2.33],[0,0,pi/2*k-.16]);
+    // Butt adjacent arcs together so the stripes never fight the ring for depth.
+    const hub:Point=[sx,1.81,z+2.35];
+    for(let k=0;k<4;k++){
+      const start=k*pi/2-.18;
+      kit.add(new THREE.TorusGeometry(.35,.082,10,3,.36),cream,hub,[0,0,start]);
+      kit.add(new THREE.TorusGeometry(.35,.082,10,8,pi/2-.36),coral,hub,[0,0,start+.36]);
+    }
     kit.box(dark,[x+1.43*side,2.52,z+2.24],[.46,.14,.33]);
-    kit.box('#00807c',[x+1.43*side,2.69,z+2.24],[.42,.28,.06],[-.37,0,0]);
+    const terminal=x+1.43*side;
+    kit.box(dark,[terminal,2.69,z+2.24],[.42,.28,.06],[-.37,0,0]);
+    kit.box('#146a70',[terminal,2.704,z+2.273],[.37,.23,.012],[-.37,0,0]);
+    for(let i=0;i<3;i++){
+      light.box(i===0?'#4cf6cb':'#8ad5df',[terminal-.03*i,2.768-.052*i,z+2.26+.02*i],[.26-i*.06,.015,.009],[-.37,0,0]);
+    }
   }
   // Signal pennants across the jetty, with low-intensity bulbs on a sagging catenary.
   for(const z0 of [310,300,290]) {
@@ -182,6 +192,64 @@ function Sign({text, sub, position, yaw = 0}: {text:string;sub:string;position:P
   return <mesh position={position} rotation-y={yaw}>
     <boxGeometry args={[4.65,1.016,.13]}/>
     <meshStandardMaterial map={map} emissiveMap={map} emissive="white" emissiveIntensity={.34}/>
+  </mesh>;
+}
+
+// A dockside course chart doubles as the returning rider's record board.
+function SprintChart(){
+  const chart=useMemo(()=>{
+    const canvas=document.createElement('canvas');
+    canvas.width=1024;
+    canvas.height=256;
+    const ctx=canvas.getContext('2d')!;
+    const map=new THREE.CanvasTexture(canvas);
+    map.colorSpace=THREE.SRGBColorSpace;
+    map.anisotropy=4;
+    let previous=NaN;
+    function draw(best:number){
+      if(previous===best)return;
+      previous=best;
+      ctx.fillStyle='#072636';
+      ctx.fillRect(0,0,1024,256);
+      ctx.strokeStyle='#d9b174';
+      ctx.lineWidth=5;
+      ctx.strokeRect(6,6,1012,244);
+      ctx.fillStyle='#ffc269';
+      ctx.font='bold 36px sans-serif';
+      ctx.fillText('FREE RENTALS',40,58);
+      ctx.fillStyle='#fff6da';
+      ctx.font='italic 900 85px sans-serif';
+      ctx.fillText('BAY SPRINT',34,149);
+      ctx.fillStyle='#70f9eb';
+      ctx.font='bold 40px sans-serif';
+      ctx.fillText('Center a gate for +25',38,213);
+      ctx.fillStyle='#ffd383';
+      ctx.font='bold 34px sans-serif';
+      ctx.fillText(Number.isFinite(best)?'BEST  '+best.toFixed(2)+'s':'SET A TIME',507,58,185);
+      ctx.strokeStyle='#16495a';
+      ctx.lineWidth=2;
+      for(let i=0;i<7;i++)ctx.strokeRect(719+i*37,21,37,215);
+      ctx.strokeStyle='#66e5d5';
+      ctx.lineWidth=6;
+      ctx.beginPath();
+      for(const g of course)ctx.lineTo(736+(g.x-110)*1.26,218-(g.z-330)*1.33);
+      ctx.stroke();
+      course.forEach((g,i)=>{
+        ctx.fillStyle=i===0?'#ffba39':i===course.length-1?'#ff6843':'#fff4dd';
+        ctx.beginPath();
+        ctx.arc(736+(g.x-110)*1.26,218-(g.z-330)*1.33,i===0?9:6,0,pi*2);
+        ctx.fill();
+      });
+      map.needsUpdate=true;
+    }
+    draw(baySprint.best);
+    return {map,draw};
+  },[]);
+  useEffect(()=>()=>chart.map.dispose(),[chart]);
+  useFrame(()=>chart.draw(baySprint.best));
+  return <mesh position={[KIOSK.x,1.87,KIOSK.z+2.29]}>
+    <boxGeometry args={[3.08,.77,.08]}/>
+    <meshStandardMaterial map={chart.map} emissiveMap={chart.map} emissive="white" emissiveIntensity={.46}/>
   </mesh>;
 }
 
@@ -533,22 +601,22 @@ function Course() {
 export const MarinaBay = memo(function MarinaBay() {
   const [near,setNear]=useState(false);
   const [close,setClose]=useState(false);
-  // Start the small stand-ins together on approach. A fast travel can
-  // enter both ranges in one frame, so request the close pair in parallel too.
+  const warmed=useRef(false);
   useEffect(()=>{
     if(near){
       useGLTF.preload('/models/human_server.glb',false);
       useGLTF.preload('/models/human_tourist.glb',false);
     }
-    if(close){
+  },[near]);
+  useFrame(({camera})=>{
+    const dx=camera.position.x-110,dz=camera.position.z-315;
+    const detail=rentalDetail(dx*dx+dz*dz,simState.controlSettings.graphics==='Performance',close);
+    if(!warmed.current && detail!=='far'){
+      warmed.current=true;
       useGLTF.preload(COASTAL_CHARACTERS.MARCUS_VANCE.url,false);
       useGLTF.preload(COASTAL_CHARACTERS.LOLA_QUINN_STREET.url,false);
     }
-  },[near,close]);
-  useFrame(({camera})=>{
-    const dx=camera.position.x-110,dz=camera.position.z-315;
-    const radius=simState.controlSettings.graphics==='Performance' ? 20 : 42;
-    if(close ? dx*dx+dz*dz>(radius+10)**2 : dx*dx+dz*dz<radius**2)setClose(!close);
+    if(close!==(detail==='show')) setClose(detail==='show');
     if(near ? dx*dx+dz*dz>245**2 : dx*dx+dz*dz<190**2)setNear(!near);
   });
   return <group name="Marina Bay • South waterfront">
@@ -556,6 +624,7 @@ export const MarinaBay = memo(function MarinaBay() {
     <Course/>
     <PersonalBest/>
     {near && <>
+      <SprintChart/>
       <RentalCraft x={BERTH.x} z={BERTH.z} primary/>
       <RentalCraft x={114.1} z={321.5}/>
       <Suspense fallback={null}>
