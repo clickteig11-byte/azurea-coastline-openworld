@@ -187,4 +187,8 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 
 ### Marina ramp contact
 - Compare work/film/wakeA and wakeC with wake.json. Ramp frames sample the flat entry at z 350.9, 355.1 and 359.6. Expect hull y 0.59 and on-ramp true. Flight is a separate freestyle launch in wakeC only.
-- Both marina decks share MARINA_RUN_IN. Keep the island car approaches separate. Next check side entry near the lip, reverse exits and high tide on hardware. Rail meshes remain visual.
+- Both marina decks share MARINA_RUN_IN. Keep the island car approaches separate. The rail sweep now covers side entry and the seaward face.
+
+### Ramp fenders
+- Compare work/film/railA and railC with rail.json. Side and Back should stay in the water, Ramp should hold 0.59 m, and Flight should clear the seaward edge. Pass hull height to dockContact and overlapsDock to include ramp barriers.
+- Test high tide and large vessels on hardware next. The rails use a hull-center height estimate. Hull swaps already overlapping a rail can still move out.

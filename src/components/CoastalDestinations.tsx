@@ -1,5 +1,6 @@
 import { MarinaBay } from './MarinaBay';
-import { MARINA_RUN_IN, BAY_RAMP, STUNT_PIER } from '../game/marina';
+import { MarinaBatch } from './MarinaSki';
+import { RAIL_WIDTH, RAIL_START, MARINA_RUN_IN, BAY_RAMP, STUNT_PIER } from '../game/marina';
 import { useEffect, memo, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -419,6 +420,44 @@ function slipway(stunt:boolean) {
   return new THREE.MeshStandardMaterial({map,roughness:.57,emissiveMap:map,emissive:0xffffff,emissiveIntensity:.14});
 }
 
+// Waterline bumpers make the collision boundary visible under the high truss.
+function RampFenders({ramp}:{ramp:typeof BAY_RAMP}){
+  const geometry=useMemo(()=>{
+    const batch=new MarinaBatch();
+    const accent=ramp===BAY_RAMP?'#ffab27':'#24dedd';
+    const rubber='#182635', stripe='#fff3cc';
+    const end=ramp.length-.1;
+    const half=(ramp.width-RAIL_WIDTH)/2;
+    for(const side of [-1,1]){
+      const edge=side*half;
+      batch.box(rubber,[edge,.14,(end+9)/2],[RAIL_WIDTH,.68,end-9]);
+      batch.box(accent,[edge,.49,(end+9)/2],[RAIL_WIDTH,.08,end-9]);
+      for(let z=10;z<end;z+=2){
+        batch.box(stripe,[edge,.19,z],[RAIL_WIDTH+.02,.43,.23],[.36,0,0]);
+      }
+      for(const z of [end-4,end]){
+        if(ramp===STUNT_PIER && z!==end)continue;
+        batch.rod(rubber,[edge,1.11,z],.32,1.73);
+        for(const y of [.84,1.67])batch.rod(accent,[edge,y,z],.33,.21);
+        batch.rod(stripe,[edge,1.4,z],.33,.1);
+      }
+    }
+    batch.box(rubber,[0,.46,end],[ramp.width,.96,.2]);
+    for(const y of [.08,.85])batch.box(accent,[0,y,end+.105],[ramp.width,.1,.025]);
+    for(const side of [-1,1])for(let i=0;i<6;i++){
+      batch.box(stripe,[side*(.55+i*.82),.47,end+.11],[.32,.61,.03],[0,0,side*.48]);
+    }
+    // Red navigation markers and a fascia under the takeoff edge.
+    batch.box(rubber,[0,ramp.rise-.12,end],[ramp.width,.6,.25]);
+    for(const side of [-1,1]){
+      batch.box('#ff4028',[side*(half-.28),ramp.rise-.12,end+.14],[.64,.32,.08]);
+      batch.box(accent,[side*half*.46,ramp.rise-.12,end+.14],[half*.83,.13,.04]);
+    }
+    return batch.finish();
+  },[ramp]);
+  return <mesh geometry={geometry} receiveShadow><meshStandardMaterial vertexColors roughness={.68}/></mesh>;
+}
+
 function Ramp({ ramp, index }: { ramp: typeof AZUREA_RAMPS[number] | typeof BAY_RAMP; index: number }) {
   const { x, z, width, length } = ramp;
   const marina=ramp===BAY_RAMP || ramp===STUNT_PIER;
@@ -460,14 +499,15 @@ function Ramp({ ramp, index }: { ramp: typeof AZUREA_RAMPS[number] | typeof BAY_
     geometry.computeVertexNormals();
     return geometry;
   }, [length, width, x, z, index, marina]);
-  const bays = ramp===STUNT_PIER ? [-17,0,14,length-.08] : [-17, -11.5, -5.5, 0, 6, 12, 18, 23.2, length - 0.08];
+  const bays = ramp===STUNT_PIER ? [RAIL_START,0,14,length-.08] : [RAIL_START, -11.5, -5.5, 0, 6, 12, 18, 23.2, length - 0.08];
   return <group name="Azurea open-truss stunt pier">
     <group position={[x, 0, z]}>
+      {marina && <RampFenders ramp={ramp}/> }
       <mesh geometry={surface} material={paint??rampColors} castShadow receiveShadow />
       {bays.map((zz, i) => <group key={zz}>
         <Block p={[0, height(zz) - 0.27, zz]} s={[width, 0.27, 0.38]} material={marineSteel} />
         {[-1, 1].map((side) => {
-          const edge = side * (width / 2 - 0.23);
+          const edge = side * ((width - RAIL_WIDTH) / 2);
           const base = Math.min(-0.82, getTerrainHeight(x + edge, z + zz) - 0.26);
           const top = height(zz);
           const prev = bays[i - 1];
@@ -489,10 +529,10 @@ function Ramp({ ramp, index }: { ramp: typeof AZUREA_RAMPS[number] | typeof BAY_
           </group>;
         })}
       </group>)}
-      {[-1, 1].map((side) => <Block key={side} p={[side * (width / 2 - 0.23), height(bays[0])+.47, bays[0]]} s={[0.12, 0.94, 0.14]} material={marineSteel} />)}
+      {[-1, 1].map((side) => <Block key={side} p={[side * ((width - RAIL_WIDTH) / 2), height(bays[0])+.47, bays[0]]} s={[0.12, 0.94, 0.14]} material={marineSteel} />)}
     </group>
     {bays.flatMap((zz, bay) => [-1, 1].map((side) => <PilingWake key={side + ':' + zz}
-      x={x + side * (width / 2 - 0.23)} z={z + zz} phase={bay * 0.17 + side * 0.12 + 0.2} />))}
+      x={x + side * ((width - RAIL_WIDTH) / 2)} z={z + zz} phase={bay * 0.17 + side * 0.12 + 0.2} />))}
   </group>;
 }
 

@@ -31,13 +31,38 @@ export const hullSizes = [
   [2.65,3.12], [.61,1.75], [1.36,3.51], [2,4.78],
 ] as const;
 
+export const RAIL_WIDTH=.46;
+export const RAIL_START=-17;
+type Barrier = {x:number; z:number; width:number; depth:number; ramp?:typeof BAY_RAMP; lip?:boolean};
+
+// Reuse the dock sweep for the two side rails and the seaward end cap.
+// Keep the submerged approach open and allow a launch across the cap.
+const barriers:readonly Barrier[]=[...DOCKS,...[BAY_RAMP,STUNT_PIER].flatMap(ramp=>{
+  const rails:Barrier[]=[-1,1].map(side=>({
+    x:ramp.x+side*(ramp.width-RAIL_WIDTH)/2,
+    z:ramp.z+(ramp.length+RAIL_START)/2,
+    width:RAIL_WIDTH,depth:ramp.length-RAIL_START,ramp,
+  }));
+  rails.push({x:ramp.x,z:ramp.z+ramp.length-.1,width:ramp.width,depth:.2,ramp,lip:true});
+  return rails;
+})];
+
+function blocksHull(b:Barrier,z:number,y:number){
+  const r=b.ramp;
+  if(!r)return true;
+  if(b.lip)return z>=r.z+r.length && y<r.rise+.24;
+  const progress=Math.max(0,Math.min(1,(z-r.z)/r.length));
+  return y<.24+r.rise*progress**2.4+1.25;
+}
+
 // Static separating-axis check for turns in tight slips. A larger vessel
 // selected over a dock must still be able to steer back out.
-export function overlapsDock(x:number,z:number,slot:number,yaw:number) {
-  if(x<71 || x>131 || z<267 || z>343) return false;
+export function overlapsDock(x:number,z:number,slot:number,yaw:number,y=Infinity) {
+  if(x<55 || x>132 || z<267 || z>405) return false;
   const [beam,length]=hullSizes[slot] ?? [.78,.78];
   const s=Math.sin(yaw), c=Math.cos(yaw), ac=Math.abs(c), as=Math.abs(s);
-  for(const dock of DOCKS) {
+  for(const dock of barriers) {
+    if(!blocksHull(dock,z,y))continue;
     const dx=x-dock.x, dz=z-dock.z, w=dock.width/2, d=dock.depth/2;
     if(Math.abs(dx)<w+beam*ac+length*as && Math.abs(dz)<d+beam*as+length*ac &&
        Math.abs(dx*c-dz*s)<beam+w*ac+d*as && Math.abs(dx*s+dz*c)<length+w*as+d*ac) return true;
@@ -47,14 +72,15 @@ export function overlapsDock(x:number,z:number,slot:number,yaw:number) {
 
 // Sweep a rotated hull against each dock along the two dock axes and the
 // two hull axes. Stop at the first contact, even across a whole narrow pier.
-export function dockContact(px:number,pz:number,x:number,z:number,slot=-1,yaw=0) {
-  if (Math.min(px,x)>131 || Math.max(px,x)<71 || Math.min(pz,z)>343 || Math.max(pz,z)<267) return;
+export function dockContact(px:number,pz:number,x:number,z:number,slot=-1,yaw=0,y=Infinity) {
+  if (Math.min(px,x)>132 || Math.max(px,x)<55 || Math.min(pz,z)>405 || Math.max(pz,z)<267) return;
   const [beam,length] = hullSizes[slot] ?? [.78,.78];
   const dx=x-px, dz=z-pz, distance=Math.hypot(dx,dz);
   if(distance<1e-8) return;
   const s=Math.sin(yaw), c=Math.cos(yaw), ac=Math.abs(c), as=Math.abs(s);
-  let first=Infinity, nx=0, nz=0, pier: typeof DOCKS[number] | undefined;
-  for(const dock of DOCKS) {
+  let first=Infinity, nx=0, nz=0, pier: Barrier | undefined;
+  for(const dock of barriers) {
+    if(!blocksHull(dock,pz,y))continue;
     const w=dock.width/2, d=dock.depth/2;
     const rx=px-dock.x, rz=pz-dock.z;
     let enter=-Infinity, exit=1, ax=0, az=0;
@@ -85,12 +111,18 @@ export function dockContact(px:number,pz:number,x:number,z:number,slot=-1,yaw=0)
   const projection=dx*nx+dz*nz;
   const normal=Math.abs(projection)/distance;
   const sx=x-nx*projection, sz=z-nz*projection;
-  const slide=normal<.72 && !overlapsDock(sx,sz,slot,yaw);
+  const slide=normal<.72 && !overlapsDock(sx,sz,slot,yaw,y);
   const t=Math.max(0,first-.015/distance);
   const hitX=px+dx*t, hitZ=pz+dz*t;
   return {normal,slide,x:slide?sx:hitX,z:slide?sz:hitZ,
     contactX:pier.x+Math.max(-pier.width/2,Math.min(pier.width/2,hitX-pier.x)),
     contactZ:pier.z+Math.max(-pier.depth/2,Math.min(pier.depth/2,hitZ-pier.z))};
+}
+
+// Gentle contact settles instead of repeatedly reversing under throttle.
+export function fenderSpeed(speed:number,slide:boolean,dt:number){
+  if(slide)return speed*Math.exp(-5*dt);
+  return Math.abs(speed)<4 ? 0 : -.24*speed;
 }
 
 // Give the loader a three-second lead at 20 m/s without extending rig updates.

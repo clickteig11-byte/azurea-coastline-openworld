@@ -2723,3 +2723,46 @@ test('ski pitch follows the deck in both directions and stays finite at the lip'
     assert.equal(skiDeckPitch(r.x,z+.01,0),0);
   }
 });
+
+test('both ramp rails catch fast hulls from either side while preserving the launch lane',async()=>{
+  const {BAY_RAMP,STUNT_PIER,JET_SKI,dockContact,overlapsDock}=await import('../src/game/marina.ts');
+  for(const r of [BAY_RAMP,STUNT_PIER]){
+    const lip=r.z+r.length,z=lip-2;
+    for(const side of [-1,1]){
+      const yaw=-side*Math.PI/2;
+      const outside=r.x+side*(r.width/2+6);
+      const hit=dockContact(outside,z,r.x,z,JET_SKI,yaw,.2);
+      assert.ok(hit && !hit.slide && hit.normal>.99);
+      assert.ok(side*(hit.x-r.x)>r.width/2+1.75);
+      assert.equal(overlapsDock(hit.x,z,JET_SKI,yaw,.2),false);
+      assert.equal(dockContact(hit.x,z,outside,z,JET_SKI,yaw,.2),undefined);
+      const inside=dockContact(r.x,z,outside,z,JET_SKI,yaw,r.rise);
+      assert.ok(inside && side*(inside.x-r.x)<r.width/2-1.75);
+      assert.equal(dockContact(outside,z,r.x,z,JET_SKI,yaw,r.rise+2),undefined);
+    }
+    assert.equal(dockContact(r.x,r.z-22,r.x,lip+4,JET_SKI,0,.2),undefined);
+    assert.equal(dockContact(r.x,lip-2,r.x,lip+2,JET_SKI,0,r.rise),undefined);
+    for(const hz of [20,60,120]){
+      let pos=lip+9,hit;
+      while(pos>lip && !hit){
+        hit=dockContact(r.x,pos,r.x,pos-74/hz,JET_SKI,Math.PI,.2);
+        pos-=74/hz;
+      }
+      assert.ok(hit && hit.z>lip+1.75 && hit.z<lip+1.77);
+    }
+  }
+});
+
+test('shallow scrapes slide, tight turns respect the rail and slow head-on contacts settle',async()=>{
+  const {fenderSpeed,BAY_RAMP:r,JET_SKI,dockContact,overlapsDock}=await import('../src/game/marina.ts');
+  const x=r.x+r.width/2+1,z=r.z+9;
+  assert.equal(overlapsDock(x,z,JET_SKI,0,.3),false);
+  assert.equal(overlapsDock(x,z,JET_SKI,Math.PI/2,.3),true);
+  const scrape=dockContact(x,z,x-.5,z+3,JET_SKI,-.1,.3);
+  assert.ok(scrape?.slide);
+  assert.ok(scrape.z>z+2.9);
+  assert.ok(fenderSpeed(15,true,.05)>10);
+  assert.equal(fenderSpeed(-2,false,.05),0);
+  assert.equal(fenderSpeed(3,false,.05),0);
+  assert.ok(fenderSpeed(15,false,.05)<0);
+});

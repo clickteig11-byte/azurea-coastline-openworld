@@ -10,7 +10,7 @@ import { electricVehicle, fleet, dentPanel, restorePanels } from '../game/electr
 import { roadEVs, launches, launchModel } from '../game/extendedFleet';
 import { cab } from '../game/traffic';
 import { MarinaSki, MarinaSpindrift } from './MarinaSki';
-import { JET_SKI, dockContact, overlapsDock, steerHull, displacementSpeed, hullBank } from '../game/marina';
+import { JET_SKI, fenderSpeed, dockContact, overlapsDock, steerHull, displacementSpeed, hullBank } from '../game/marina';
 import { queueSkid } from './SkidMarks';
 import { aiming, civilianTargets, targetDistance } from '../game/aim';
 import { BUILD_MATERIALS, BUILD_TYPES, construction, harvestResource, placeBuild, planBuild } from '../game/building';
@@ -2814,8 +2814,8 @@ export function VehicleDirector({ onHudUpdate }: Props) {
 
       const prevX = simState.boatPos.x;
       const prevZ = simState.boatPos.z;
-      if (simState.boatYaw !== oldYaw && overlapsDock(prevX,prevZ,activeBoatIdxRef.current,simState.boatYaw)
-          && !overlapsDock(prevX,prevZ,activeBoatIdxRef.current,oldYaw)) {
+      if (simState.boatYaw !== oldYaw && overlapsDock(prevX,prevZ,slot,simState.boatYaw,simState.boatPos.y)
+          && !overlapsDock(prevX,prevZ,slot,oldYaw,simState.boatPos.y)) {
         simState.boatYaw = oldYaw;
         helm.current.rate = 0;
       }
@@ -2826,7 +2826,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       const rampBefore = marineRampHeight(prevX, prevZ);
       const rampAhead = marineRampHeight(nextX, nextZ);
       const aboveGround = simState.boatPos.y > nextGround + 0.8;
-      const dock = dockContact(prevX,prevZ,nextX,nextZ,activeBoatIdxRef.current,simState.boatYaw);
+      const dock = dockContact(prevX,prevZ,nextX,nextZ,slot,simState.boatYaw,simState.boatPos.y);
       if (dock) {
         const impact = dock.normal * Math.abs(simState.boatSpeed);
         if (impact > 8) {
@@ -2835,7 +2835,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         }
         simState.boatPos.x = dock.x;
         simState.boatPos.z = dock.z;
-        simState.boatSpeed *= dock.slide ? Math.exp(-5*dt) : -.24;
+        simState.boatSpeed = fenderSpeed(simState.boatSpeed,dock.slide,dt);
       } else if (nextGround > simState.tideOffset + 0.25 && rampAhead === undefined && !aboveGround) {
         const impactSpeed = Math.abs(simState.boatSpeed);
         const slideXGround = getTerrainHeight(nextX, prevZ);
