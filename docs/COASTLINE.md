@@ -196,3 +196,8 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 ### Night navigation
 - Compare work/film/beaconA and beaconD for Launch, Ramp and Harbor. The latter uses beaconFast.json to skip the extra walking shots. Check the headlamp patch ahead of the bow, the two red stern lights, and wave reflections from the end pilings.
 - Water and both slipways share a directional beam. The lamp geometry remains batched with the Manta. Lamp reflections use approximate positions and ignore occlusion. Check high-tide clipping and GPU time on a phone before adding more sources.
+
+### Air and movement
+- Air particles use one transparent draw on Balanced and High, fade in rain and wrap outside the visible radius. The camera grade shares the existing depth, color and glow passes. Verify GPU time and contrast on hardware.
+- Compare work/film/airA and airB for Town and Launch. The rig test covers 30 and 120 Hz. Check reversing on stairs and the transition from sprint to aim next.
+- Bay Sprint now shows a temporary precision streak and recognizes a full perfect run. Retry clears streaks. The finish payout remains unchanged.

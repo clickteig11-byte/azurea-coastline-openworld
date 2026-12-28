@@ -94,6 +94,62 @@ export const wetPavement: THREE.MeshStandardMaterial['onBeforeCompile'] = (shade
 
 // A periodic cloud of rain advected in world space. Both ends of a drop wrap
 // together, so movement and camera cuts never draw lines across the screen.
+// World-anchored volume. Wrap only beyond the soft boundary so a camera
+// turn reveals the same eddies without CPU sorting or particle uploads.
+function CoastalAir(){
+  const cloud=useRef<THREE.Points>(null);
+  const field=useMemo(()=>{
+    const positions=new Float32Array(1800*3);
+    let seed=7931;
+    for(let i=0;i<positions.length;i++){
+      seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      positions[i]=24*seed/4294967296;
+    }
+    return {positions,uniforms:{time:{value:0},night:nightGlow,fade:{value:0},scale:{value:1}}};
+  },[]);
+  useFrame(({clock,gl})=>{
+    const points=cloud.current!;
+    const quality=simState.controlSettings.graphics;
+    points.visible=quality!=='Performance' && weather.rain<.95 && !simState.startMenuOpen;
+    if(!points.visible)return;
+    points.geometry.setDrawRange(0,quality==='Balanced'?1000:1800);
+    field.uniforms.time.value=clock.elapsedTime;
+    field.uniforms.scale.value=gl.domElement.height/720;
+    field.uniforms.fade.value=(1-weather.rain)**2;
+  });
+  return <points ref={cloud} frustumCulled={false} renderOrder={8}>
+    <bufferGeometry><bufferAttribute attach="attributes-position" args={[field.positions,3]}/></bufferGeometry>
+    <shaderMaterial transparent depthWrite={false} blending={THREE.AdditiveBlending} uniforms={field.uniforms}
+      vertexShader={`
+        uniform float time,night,fade,scale;
+        varying vec4 dust;
+        void main(){
+          float seed=position.x*2.3+position.z;
+          float t=time*(.38+.025*position.y)+seed;
+          vec3 drift=vec3(.49,-.047,.19)*time+vec3(sin(t),.42*sin(1.7*t),cos(.82*t))*.43;
+          vec3 rel=mod(position+drift-cameraPosition+12.,24.)-12.;
+          vec3 world=cameraPosition+rel;
+          float d=length(rel);
+          float weight=smoothstep(.55,1.9,d)*(1.-smoothstep(6.,11.9,d));
+          weight*=smoothstep(.12,1.,world.y)*(1.-smoothstep(13.,30.,world.y));
+          float fleck=fract(seed*8.74);
+          float glint=.24+.76*pow(.5+.5*sin(t*2.2),4.);
+          vec3 tint=mix(vec3(1.,.84,.55),vec3(.46,.8,1.),min(night,1.)*fleck);
+          dust=vec4(tint,weight*fade*glint*(.24+.52*fleck));
+          gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
+          gl_PointSize=clamp(scale*(7.+14.*fleck)/max(1.,d),1.5,9.);
+        }`}
+      fragmentShader={`
+        varying vec4 dust;
+        void main(){
+          vec2 q=gl_PointCoord*2.-1.;
+          float a=max(0.,1.-dot(q,q));
+          gl_FragColor=vec4(dust.rgb,dust.a*a*a);
+          #include <colorspace_fragment>
+        }`}/>
+  </points>;
+}
+
 export function CoastalWeather() {
   const drops = useRef<THREE.LineSegments>(null);
   const rain = useMemo(() => {
@@ -131,7 +187,7 @@ export function CoastalWeather() {
     rain.uniforms.uStrength.value = weather.rain;
     rain.uniforms.uTide.value = simState.tideOffset;
   }, -10);
-  return <lineSegments ref={drops} frustumCulled={false} renderOrder={10}>
+  return <><CoastalAir/><lineSegments ref={drops} frustumCulled={false} renderOrder={10}>
     <bufferGeometry>
       <bufferAttribute attach="attributes-position" args={[rain.positions, 3]} />
     </bufferGeometry>
@@ -154,5 +210,5 @@ export function CoastalWeather() {
           gl_FragColor = vec4(.65, .83, 1., vAlpha);
           #include <colorspace_fragment>
         }`} />
-  </lineSegments>;
+  </lineSegments></>;
 }

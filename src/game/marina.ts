@@ -259,6 +259,12 @@ export class BaySprint {
     return this.gate > 0 && this.recordTrack.read(this.elapsed,out);
   }
   centers = 0;
+  streak = 0;
+  bestStreak = 0;
+  get precisionCue(){
+    if(this.gate<2 || this.elapsed-this.splits[this.gate-1]>1.4)return '';
+    return this.streak ? (this.streak===1?'Center +25':this.streak+' in a row +25') : 'Wide';
+  }
   get bonus() { return this.centers * 25; }
   gate = -1;
   elapsed = 0;
@@ -272,6 +278,7 @@ export class BaySprint {
     this.attempt = new SprintTrack();
     this.px = BERTH.x;
     this.pz = BERTH.z;
+    this.streak = this.bestStreak = 0;
     this.centers = this.gate = this.elapsed = this.retry = 0;
     this.splits = [];
   }
@@ -289,7 +296,11 @@ export class BaySprint {
     if (t !== undefined && this.gate > 0) {
       const g = course[this.gate];
       const offset = (this.px+(x-this.px)*t-g.x)*g.nz - (this.pz+(z-this.pz)*t-g.z)*g.nx;
-      if (Math.abs(offset) <= PRECISION_RADIUS) this.centers++;
+      if (Math.abs(offset) <= PRECISION_RADIUS) {
+        this.centers++;
+        this.streak++;
+        this.bestStreak=Math.max(this.bestStreak,this.streak);
+      } else this.streak=0;
     }
     if (t !== undefined) {
       const time = this.gate === 0 ? 0 : this.elapsed + dt*t;

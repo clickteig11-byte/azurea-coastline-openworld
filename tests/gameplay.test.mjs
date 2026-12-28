@@ -2797,3 +2797,39 @@ test('water and ramp shaders use the same marine beam and position uniform',asyn
   assert.ok(waterFragmentShader.includes(beamGLSL));
   assert.ok(waterFragmentShader.includes('skiBeam(p+'));
 });
+
+test('gaze and sprint ease through reversals at consistent rates on a skinned rig',async()=>{
+  const {createHumanoidRig,animateHumanoid}=await import('../src/game/humanoid.ts');
+  const samples=[];
+  for(const hz of [30,120]){
+    const model=await loadWristAvatar();
+    const rig=createHumanoidRig(new Group().add(model),model);
+    const frame={dt:1/hz,time:1,speed:5,phase:1,lookYaw:1,lookPitch:.35,sprinting:true,pedestrian:true};
+    for(let i=0;i<hz/5;i++)animateHumanoid(rig,frame);
+    assert.ok(rig.gazeYaw>.6 && rig.gazeYaw<.9);
+    assert.ok(rig.sprintWeight>.5 && rig.sprintWeight<.85);
+    const before=rig.joints.Head.bone.quaternion.clone();
+    for(let i=0;i<hz/10;i++){
+      animateHumanoid(rig,{...frame,lookYaw:-1,sprinting:false});
+      if(!i)assert.ok(before.angleTo(rig.joints.Head.bone.quaternion)<.35);
+    }
+    samples.push([rig.gazeYaw,rig.sprintWeight]);
+  }
+  samples[0].forEach((v,i)=>assert.ok(Math.abs(v-samples[1][i])<1e-6));
+});
+
+test('Bay Sprint streaks give short feedback, reset on a wide gate and clear on retry',async()=>{
+  const {BaySprint,BUOYS}=await import('../src/game/marina.ts');
+  const race=new BaySprint();
+  race.start();
+  for(const gate of BUOYS.slice(0,3))race.step(...gate,.5);
+  assert.equal(race.precisionCue,'2 in a row +25');
+  race.step(...BUOYS[2],1.5);
+  assert.equal(race.precisionCue,'');
+  race.step(237,455,1);
+  assert.equal(race.precisionCue,'Wide');
+  assert.equal(race.bestStreak,2);
+  race.start();
+  assert.equal(race.bestStreak,0);
+  assert.equal(race.precisionCue,'');
+});

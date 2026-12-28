@@ -167,7 +167,8 @@ function marinaAction() {
     const last = baySprint.gate-1;
     const delta = baySprint.splits[last] - baySprint.bestSplits[last];
     const gap = last > 0 && Number.isFinite(delta) ? ` · ${delta>0?'+':''}${delta.toFixed(2)}s` : '';
-    return `${arrow} ${Math.round(distance)}m · ${progress}${gap} · Quit`;
+    const cue=baySprint.precisionCue;
+    return `${arrow} ${Math.round(distance)}m · ${progress}${cue?' · '+cue:gap} · Quit`;
   }
   if (baySprint.retry > 0 && (Math.abs(simState.boatSpeed) >= 5 || Math.hypot(x-BERTH.x,z-BERTH.z) >= 12)) return 'Retry Bay Sprint';
   if (Math.hypot(x - BERTH.x, z - BERTH.z) < 12 && Math.abs(simState.boatSpeed) < 5) {
@@ -226,7 +227,9 @@ export function stepBaySprint(dt: number) {
   if (result === 'gate') soundEngine.playChipPickup(false);
   else if (result) {
     const record = result === 'record';
-    discover('hydro', record ? 'Bay Sprint · New best' : 'Bay Sprint · Finish',
+    const perfect=baySprint.bestStreak===course.length-1;
+    discover('hydro', perfect ? (record?'Perfect run · New best':'Bay Sprint · Perfect run') :
+      record ? 'Bay Sprint · New best' : 'Bay Sprint · Finish',
       `${baySprint.elapsed.toFixed(2)}s · Best ${baySprint.best.toFixed(2)}s · ${baySprint.centers}/${course.length-1} centered`, (record ? 750 : 350) + baySprint.bonus);
     soundEngine.playChipPickup(true);
     coastalBurst('jackpot', simState.boatPos.x, 0.8, simState.boatPos.z);

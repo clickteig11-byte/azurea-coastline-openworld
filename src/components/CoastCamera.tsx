@@ -94,17 +94,26 @@ void main(){
     vec2 d=vec2(cos(a),sin(a))*pixel*(4.+float(i)*1.9);
     halo+=texture2D(glow,vUv+d).rgb*.1;
   }
-  c*=contacts();
-  c+=halo*.095;
+  float occlusion=contacts();
+  // Recover texture on faces and fabric without sharpening silhouettes.
+  vec3 detail=c-(l+r+t+b)*.25;
+  float contrast=(dx+dy)/(.12+luma(c));
+  c=max(vec3(0.),c+clamp(detail,vec3(-.045),vec3(.045))*.29*(1.-smoothstep(.16,.75,contrast)));
+  c*=occlusion;
+  float z=viewZ(vUv);
+  float haze=smoothstep(14.,180.,z)*(1.-smoothstep(clipRange.y*.84,clipRange.y,z));
+  vec3 air=mix(vec3(.045,.095,.16),vec3(.48,.65,.82),smoothstep(.02,.55,luma(c)));
+  c=mix(c,air,.19*haze);
+  c+=halo*.145;
   vec2 q=vUv-.5;
   c*=1.-.36*dot(q,q);
   gl_FragColor=vec4(c,1.);
   #include <tonemapping_fragment>
   vec3 rgb=gl_FragColor.rgb;
   float y=luma(rgb);
-  rgb=mix(vec3(y),rgb,1.02-.17*smoothstep(.52,1.,y));
+  rgb=mix(vec3(y),rgb,1.065-.17*smoothstep(.52,1.,y));
   rgb+=vec3(.035,.011,-.021)*y*(1.-y);
-  rgb+=rgb*(1.-rgb)*(rgb-.44)*.39;
+  rgb+=rgb*(1.-rgb)*(rgb-.44)*.47;
   rgb+=vec3(-.014,.004,.017)*(1.-y)*smoothstep(.0,.1,y);
   gl_FragColor.rgb=clamp(rgb,0.,1.);
   #include <colorspace_fragment>

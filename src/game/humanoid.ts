@@ -22,6 +22,12 @@ export interface HumanoidRig {
   legs: LegRig[];
   gait: number;
   pace?: number;
+  gazeYaw?: number;
+  gazePitch?: number;
+  steer?: number;
+  sprintWeight?: number;
+  clipOffset?: number;
+  clipReverse?: boolean;
   release?: Map<THREE.Bone, THREE.Quaternion>;
   aim: number;
   air: number;
@@ -568,10 +574,17 @@ function animateRide(rig: HumanoidRig, ride: AmusementRideId | 'ZIPLINE' | 'JET_
 }
 
 export function animateHumanoid(rig: HumanoidRig, motion: Pose) {
-  const { dt, time, phase, speed, reverse = false, lateral = 0, airborne, fallSpeed = 0, landing = 0,
-    aim = 0, recoil = 0, emote = 0, lookPitch = 0, lookYaw = 0, ground, swimming = false, swimSpeed = 0,
+  const { dt, time, phase, speed, reverse = false, lateral:sideInput = 0, airborne, fallSpeed = 0, landing = 0,
+    aim = 0, recoil = 0, emote = 0, lookPitch:pitchInput = 0, lookYaw:yawInput = 0, ground, swimming = false, swimSpeed = 0,
     sprinting = false, swimWave = 0 } = motion;
   const joints = rig.joints;
+
+  // Ease the gaze ahead of the torso. Keep ADS responsive and use the
+  // vessel's already damped bank while mounted.
+  const gazeRate=aim>0 ? 30 : motion.pedestrian ? 7 : 12;
+  const lookYaw=rig.gazeYaw=THREE.MathUtils.damp(rig.gazeYaw??0,yawInput,gazeRate,dt);
+  const lookPitch=rig.gazePitch=THREE.MathUtils.damp(rig.gazePitch??0,pitchInput,gazeRate,dt);
+  const lateral=rig.steer=motion.ridePose ? sideInput : THREE.MathUtils.damp(rig.steer??0,sideInput,16,dt);
 
   // Keep a short memory of the solved arm pose while holstering.
   if (rig.aim>.01 && aim===0 && !motion.ridePose) {
@@ -627,11 +640,12 @@ export function animateHumanoid(rig: HumanoidRig, motion: Pose) {
 
   rig.pace=THREE.MathUtils.damp(rig.pace??speed,speed,12,dt);
   const run = THREE.MathUtils.smoothstep(rig.pace, 2.7, 5.8);
-  const sprint = THREE.MathUtils.clamp(
+  const sprintTarget = THREE.MathUtils.clamp(
     Math.max(sprinting && speed > 4.2 ? 0.85 : 0, THREE.MathUtils.smoothstep(speed, 6.0, 9.0)),
     0,
     1
   );
+  const sprint=rig.sprintWeight=THREE.MathUtils.damp(rig.sprintWeight??0,sprintTarget,12,dt);
   const center = Math.abs(lateral);
   const animated = Boolean(rig.mixer && rig.clips.walk && rig.clips.run && rig.clips.idle);
   const glide = airborne === 'glide';
@@ -665,12 +679,20 @@ export function animateHumanoid(rig: HumanoidRig, motion: Pose) {
     if (emoteClip) {
       emoteClip.setEffectiveWeight(clipEmoteW);
     }
+    // Reflect time around the current footfall when reversing. Negating
+    // the absolute phase alone instantly swaps the planted and moving legs.
+    if(rig.clipReverse!==undefined && rig.clipReverse!==reverse){
+      rig.clipOffset=THREE.MathUtils.euclideanModulo((rig.clipOffset??0)+(reverse?2:-2)*phase+Math.PI,2*Math.PI)-Math.PI;
+    }else if(rig.clipOffset){
+      rig.clipOffset=THREE.MathUtils.damp(rig.clipOffset,0,4,dt);
+    }
+    rig.clipReverse=reverse;
     const totalWeight = idleW + walkW + runW + clipEmoteW;
     for (const action of [rig.clips.walk!, rig.clips.run!]) {
       action.paused = Boolean(ground || motion.pedestrian) || totalWeight < 0.004;
       if ((ground || motion.pedestrian) && totalWeight >= 0.004) {
         const direction = reverse ? -1 : 1;
-        action.time = THREE.MathUtils.euclideanModulo((direction * phase) / (Math.PI * 2), 1) * action.getClip().duration;
+        action.time = THREE.MathUtils.euclideanModulo((direction * phase+(rig.clipOffset??0)) / (Math.PI * 2), 1) * action.getClip().duration;
       }
     }
     rig.clips.idle!.paused = totalWeight < 0.004;
@@ -715,11 +737,13 @@ export function animateHumanoid(rig: HumanoidRig, motion: Pose) {
     lateral * 0.09 - idleStance * idleSway * 0.024,
     sprintOverlay
   );
-  const upperAimBlend = Math.max(baseBlend, rig.aim * 0.78, procEmoteWeight, landComp * 0.45);
+  const glanceWeight=THREE.MathUtils.smoothstep(Math.hypot(lookYaw,lookPitch),.025,.52)
+    * groundBlend * (1-rig.aim) * (1-emoteWeight);
+  const upperAimBlend = Math.max(glanceWeight*.38,baseBlend, rig.aim * 0.78, procEmoteWeight, landComp * 0.45);
   setPose(
     joints.Spine1,
     breath * 0.024 * idleStance - landComp * 0.10 - idleStance * 0.022 + rig.aim * lookPitch * 0.18,
-    -sway * stride * 0.10 * (1 - rig.aim) + rig.aim * (-0.16 + lookYaw * 0.28),
+    -sway * stride * 0.10 * (1 - rig.aim) + rig.aim * (-0.16 + lookYaw * 0.28) + glanceWeight * lookYaw * .26,
     -idleStance * idleSway * 0.012 * (1 - rig.aim),
     upperAimBlend
   );
@@ -730,7 +754,9 @@ export function animateHumanoid(rig: HumanoidRig, motion: Pose) {
     0,
     Math.max(baseBlend * 0.65, rig.aim * 0.65, procEmoteWeight)
   );
-  const headBlend = Math.max(motion.pedestrian ? Math.min(.85,Math.abs(lookYaw)) : 0, baseBlend, rig.aim, rig.air, procEmoteWeight, idleStance * (animated ? 0.35 : 0.9));
+  setPose(joints.Neck,lookPitch*.19,lookYaw*.24,-lateral*.038,
+    Math.max(glanceWeight*.86,rig.aim*.45,idleStance*.22));
+  const headBlend = Math.max(glanceWeight*.9,motion.pedestrian ? Math.min(.85,Math.abs(lookYaw)) : 0, baseBlend, rig.aim, rig.air, procEmoteWeight, idleStance * (animated ? 0.35 : 0.9));
   setPose(
     joints.Head,
     -lean * 0.74 + lookPitch * (0.36 + rig.aim * 0.22) + idleStance * (breath * 0.014 + lookDriftPitch),
