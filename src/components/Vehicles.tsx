@@ -457,6 +457,7 @@ function createSwimWaterTextures() {
 }
 
 export function VehicleDirector({ onHudUpdate }: Props) {
+  useEffect(()=>()=>soundEngine.stopScene(),[]);
   const { gl } = useThree();
   const carShadow=useMemo(createCarShadow,[]);
   useEffect(()=>()=>carShadow.dispose(),[carShadow]);
@@ -3392,6 +3393,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       }
     }
 
+    soundEngine.updateScene(simState.mode,speedKmh,simState.controlSettings.musicVolume,isMenuOpen);
     soundEngine.updateTires(isMenuOpen ? 0 : tirePressure, Math.abs(simState.carSpeed));
     soundEngine.updateEngine(isStartMenuOpen ? 'FOOT' : simState.mode, speedKmh);
 

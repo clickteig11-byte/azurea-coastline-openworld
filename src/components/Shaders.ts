@@ -819,7 +819,7 @@ export const terrainFragmentShader = /* glsl */ `
     // blade and aggregate variations as the camera pulls back.
     vec3 scans = texture2D(uGroundDetail, p * 0.18).rgb - vec3(0.5);
     float sandGrain = scans.r * 0.56;
-    float grassGrain = scans.g * 0.68;
+    float grassGrain = scans.g * 0.43;
     float asphaltGrain = scans.b * 0.39;
 
     // Full Metropolis Street Grid Mask (Avenues, Cross Boulevards, Sidewalks, Canal & Runway)
@@ -1069,10 +1069,10 @@ export const terrainFragmentShader = /* glsl */ `
         float tileTone = hash(blockId) * 0.055 - 0.025;
         vec3 plazaStone = mix(vec3(0.45, 0.46, 0.48), vec3(0.72, 0.72, 0.71) + tileTone + asphaltGrain, tileJoint);
 
-        vec3 cityTurfA = vec3(0.12, 0.36, 0.13);
-        vec3 cityTurfB = vec3(0.22, 0.49, 0.18);
-        vec3 sunTipTurf = vec3(0.36, 0.60, 0.21);
-        float mowStripe = smoothstep(0.28, 0.72, fract((p.x + p.y) * 0.16));
+        vec3 cityTurfA = vec3(0.145, 0.235, 0.095);
+        vec3 cityTurfB = vec3(0.24, 0.334, 0.155);
+        vec3 sunTipTurf = vec3(0.42, 0.455, 0.195);
+        float mowStripe = 0.5 + 0.5 * sin((p.x + p.y) * 1.12 + medN * 0.38);
         vec3 manicuredTurf = mix(cityTurfA, cityTurfB, mowStripe * 0.38 + smoothstep(0.25, 0.75, macroN) * 0.62);
         manicuredTurf = mix(manicuredTurf, sunTipTurf, (windGustVal * 0.45 + smoothstep(0.45, 0.85, medN) * 0.55) * 0.34);
         float rootAO = smoothstep(0.12, 0.42, microBlades);
@@ -1104,9 +1104,9 @@ export const terrainFragmentShader = /* glsl */ `
         vec3 drySand = vec3(0.91, 0.79, 0.58) + (ripple - 0.5) * 0.028 + (bladeN1 - 0.5) * 0.024 + sandSparkle + sandGrain;
 
         // Lush Multi-Tone Coastal Meadow & Resort Parkland (emerald fescue, sage, sunlit clover)
-        vec3 meadowFescue = vec3(0.10, 0.29, 0.08);
-        vec3 oliveSage = vec3(0.20, 0.40, 0.13);
-        vec3 goldenTips = vec3(0.35, 0.50, 0.18);
+        vec3 meadowFescue = vec3(0.135, 0.213, 0.085);
+        vec3 oliveSage = vec3(0.238, 0.326, 0.145);
+        vec3 goldenTips = vec3(0.412, 0.436, 0.196);
         vec3 darkLoam = vec3(0.08, 0.11, 0.05);
 
         vec3 grassCol = mix(meadowFescue, oliveSage, smoothstep(0.20, 0.80, macroN));
@@ -1183,7 +1183,7 @@ export const terrainFragmentShader = /* glsl */ `
     if (grassSheenMask > 0.01) {
       float grazing = pow(1.0 - max(dot(n, viewDir), 0.0), 2.5);
       float sunForward = pow(max(0.0, dot(-viewDir, vec3(sunDir.x, -0.25, sunDir.z))), 2.2);
-      vec3 chlorophyll = vec3(0.26, 0.56, 0.08) * (0.45 + 0.55 * windGustVal);
+      vec3 chlorophyll = vec3(0.32, 0.385, 0.125) * (0.45 + 0.55 * windGustVal);
       grassSSS = chlorophyll * uSunLightCol * (grazing * 0.34 + sunForward * 0.46) * shadow * grassSheenMask;
     }
 

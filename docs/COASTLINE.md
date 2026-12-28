@@ -216,3 +216,8 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 - Compare work/film/localsA and localsC at Midtown and North Quay. Wave toward the waiting resident from x 15, z 10.25. One visible listener can respond after 0.32 seconds. WALK takes priority.
 - ResidentQueue keeps the existing two requests per frame and preloads close rigs within nine metres of the switch. Direct travel can still expose loading delays. Profile on mobile before extending that radius.
 - Close looks are chosen when the rig loads. A later player outfit change can still match an already loaded resident. Check the transition at 26–32 m and crowded service windows next.
+
+### Sound and close-up foot placement
+- The original 100 BPM Web Audio cue wraps after 38.4 s. Music volume is independent of effects. Check the transition on foot, at speed, in VOLT and near the piano. Probe mute during an active note and after returning from a background tab. The gain envelope must start at zero to prevent a transient on the first render block.
+- Compare work/film/localsC and soundTown at Quay, Pier and Wave. Close pedestrians use the player leg solver, fading between 6 and 10 m. Profile crowds on hardware and inspect steep curbs, rapid turns and stair descents next.
+- The city lawn and meadow use a warmer grass palette, softer grain and lower grazing sheen. Inspect sunset and rain before adjusting saturation further.

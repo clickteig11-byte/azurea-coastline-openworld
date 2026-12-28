@@ -2953,3 +2953,35 @@ test('pedestrian streaming reserves both slots for the closest rigs regardless o
   queue.flush(load);
   assert.deepEqual(loaded,[[0,false]]);
 });
+
+test('the score wraps on the beat and skips stale events after a suspended tab',async()=>{
+  const { CoastScore,driveEnergy,phraseSteps,stepSeconds }=await import('../src/game/coastScore.ts');
+  const ctx={currentTime:0};
+  const score=Object.assign(Object.create(CoastScore.prototype),{ctx,index:0,next:0,volume:.4});
+  const hits=[];
+  score.playStep=(i,t)=>hits.push([i,t]);
+  score.schedule(phraseSteps*stepSeconds+.1);
+  assert.equal(hits.length,phraseSteps+1);
+  assert.equal(hits.at(-1)[0],0);
+  for(let i=1;i<hits.length;i++)assert.ok(Math.abs(hits[i][1]-hits[i-1][1]-stepSeconds)<1e-9);
+  ctx.currentTime=197;
+  hits.length=0;
+  score.schedule();
+  assert.ok(hits.length>=1 && hits.length<=3 && hits.every(([,t])=>t>=197));
+  assert.equal(driveEnergy('CAR',-42,false),driveEnergy('CAR',42,false));
+  assert.ok(driveEnergy('BOAT',80,false)>driveEnergy('FOOT',8,false));
+  assert.equal(driveEnergy('FOOT',0,true),1);
+});
+
+test('nearby pedestrian feet sample both ankles and fade out at the distant rig',async()=>{
+  const {createHumanoidRig,animateHumanoid}=await import('../src/game/humanoid.ts');
+  const rig=buildFullRig(createHumanoidRig,true);
+  let probes=0;
+  for(const weight of [0,.5,1]){
+    probes=0;
+    animateHumanoid(rig,{dt:1/60,time:1,phase:1,speed:1.5,pedestrian:true,
+      ground:{x:0,z:1,weight,heightAt:x=>{probes++;return x>0?.085:0;}}});
+    assert.equal(probes,weight?2:0);
+    for(const leg of rig.legs)assert.ok(Math.abs(leg.knee.bone.quaternion.length()-1)<1e-5);
+  }
+});

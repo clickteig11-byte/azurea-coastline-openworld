@@ -1,3 +1,4 @@
+import { CoastScore, driveEnergy } from './coastScore';
 import type { RouletteOutcome, VehicleMode } from './worldMath';
 import type { WeaponId } from './store';
 
@@ -8,6 +9,12 @@ const ENGINE_PROFILES: Record<Exclude<VehicleMode, 'FOOT'>, { type: OscillatorTy
 };
 
 class SoundEngine {
+  private master: GainNode | null = null;
+  private score?: CoastScore;
+  private scoreTimer?: number;
+  private clubUntil=0;
+  private pianoUntil=0;
+  private air?: {gain:GainNode; filter:BiquadFilterNode};
   private ctx: AudioContext | null = null;
   private engineOsc: OscillatorNode | null = null;
   private engineGain: GainNode | null = null;
@@ -25,6 +32,7 @@ class SoundEngine {
     if (typeof window !== 'undefined') {
       const unlock = () => {
         this.userUnlocked = true;
+        this.ensureContext();
         window.removeEventListener('pointerdown', unlock);
         window.removeEventListener('keydown', unlock);
         window.removeEventListener('touchstart', unlock);
@@ -45,6 +53,14 @@ class SoundEngine {
           return null;
         }
         this.ctx = new Ctx();
+        this.master=this.ctx.createGain();
+        const limiter=this.ctx.createDynamicsCompressor();
+        limiter.threshold.value=-9;
+        limiter.knee.value=6;
+        limiter.ratio.value=10;
+        limiter.attack.value=.003;
+        limiter.release.value=.17;
+        this.master.connect(limiter).connect(this.ctx.destination);
         this.ctx.onstatechange = () => {
           if (this.ctx?.state === 'closed') this.audioDisabled = true;
         };
@@ -72,6 +88,10 @@ class SoundEngine {
   public toggleMute(): boolean {
     this.muted = !this.muted;
     try {
+      if(this.ctx && this.master){
+        this.master.gain.setTargetAtTime(this.muted?0:1,this.ctx.currentTime,.015);
+        if(this.muted)this.stopScene();
+      }
       if (this.muted && this.engineGain && this.ctx) this.engineGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
       if (this.muted && this.ctx && this.tireGain) this.tireGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.04);
     } catch {
@@ -82,6 +102,54 @@ class SoundEngine {
 
   public isMuted(): boolean {
     return this.muted;
+  }
+
+  public stopScene(){
+    if(this.scoreTimer!==undefined)window.clearInterval(this.scoreTimer);
+    this.scoreTimer=undefined;
+    this.score?.update(0,0);
+    if(this.air && this.ctx)this.air.gain.gain.setTargetAtTime(0,this.ctx.currentTime,.05);
+  }
+
+  public updateScene(mode:VehicleMode,speed:number,music:number,menu:boolean){
+    const ctx=this.ensureContext();
+    if(!ctx || !this.master)return;
+    const now=ctx.currentTime;
+    const club=now<this.clubUntil;
+    if(music>0){
+      this.score??=new CoastScore(ctx,this.master);
+      const level=music*(menu?.32:now<this.pianoUntil?.09:club?1.12:.84);
+      this.score.update(level,driveEnergy(mode,speed,club));
+      if(this.scoreTimer===undefined){
+        this.score.schedule();
+        this.scoreTimer=window.setInterval(()=>this.score?.schedule(),85);
+      }
+    }else if(this.scoreTimer!==undefined){
+      this.score?.update(0,0);
+      window.clearInterval(this.scoreTimer);
+      this.scoreTimer=undefined;
+    }
+    // A continuously filtered stereo bed gives speed a texture independent of engine pitch.
+    if(!this.air){
+      const source=ctx.createBufferSource(),gain=ctx.createGain(),filter=ctx.createBiquadFilter();
+      const buffer=ctx.createBuffer(2,ctx.sampleRate*3,ctx.sampleRate);
+      for(let channel=0;channel<2;channel++){
+        const samples=buffer.getChannelData(channel);
+        for(let i=0;i<samples.length;i++)samples[i]=Math.random()*2-1;
+      }
+      source.buffer=buffer;
+      source.loop=true;
+      filter.type='lowpass';
+      filter.Q.value=-3;
+      gain.gain.value=0;
+      source.connect(filter).connect(gain).connect(this.master);
+      source.start();
+      this.air={gain,filter};
+    }
+    const rush=Math.min(1,Math.abs(speed)/(mode==='BOAT'?72:mode==='FOOT'?42:150));
+    const level=mode==='BOAT'?.025+.10*rush:mode==='PLANE'?.035+.12*rush:.064*rush*rush;
+    this.air.filter.frequency.setTargetAtTime(240+rush*(mode==='BOAT'?2350:970),now,.21);
+    this.air.gain.gain.setTargetAtTime(menu?0:level,now,.18);
   }
 
   public updateEngine(mode: VehicleMode, speedKmh: number): void {
@@ -106,7 +174,7 @@ class SoundEngine {
         this.engineGain = ctx.createGain();
         this.engineFilter.type = 'lowpass';
         this.engineGain.gain.value = 0;
-        this.engineOsc.connect(this.engineFilter).connect(this.engineGain).connect(ctx.destination);
+        this.engineOsc.connect(this.engineFilter).connect(this.engineGain).connect(this.master!);
         this.engineOsc.start();
       }
       const now = ctx.currentTime;
@@ -204,7 +272,7 @@ class SoundEngine {
       gain.gain.setValueAtTime(0.001, now);
       gain.gain.linearRampToValueAtTime(0.24, now + 0.04);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
-      oscillator.connect(filter).connect(gain).connect(ctx.destination);
+      oscillator.connect(filter).connect(gain).connect(this.master!);
       oscillator.start(now);
       oscillator.stop(now + 0.6);
       this.tone(ctx, 76, 'triangle', 0.06, 0.52, 0.11);
@@ -246,7 +314,7 @@ class SoundEngine {
     gain.gain.setValueAtTime(0.001, t);
     gain.gain.exponentialRampToValueAtTime(kind === 'firework' ? 0.22 : kind === 'zipline' ? 0.12 : 0.18, t + (kind === 'firework' ? 0.018 : 0.16));
     gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
-    sound.connect(filter).connect(gain).connect(ctx.destination);
+    sound.connect(filter).connect(gain).connect(this.master!);
     sound.start(t);
     sound.stop(t + duration);
     if (kind === 'firework') this.tone(ctx, 48 + intensity * 4, 'sine', 0, 0.46, 0.16);
@@ -267,13 +335,14 @@ class SoundEngine {
       const now = ctx.currentTime;
       const duration = kind === 'water' ? 0.24 : kind === 'landing' ? 0.19 : 0.105;
       source.buffer = this.waveNoise;
+      source.playbackRate.value=.92+Math.random()*.16;
       filter.type = 'lowpass';
       filter.frequency.setValueAtTime(kind === 'water' ? 1700 : kind === 'landing' ? 530 : 820, now);
       filter.frequency.exponentialRampToValueAtTime(kind === 'water' ? 470 : 115, now + duration);
       volume.gain.setValueAtTime(Math.max(0.002, Math.min(0.19, energy * (kind === 'step' ? 0.024 : 0.11))), now);
       volume.gain.exponentialRampToValueAtTime(0.001, now + duration);
-      source.connect(filter).connect(volume).connect(ctx.destination);
-      source.start(now);
+      source.connect(filter).connect(volume).connect(this.master!);
+      source.start(now,Math.random()*.15);
       source.stop(now + duration);
       if (kind === 'landing') this.tone(ctx, 58, 'sine', 0, 0.16, Math.min(0.16, energy * 0.095));
     } catch {
@@ -305,7 +374,7 @@ class SoundEngine {
         this.tireFilter = ctx.createBiquadFilter();
         this.tireFilter.type = 'bandpass';
         this.tireFilter.Q.value = 0.76;
-        this.tireOsc.connect(this.tireFilter).connect(this.tireGain).connect(ctx.destination);
+        this.tireOsc.connect(this.tireFilter).connect(this.tireGain).connect(this.master!);
         this.tireOsc.start();
       }
       const now = ctx.currentTime;
@@ -334,17 +403,13 @@ class SoundEngine {
     });
   }
 
-  public clubBeat(step: number) {
-    const ctx=this.ensureContext();
-    if(!ctx)return;
-    const note=[55,65.41,73.42,49][Math.floor(step/8)%4];
-    if(step%2===0)this.tone(ctx,49,'sine',0,.16,.17);
-    this.tone(ctx,note*(step%2?4:2),'triangle',0,.19,.059);
-    if(step%4===1)this.tone(ctx,note*6,'sine',0,.32,.038);
+  public clubBeat(){
+    if(this.ctx)this.clubUntil=this.ctx.currentTime+.65;
   }
   public piano(){
     const ctx=this.ensureContext();
     if(!ctx)return;
+    this.pianoUntil=ctx.currentTime+2.4;
     [220,329.63,440,493.88,523.25,659.25,587.33,493.88,329.63,440].forEach((f,i)=>{
       this.tone(ctx,f,'triangle',i*.17,.61,.063);
       this.tone(ctx,f*2,'sine',i*.17,.23,.025);
@@ -361,7 +426,7 @@ class SoundEngine {
       gain.gain.setValueAtTime(0.0001, t0);
       gain.gain.exponentialRampToValueAtTime(peak, t0 + 0.015);
       gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-      osc.connect(gain).connect(ctx.destination);
+      osc.connect(gain).connect(this.master!);
       osc.start(t0);
       osc.stop(t0 + dur + 0.02);
     } catch {

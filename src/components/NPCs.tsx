@@ -1684,6 +1684,10 @@ export function LivingWorldNPCs() {
       const rig = citizenStrideRigs.current[i];
       p.animationTime = (p.animationTime ?? 0) + dt;
       if (rig && p.animationTime >= (d2 < 30**2 ? 0 : d2 < 65**2 ? .045 : .105)) {
+        const torso=citizenGroup?.rotation.y ?? p.yaw;
+        const lateral=strideSide(moveX,moveZ,torso,dt);
+        // Use the same two-bone ankle solver as the player only at conversational distance.
+        const plant=rig===near ? 1-THREE.MathUtils.smoothstep(d2,36,100) : 0;
         const social = Math.max(reply,p.greeting??0);
         const performance = p.activity==='busker' || p.activity==='fan';
         animateHumanoid(rig, {
@@ -1691,7 +1695,14 @@ export function LivingWorldNPCs() {
           emote: escape ? 0 : cheering || performance ? 1 : social,
           emoteStyle: watchingFinale ? 'FLEX' : p.activity==='busker' ? 'DANCE' : p.activity==='fan' ? 'APPLAUSE' : 'WAVE',
           lookYaw: p.glance + p.dodgeAlert * 0.45,
-          lateral: strideSide(moveX,moveZ,citizenGroup?.rotation.y ?? p.yaw,dt),
+          lateral,
+          ground: plant>0 ? {
+            weight:plant, x:lateral, z:strideSide(moveZ,-moveX,torso,dt),
+            heightAt:(x,z)=>{
+              const floor=getTravelHeight(x,z,groundY)+ (downtown && Math.abs(x)<=16 ? .088 : 0);
+              return Math.abs(floor-groundY)<.22 ? floor : groundY;
+            },
+          } : undefined,
         });
         p.animationTime = 0;
       }

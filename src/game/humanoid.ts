@@ -133,6 +133,7 @@ interface LegRig {
 }
 
 interface GroundMotion {
+  weight?: number;
   x: number;
   z: number;
   heightAt: (x: number, z: number) => number;
@@ -1174,6 +1175,6 @@ export function animateHumanoid(rig: HumanoidRig, motion: Pose) {
   }
   if (ground && swimmingBlend < 0.08) {
     const waveStance = (motion.emoteStyle ?? 'WAVE') === 'WAVE' ? procEmoteWeight : 0;
-    groundLegs(rig, ground, phase, speed, run, groundBlend ** 2, waveStance);
+    groundLegs(rig, ground, phase, speed, run, groundBlend ** 2 * (ground.weight ?? 1), waveStance);
   }
 }

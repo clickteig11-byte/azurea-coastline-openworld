@@ -170,7 +170,7 @@ function HouseCrew(){
       beams.current!.children.forEach((beam,i)=>beam.rotation.z=.44*Math.sin(t*1.5+i*2));
       const tick=Math.floor(t*4);
       if(tick!==beat.current&&venue()?.name==='VOLT'&&Math.abs(s.playerPos.x)>26){
-        beat.current=tick;soundEngine.clubBeat(tick);
+        beat.current=tick;soundEngine.clubBeat();
       }
     }
     crew.current.forEach((rig,i)=>{

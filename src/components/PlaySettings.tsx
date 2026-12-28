@@ -247,6 +247,13 @@ export function PlaySettings({
       </label>
 
       <label>
+        <span>Music volume <em className="wh-val-tag">{Math.round(settings.musicVolume*100)}%</em></span>
+        <input type="range" min={0} max={100} step={1}
+          value={Math.round(settings.musicVolume*100)}
+          onChange={(e)=>update({musicVolume:Number(e.target.value)/100})} />
+      </label>
+
+      <label>
         <span>Mute audio</span>
         <input
           type="checkbox"

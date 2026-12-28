@@ -992,6 +992,7 @@ export interface ControlSettings {
   blood: boolean;
   graphics: 'Performance' | 'Balanced' | 'High';
   audioMuted: boolean;
+  musicVolume: number;
   steeringSensitivity: number; // 0.4 .. 2.0 (default 1.0)
   throttleSensitivity: number; // 0.5 .. 1.8 (default 1.0)
   cameraSmoothness: number; // 0.4 .. 2.0 (default 1.0)
@@ -1002,7 +1003,7 @@ export interface ControlSettings {
 
 export const DEFAULT_CONTROL_SETTINGS: ControlSettings = {
   aimAssist: 'Off', reticle: 'Classic Cross', reticleColor: '#e9f8fd', reticleSize: 18,
-  mouseSensitivity: 1, blood: true, graphics: 'Balanced', audioMuted: false,
+  mouseSensitivity: 1, blood: true, graphics: 'Balanced', audioMuted: false, musicVolume: .42,
   steeringSensitivity: 1.0,
   throttleSensitivity: 1.0,
   cameraSmoothness: 1.0,
@@ -1027,6 +1028,7 @@ function loadControlSettings(): ControlSettings {
       blood: typeof parsed.blood === "boolean" ? parsed.blood : DEFAULT_CONTROL_SETTINGS.blood,
       graphics: parsed.graphics === 'High' || parsed.graphics === 'Performance' ? parsed.graphics : 'Balanced',
       audioMuted: parsed.audioMuted === true,
+      musicVolume: typeof parsed.musicVolume==='number' ? THREE.MathUtils.clamp(parsed.musicVolume,0,1) : DEFAULT_CONTROL_SETTINGS.musicVolume,
       steeringSensitivity:
         typeof parsed.steeringSensitivity === 'number'
           ? Math.max(0.4, Math.min(2.0, parsed.steeringSensitivity))
