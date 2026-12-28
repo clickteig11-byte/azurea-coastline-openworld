@@ -1,7 +1,7 @@
-import { dressResident } from '../game/wardrobe';
+import { dressResident, residentLook, ResidentQueue } from '../game/wardrobe';
 import { fitTrafficLens } from '../game/nightLighting';
 import { holdGun } from '../game/grip';
-import { strideSide, footClearance, shelterLane, passingOffset, glance, vehicleSidestep, stepAside } from '../game/sidewalk';
+import { waveScore, waveRemaining, strideSide, footClearance, shelterLane, passingOffset, glance, vehicleSidestep, stepAside } from '../game/sidewalk';
 import { Cybercab } from './Cybercab';
 import { trafficClock, crossingPace, crossingLook, driveStep, stopDistance, canCross, cab } from '../game/traffic';
 
@@ -145,6 +145,7 @@ interface PedestrianAgent {
   passing?: number;
   glance?: number;
   greeting?: number;
+  replyUntil?: number;
   greeted?: boolean;
   eveningOnly?: boolean;
   paletteIndex: number;
@@ -224,10 +225,6 @@ function moveTumbling(
 
 const combatLooks = ['rifleman', 'commander', 'medic', 'police'];
 
-const residents = [
-  COASTAL_CHARACTERS.MARCUS_VANCE, COASTAL_CHARACTERS.TRIPO_NIKE_BRUNETTE_MOTO,
-  COASTAL_CHARACTERS.LIAM_STERLING, COASTAL_CHARACTERS.TRIPO_NIKE_BLONDE_VARSITY,
-];
 function selectHumanModelUrl(index: number) {
   return (index%2 ? COASTAL_CHARACTERS.CIVILIAN_WOMAN : COASTAL_CHARACTERS.CIVILIAN_MAN).url;
 }
@@ -1046,6 +1043,8 @@ export function LivingWorldNPCs() {
   );
 
   // Mutable simulation arrays (zero React re-renders per frame)
+  const requests=useMemo(()=>new ResidentQueue(),[]);
+  const wasWaving = useRef(false);
   const pedestrians = useMemo(() => createPedestrians(), []);
   const loadCitizen = useRef<((i: number, detail:boolean) => void) | null>(null);
   const nearbyRigs = useRef(new Map<number,HumanoidRig>());
@@ -1252,7 +1251,7 @@ export function LivingWorldNPCs() {
       const ped = pedestrians[idx];
       citizenRequested.current.add(detail ? -idx-1 : idx);
       const feminine=ped.modelUrl===COASTAL_CHARACTERS.CIVILIAN_WOMAN.url;
-      const local=residents[(idx%4<2?0:2)+(feminine?1:0)];
+      const local=COASTAL_CHARACTERS[residentLook(idx,feminine,simState.customization.archetype)];
       loadCachedGLTF(detail ? local.url : ped.modelUrl)
         .then((gltf) => {
           if (disposed) return;
@@ -1453,7 +1452,7 @@ export function LivingWorldNPCs() {
     const elapsed = state.clock.elapsedTime;
     if (!simState.startMenuOpen && !simState.controlsOpen) trafficClock.seconds += dt;
     const evening = resolveActiveThemeId(false, simState.lobbyTheme,simState.worldTimeTheme)==='MIDNIGHT_HARBOR';
-    let loadBudget = 2;
+    requests.reset();
 
     // Alternating Police Cruiser Red/Blue Strobe Flash
     const strobePhase = Math.sin(elapsed * 16.0) > 0;
@@ -1480,6 +1479,11 @@ export function LivingWorldNPCs() {
     // Pause distant Midtown pedestrian simulation while on the Lobby screen to prevent CPU throttling
     // ------------------------------------------------------------------------
     civilianTargets.length = 0;
+    const waving=simState.mode==='FOOT' && simState.activeEmote==='WAVE' && simState.lobbyEmoteTimer>0;
+    const startedWave=waving && !wasWaving.current;
+    wasWaving.current=waving;
+    let listener:PedestrianAgent|undefined;
+    let bestScore=Infinity;
     const reaction = simState.coastal.reaction;
     const now = performance.now() / 1000;
     const reacting = now < reaction.until;
@@ -1499,16 +1503,17 @@ export function LivingWorldNPCs() {
       const current=citizenStrideRigs.current[i];
       const near=nearbyRigs.current.get(i), far=distantRigs.current.get(i);
       const radius=simState.controlSettings.graphics==='Performance'?13:26;
-      const detail=visible && d2<(radius+(near && current===near?6:0))**2 && (p.kind==='STRIP'||p.kind==='CROSSWALK');
-      if (visible && loadBudget && detail && !citizenRequested.current.has(-i-1)) {
-        loadCitizen.current?.(i,true);
-        loadBudget--;
-      }
-      if (visible && loadBudget && (!detail||!near) && !citizenRequested.current.has(i)) {
-        loadCitizen.current?.(i,false);
-        loadBudget--;
+      const detail=visible && d2<(radius+(near && current===near?6:0))**2;
+      // Let the closest walkers load first after a teleport. Request the
+      // fallback on a later frame if their detailed rig is still pending.
+      if(visible){
+        const missing=!citizenRequested.current.has(-i-1);
+        if(detail && missing)requests.offer(i,true,d2);
+        else if((!detail||!near) && !citizenRequested.current.has(i))requests.offer(i,false,d2);
+        else if(missing && d2<(radius+9)**2)requests.offer(i,true,118**2+d2);
       }
       const selected=detail ? near??far : far??near;
+      if(node)node.visible=visible && !!selected;
       if(selected && current!==selected){
         if(current)current.wrapper.visible=false;
         selected.wrapper.visible=true;
@@ -1555,7 +1560,11 @@ export function LivingWorldNPCs() {
       const speedBoost = 1 + p.dodgeAlert * 0.85;
       const waiting = p.junction !== undefined && (p.axisPos===p.minBound || p.axisPos===p.maxBound)
         && !canCross(p.junction,trafficClock.seconds);
-      const desired = waiting || (cheering && p.junction === undefined) ? 0 : p.speed * speedBoost;
+      const canStop=p.junction===undefined || waiting;
+      const reply=p.replyUntil ? waveRemaining(p.replyUntil,elapsed,canStop && !driving && !cheering
+        && Math.hypot(p.x-threatX,p.z-threatZ)<7 && simState.mode==='FOOT') : 0;
+      if(p.replyUntil && (elapsed>=p.replyUntil || !canStop || driving))p.replyUntil=undefined;
+      const desired = waiting || reply>0 || (cheering && p.junction === undefined) ? 0 : p.speed * speedBoost;
       p.pace = waiting ? 0 : THREE.MathUtils.damp(p.pace??desired,desired,8,dt);
       const walkingSpeed = p.junction===undefined ? p.pace :
         crossingPace(p.dir>0?p.maxBound-p.axisPos:p.axisPos-p.minBound,p.pace);
@@ -1590,13 +1599,25 @@ export function LivingWorldNPCs() {
                 _vecB.set(x/length,0,z/length),length,.24);
             },cab.state==='riding' ? undefined : sweep) : undefined;
       const attention=!driving && simState.mode==='FOOT' && elevationGap<2.3;
+      if(startedWave && visible && attention && elevationGap<1.25 && canStop && !cheering
+        && p.activity!=='busker' && p.activity!=='fan'){
+        const score=waveScore(dxThreat,dzThreat,simState.playerYaw);
+        if(score<bestScore){
+          const distance=Math.sqrt(distSq);
+          if(!traceWorld(_vecA.set(threatX,simState.playerPos.y+1.4,threatZ),
+            _vecB.set(dxThreat/distance,0,dzThreat/distance),distance,.04)){
+            bestScore=score;
+            listener=p;
+          }
+        }
+      }
       if(distSq>36)p.greeted=false;
       p.greeting=Math.max(0,(p.greeting??0)-dt);
       if(attention && p.activity==='chat' && i%2===0 && !p.greeted && distSq<11 && distSq>1.3){
         p.greeted=true;
         p.greeting=1.65;
       }
-      if(p.greeting>0)p.yaw=Math.atan2(-dxThreat,-dzThreat);
+      if(p.greeting>0 || reply>0)p.yaw=Math.atan2(-dxThreat,-dzThreat);
       const scan=waiting ? crossingLook(p.junction!,trafficClock.seconds,p.dir) : 0;
       p.glance=THREE.MathUtils.damp(p.glance??0,scan || (attention?glance(-dxThreat,-dzThreat,p.yaw):0),5,dt);
       if (escape) {
@@ -1642,7 +1663,7 @@ export function LivingWorldNPCs() {
       if (!visible) continue;
       const downtown = Math.abs(p.x) <= 21.6 && Math.abs(p.z) < 170;
       const groundY = getTravelHeight(p.x, p.z) + (downtown && Math.abs(p.x)<=16 ? .088 : 0);
-      if (!simState.startMenuOpen) civilianTargets.push({
+      if (selected && !simState.startMenuOpen) civilianTargets.push({
         x: p.x, y: groundY, z: p.z,
         impact(damage, direction, point) {
           if (p.impact) return;
@@ -1663,11 +1684,11 @@ export function LivingWorldNPCs() {
       const rig = citizenStrideRigs.current[i];
       p.animationTime = (p.animationTime ?? 0) + dt;
       if (rig && p.animationTime >= (d2 < 30**2 ? 0 : d2 < 65**2 ? .045 : .105)) {
-        const social = (p.greeting??0) > 0;
+        const social = Math.max(reply,p.greeting??0);
         const performance = p.activity==='busker' || p.activity==='fan';
         animateHumanoid(rig, {
           pedestrian:true, detailedHands:rig===near, dt:p.animationTime, time: elapsed + i * 0.57, phase: p.phase, speed: strideSpeed,
-          emote: escape ? 0 : cheering || performance ? 1 : social ? .56 : 0,
+          emote: escape ? 0 : cheering || performance ? 1 : social,
           emoteStyle: watchingFinale ? 'FLEX' : p.activity==='busker' ? 'DANCE' : p.activity==='fan' ? 'APPLAUSE' : 'WAVE',
           lookYaw: p.glance + p.dodgeAlert * 0.45,
           lateral: strideSide(moveX,moveZ,citizenGroup?.rotation.y ?? p.yaw,dt),
@@ -1675,6 +1696,9 @@ export function LivingWorldNPCs() {
         p.animationTime = 0;
       }
     }
+
+    if(loadCitizen.current)requests.flush(loadCitizen.current);
+    if(listener)listener.replyUntil=elapsed+.32+1.85;
 
     // ------------------------------------------------------------------------
     // 2. Battle Royale combat, drops, and character reactions.

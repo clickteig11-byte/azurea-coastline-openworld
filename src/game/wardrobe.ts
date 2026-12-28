@@ -26,3 +26,45 @@ export function dressResident(material:MeshStandardMaterial, color:string) {
   };
   material.needsUpdate=true;
 }
+
+// Rotate pairs together, keeping the player's selected mesh out of the close cast.
+const women=['TRIPO_NIKE_BLONDE_VARSITY','LOLA_QUINN_STREET','TRIPO_NIKE_BRUNETTE_MOTO'] as const;
+const men=['MARCUS_VANCE','LIAM_STERLING'] as const;
+export function residentLook(index:number,feminine:boolean,player:string){
+  const cast=feminine ? women : men;
+  const slot=Math.floor(index/2)%cast.length;
+  return cast[slot]===player ? cast[(slot+1)%cast.length] : cast[slot];
+}
+
+// Reserve the two cheapest requests per frame without sorting the crowd.
+// Negative request ids encode detailed rigs, matching citizenRequested.
+export class ResidentQueue {
+  first=0;
+  second=0;
+  best=Infinity;
+  next=Infinity;
+
+  reset(){
+    this.best=this.next=Infinity;
+  }
+
+  offer(index:number,detail:boolean,priority:number){
+    if(priority>=this.next)return;
+    const id=detail ? -index-1 : index;
+    if(priority<this.best){
+      this.second=this.first;
+      this.next=this.best;
+      this.first=id;
+      this.best=priority;
+    } else {
+      this.second=id;
+      this.next=priority;
+    }
+  }
+
+  flush(load:(index:number,detail:boolean)=>void){
+    if(this.best<Infinity)load(this.first<0 ? -this.first-1 : this.first,this.first<0);
+    if(this.next<Infinity)load(this.second<0 ? -this.second-1 : this.second,this.second<0);
+    this.reset();
+  }
+}

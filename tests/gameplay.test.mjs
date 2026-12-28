@@ -2904,3 +2904,52 @@ test('side steps drive the hips in torso space through turns and stops',async()=
     assert.ok(strideSide(.05*dt,0,0,dt)<.1);
   }
 });
+
+test('close residents rotate imported looks without selecting the active player mesh',async()=>{
+  const {residentLook}=await import('../src/game/wardrobe.ts');
+  for(const feminine of [true,false]){
+    const looks=new Set();
+    for(let i=0;i<18;i++){
+      const look=residentLook(i,feminine,'CHLOE_REED_BASE');
+      looks.add(look);
+      assert.notEqual(residentLook(i,feminine,look),look);
+      assert.equal(residentLook(i,feminine,'CHLOE_REED_BASE'),look);
+    }
+    assert.equal(looks.size,feminine?3:2);
+  }
+});
+
+test('wave replies favour a visible centred walker, react once and yield to the crossing clock',async()=>{
+  const {waveScore,waveRemaining}=await import('../src/game/sidewalk.ts');
+  assert.equal(waveScore(0,-3,0),Infinity);
+  assert.equal(waveScore(0,7,0),Infinity);
+  assert.equal(waveScore(.2,0,Math.PI/2),Infinity);
+  assert.ok(waveScore(3,0,Math.PI/2)<waveScore(2,2,Math.PI/2));
+  for(const hz of [20,60,120]){
+    const until=2.17;
+    let frames=0;
+    for(let i=0;i<hz*3;i++){
+      const t=i/hz,reply=waveRemaining(until,t,true);
+      if(reply)frames++;
+      if(t<.31||t>=2.17)assert.equal(reply,0);
+      assert.equal(waveRemaining(until,t,false),0);
+    }
+    assert.ok(Math.abs(frames/hz-1.85)<=1/hz);
+  }
+});
+
+test('pedestrian streaming reserves both slots for the closest rigs regardless of list order',async()=>{
+  const {ResidentQueue}=await import('../src/game/wardrobe.ts');
+  const queue=new ResidentQueue();
+  const loaded=[];
+  const load=(i,detail)=>loaded.push([i,detail]);
+  for(const order of [[0,1,2,3],[3,2,1,0],[2,3,0,1]]){
+    for(const i of order)queue.offer(i,i!==2,[9,3400,16,14000][i]);
+    queue.flush(load);
+    queue.flush(load);
+    assert.deepEqual(loaded.splice(0),[[0,true],[2,false]]);
+  }
+  queue.offer(0,false,1);
+  queue.flush(load);
+  assert.deepEqual(loaded,[[0,false]]);
+});

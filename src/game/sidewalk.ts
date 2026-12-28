@@ -114,3 +114,17 @@ export function strideSide(dx:number,dz:number,yaw:number,dt:number){
   const travel=Math.max(Math.hypot(dx,dz),.6*dt,.0001);
   return (dx*Math.cos(yaw)-dz*Math.sin(yaw))/travel;
 }
+
+// Score only people in front of the player. Lower scores favour a nearby,
+// centred listener so one wave doesn't stop an entire crowd.
+export function waveScore(x:number,z:number,yaw:number){
+  const distance=Math.hypot(x,z);
+  if(distance<1.15 || distance>6)return Infinity;
+  const facing=(x*Math.sin(yaw)+z*Math.cos(yaw))/distance;
+  return facing<.58 ? Infinity : distance+3*(1-facing);
+}
+
+export function waveRemaining(until:number,now:number,canStop:boolean){
+  const left=until-now;
+  return canStop && left<=1.85 ? Math.max(0,left) : 0;
+}

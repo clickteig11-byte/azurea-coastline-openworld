@@ -211,3 +211,8 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 - Reproduce at Midtown, x 18 and z 10.25. Stand on the eastern waiting spot through WALK. The walker should step sideways while facing the crossing, pass and ease back toward the route.
 - footClearance takes route-relative distances. strideSide uses the visible torso heading. Tests cover stationary and moving walkers at 20–120 Hz.
 - Check congested shelter entrances next. The walker cancels a blocked step and may still clip if boxed in. High-speed player contact needs a separate swept test.
+
+### Resident arrival and greetings
+- Compare work/film/localsA and localsC at Midtown and North Quay. Wave toward the waiting resident from x 15, z 10.25. One visible listener can respond after 0.32 seconds. WALK takes priority.
+- ResidentQueue keeps the existing two requests per frame and preloads close rigs within nine metres of the switch. Direct travel can still expose loading delays. Profile on mobile before extending that radius.
+- Close looks are chosen when the rig loads. A later player outfit change can still match an already loaded resident. Check the transition at 26–32 m and crowded service windows next.
