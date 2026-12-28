@@ -94,3 +94,23 @@ export function shelterLane(x:number,z:number,passing=0) {
   }
   return free;
 }
+
+// Work in route coordinates so walkers can pass a stationary player without
+// retreating along the route. Keep the chosen side through small centreline jitter.
+export function footClearance(along:number, across:number, offset:number,
+  speed:number, preferred:number) {
+  const radius=1.08;
+  if(Math.abs(across)>=radius) return 0;
+  const lead=along<0 ? Math.min(2.4,.75+speed*.64) : .82;
+  const t=Math.min(1,Math.max(0,(Math.abs(along)-.58)/lead));
+  const side=Math.abs(across)>.18 ? Math.sign(across) :
+    Math.abs(offset)>.08 ? Math.sign(offset) : preferred;
+  return (side*radius-across)*(1-t*t*(3-2*t));
+}
+
+// Resolve a step against the rendered torso, which can still be turning.
+// Fade out the direction of very small steps instead of amplifying noise.
+export function strideSide(dx:number,dz:number,yaw:number,dt:number){
+  const travel=Math.max(Math.hypot(dx,dz),.6*dt,.0001);
+  return (dx*Math.cos(yaw)-dz*Math.sin(yaw))/travel;
+}

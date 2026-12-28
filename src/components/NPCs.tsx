@@ -1,7 +1,7 @@
 import { dressResident } from '../game/wardrobe';
 import { fitTrafficLens } from '../game/nightLighting';
 import { holdGun } from '../game/grip';
-import { shelterLane, passingOffset, glance, vehicleSidestep, stepAside } from '../game/sidewalk';
+import { strideSide, footClearance, shelterLane, passingOffset, glance, vehicleSidestep, stepAside } from '../game/sidewalk';
 import { Cybercab } from './Cybercab';
 import { trafficClock, crossingPace, crossingLook, driveStep, stopDistance, canCross, cab } from '../game/traffic';
 
@@ -1579,7 +1579,6 @@ export function LivingWorldNPCs() {
       const dxThreat = baseX + p.dodgeX - threatX;
       const dzThreat = baseZ + p.dodgeZ - threatZ;
       const distSq = dxThreat * dxThreat + dzThreat * dzThreat;
-      const alertRadius=1.1;
       const surfaceY=distSq<26**2 ? getTravelHeight(baseX,baseZ) : Infinity;
       const elevationGap=Math.abs(surfaceY-simState.playerPos.y);
       const escape=driving && elevationGap<1.3
@@ -1604,29 +1603,38 @@ export function LivingWorldNPCs() {
         stepAside(p,escape.x,escape.z,dt,4.5);
         p.dodgeAlert=THREE.MathUtils.damp(p.dodgeAlert,Math.min(1,Math.abs(approachSpeed)/7),10,dt);
         p.yaw=Math.atan2(-dxThreat,-dzThreat);
-      } else if (attention && !cheering && distSq < alertRadius**2 && distSq > 1e-4) {
-        const dist = Math.sqrt(distSq);
-        const urgency = 1 - dist/alertRadius;
-        const nx = dxThreat / dist;
-        const nz = dzThreat / dist;
-        p.dodgeX += nx * urgency * 7.5 * dt;
-        p.dodgeZ += nz * urgency * 7.5 * dt;
-        const dodgeMag = Math.hypot(p.dodgeX, p.dodgeZ);
-        if (dodgeMag > 2.8) {
-          p.dodgeX = (p.dodgeX / dodgeMag) * 2.8;
-          p.dodgeZ = (p.dodgeZ / dodgeMag) * 2.8;
-        }
-        p.dodgeAlert = Math.min(1, p.dodgeAlert + dt * 5.0);
-        p.yaw = Math.atan2(nx, nz);
       } else {
-        stepAside(p,0,0,dt,1.9);
+        let x=0,z=0;
+        if(attention && distSq<25 && elevationGap<1.25){
+          const dx=baseX-threatX,dz=baseZ-threatZ;
+          if(!p.speed && Math.hypot(dx,dz)>.01){
+            // Stationary groups can yield radially without changing their formation.
+            const scale=Math.max(0,1.08/Math.hypot(dx,dz)-1);
+            x=dx*scale;
+            z=dz*scale;
+          } else if(alongZ){
+            x=footClearance(dz*p.dir,dx,p.dodgeX,walkingSpeed,-p.dir);
+          } else {
+            const side=p.junction===undefined ? p.dir : Math.sign(p.junction-baseZ);
+            z=footClearance(dx*p.dir,dz,p.dodgeZ,walkingSpeed,side);
+          }
+          const length=Math.hypot(x,z);
+          if(length>.02 && traceWorld(_vecA.set(baseX,surfaceY+.42,baseZ),
+            _vecB.set(x/length,0,z/length),length,.24)){
+            x=z=0;
+          }
+        }
+        stepAside(p,x,z,dt,x || z ? 3.1 : 1.9);
         p.dodgeAlert = Math.max(0, p.dodgeAlert - dt * 2.2);
       }
 
       const moveX=baseX+p.dodgeX-p.x, moveZ=baseZ+p.dodgeZ-p.z;
       const strideSpeed=Math.min(6.8,Math.hypot(moveX,moveZ)/Math.max(dt,.001));
       p.phase+=dt*strideSpeed*Math.PI*2/strideDistance(strideSpeed);
-      if(strideSpeed>.4 && (escape || p.dodgeAlert>0 || p.speed===0 || (alongZ && Math.abs(moveX)>.001))) p.yaw=Math.atan2(moveX,moveZ);
+      // Keep the torso facing across the street while stepping aside at a red light.
+      if(strideSpeed>.4 && (escape || p.dodgeAlert>0 || (!waiting && (p.speed===0 || Math.abs(alongZ?moveX:moveZ)>.001)))){
+        p.yaw=Math.atan2(moveX,moveZ);
+      }
       p.x = baseX + p.dodgeX;
       p.z = baseZ + p.dodgeZ;
 
@@ -1661,7 +1669,8 @@ export function LivingWorldNPCs() {
           pedestrian:true, detailedHands:rig===near, dt:p.animationTime, time: elapsed + i * 0.57, phase: p.phase, speed: strideSpeed,
           emote: escape ? 0 : cheering || performance ? 1 : social ? .56 : 0,
           emoteStyle: watchingFinale ? 'FLEX' : p.activity==='busker' ? 'DANCE' : p.activity==='fan' ? 'APPLAUSE' : 'WAVE',
-          lookYaw: p.glance + p.dodgeAlert * 0.45, lateral: p.dodgeAlert * 0.35 + p.passing*.28,
+          lookYaw: p.glance + p.dodgeAlert * 0.45,
+          lateral: strideSide(moveX,moveZ,citizenGroup?.rotation.y ?? p.yaw,dt),
         });
         p.animationTime = 0;
       }

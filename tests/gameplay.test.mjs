@@ -2867,3 +2867,40 @@ test('late starters brake at the curb and clear the avenue before green',async()
     assert.ok(distance<=0 && time<44);
   }
 });
+
+test('walkers yield from exact overlap and pass without oscillating or snapping back',async()=>{
+  const {footClearance,stepAside}=await import('../src/game/sidewalk.ts');
+  for(const hz of [20,30,60,120]) for(const speed of [0,2.53,4.5]) for(const side of [-1,1]){
+    const p={dodgeX:0,dodgeZ:0};
+    for(let n=0;n<2*hz;n++){
+      const along=speed*(n/hz-1);
+      const x=footClearance(along,0,p.dodgeX,speed,side);
+      const before=p.dodgeX;
+      stepAside(p,x,0,1/hz,x?3.1:1.9);
+      assert.ok(Math.abs(p.dodgeX-before)<=3.1/hz+1e-8);
+      assert.ok(p.dodgeX*side>=0);
+      if(n>=hz/2)assert.ok(Math.hypot(along,p.dodgeX)>1.05);
+    }
+    if(speed)assert.ok(Math.abs(p.dodgeX)<.01);
+  }
+});
+
+test('pedestrians hold their side through small player movements and ignore clear lanes',async()=>{
+  const {footClearance}=await import('../src/game/sidewalk.ts');
+  assert.equal(footClearance(0,1.2,0,2,1),0);
+  assert.ok(footClearance(0,-.08,.8,2,-1)>0);
+  assert.ok(footClearance(0,.08,-.8,2,1)<0);
+  assert.ok(footClearance(-2,0,0,2,1)>0);
+  assert.equal(Math.abs(footClearance(2,0,0,2,1)),0);
+});
+
+test('side steps drive the hips in torso space through turns and stops',async()=>{
+  const {strideSide}=await import('../src/game/sidewalk.ts');
+  for(const dt of [1/20,1/120]){
+    assert.equal(strideSide(dt,0,0,dt),1);
+    assert.equal(strideSide(0,dt,Math.PI/2,dt),-1);
+    assert.ok(Math.abs(strideSide(dt,0,Math.PI/2,dt))<1e-6);
+    assert.equal(strideSide(0,0,1,dt),0);
+    assert.ok(strideSide(.05*dt,0,0,dt)<.1);
+  }
+});

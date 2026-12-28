@@ -206,3 +206,8 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 - The crossing display follows trafficClock. WALK admits new pedestrians for 1.5 seconds. CLEAR reserves the rest of red for people already crossing. WAIT counts down to the next release.
 - Test the slowest walker over 36 m if changing cycle times or curb positions. Watch for player and NPC overlap at the curb and check display legibility at low resolution.
 - Each junction uses four batched meshes for traffic heads and pedestrian panels combined. Check actual GPU time with shadows enabled on hardware.
+
+### Pedestrian clearance
+- Reproduce at Midtown, x 18 and z 10.25. Stand on the eastern waiting spot through WALK. The walker should step sideways while facing the crossing, pass and ease back toward the route.
+- footClearance takes route-relative distances. strideSide uses the visible torso heading. Tests cover stationary and moving walkers at 20–120 Hz.
+- Check congested shelter entrances next. The walker cancels a blocked step and may still clip if boxed in. High-speed player contact needs a separate swept test.
