@@ -1,3 +1,4 @@
+import { aimSkiLamp } from '../game/marineLighting';
 import { nightGlow, driving, headlights } from '../game/actorLighting';
 import { useFrame } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
@@ -5,6 +6,7 @@ import * as THREE from 'three';
 import { advanceWeather, weather } from '../game/coastalWeather';
 import { nightLevel, TrafficLights } from '../game/nightLighting';
 import { resolveActiveThemeId } from '../game/lobbyThemes';
+import { JET_SKI } from '../game/marina';
 import { simState } from '../game/store';
 
 const traffic = new TrafficLights();
@@ -110,6 +112,9 @@ export function CoastalWeather() {
     const theme=resolveActiveThemeId(simState.startMenuOpen,simState.lobbyTheme,simState.worldTimeTheme);
     const u=streetLighting;
     u.uAfterDark.value=THREE.MathUtils.damp(u.uAfterDark.value,nightLevel(theme,weather.nextTime,weather.blend),6,delta);
+    aimSkiLamp(simState.boatPos.x,simState.boatPos.z,simState.boatYaw,nightGlow.value,simState.boatDamage.hp,
+      !simState.startMenuOpen && simState.mode==='BOAT' && simState.activeBoatIdx===JET_SKI &&
+      !simState.boatDamage.wrecked,simState.boatOnRamp?0:simState.boatPos.y-simState.tideOffset);
     u.uCount.value=0;
     if(nightGlow.value>.005 && simState.controlSettings.graphics!=='Performance'){
       traffic.update(simState.trafficPositions,camera.position.x,camera.position.z);

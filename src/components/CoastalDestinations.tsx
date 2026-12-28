@@ -1,3 +1,4 @@
+import { lightSlipway } from '../game/marineLighting';
 import { MarinaBay } from './MarinaBay';
 import { MarinaBatch } from './MarinaSki';
 import { RAIL_WIDTH, RAIL_START, MARINA_RUN_IN, BAY_RAMP, STUNT_PIER } from '../game/marina';
@@ -417,7 +418,7 @@ function slipway(stunt:boolean) {
   const map=new THREE.CanvasTexture(canvas);
   map.colorSpace=THREE.SRGBColorSpace;
   map.anisotropy=8;
-  return new THREE.MeshStandardMaterial({map,roughness:.57,emissiveMap:map,emissive:0xffffff,emissiveIntensity:.14});
+  return lightSlipway(new THREE.MeshStandardMaterial({map,roughness:.57,emissiveMap:map,emissive:0xffffff,emissiveIntensity:.14}));
 }
 
 // Waterline bumpers make the collision boundary visible under the high truss.

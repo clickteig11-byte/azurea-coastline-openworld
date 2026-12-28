@@ -1,3 +1,4 @@
+import { skiLamp } from '../game/marineLighting';
 import { shelterStops } from '../game/sidewalk';
 import { avenueGuide, ShelterBench, GroundShade } from './AvenueShelter';
 import { hullSizes, JET_SKI } from '../game/marina';
@@ -333,6 +334,7 @@ export function StylizedOcean() {
       uFoamTrail:{value:trail.texture},
       uSandBed:{value:coastTile('ground')},
       uHull: { value: new THREE.Vector3() },
+      uSkiLamp: skiLamp,
       uBoatWake: { value: new THREE.Vector4(0, 0, 0, 0) },
     }),
     []

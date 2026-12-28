@@ -192,3 +192,7 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 ### Ramp fenders
 - Compare work/film/railA and railC with rail.json. Side and Back should stay in the water, Ramp should hold 0.59 m, and Flight should clear the seaward edge. Pass hull height to dockContact and overlapsDock to include ramp barriers.
 - Test high tide and large vessels on hardware next. The rails use a hull-center height estimate. Hull swaps already overlapping a rail can still move out.
+
+### Night navigation
+- Compare work/film/beaconA and beaconD for Launch, Ramp and Harbor. The latter uses beaconFast.json to skip the extra walking shots. Check the headlamp patch ahead of the bow, the two red stern lights, and wave reflections from the end pilings.
+- Water and both slipways share a directional beam. The lamp geometry remains batched with the Manta. Lamp reflections use approximate positions and ignore occlusion. Check high-tide clipping and GPU time on a phone before adding more sources.

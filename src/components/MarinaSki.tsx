@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { simState } from '../game/store';
+import { lightManta } from '../game/marineLighting';
 import { JET_SKI } from '../game/marina';
 
 type Point = [number, number, number];
@@ -37,7 +38,7 @@ export class MarinaBatch {
 }
 
 // Hull stations in keel coordinates [forward, half beam, keel height, gunwale height].
-export function manta(paint: string) {
+export function manta(paint: string, playable=false) {
   const boat = new MarinaBatch();
   const dark = '#122238', rubber = '#1e252a', silver = '#ccdce1';
   function skin(color:string, stations:[number,number,number,number][]) {
@@ -77,10 +78,8 @@ export function manta(paint: string) {
     for(let i=0;i<12;i++) boat.box('#38434b',[s*.42,.294,-1.05+i*.115],[.19,.012,.014]);
     boat.pipe(silver,[[s*.22,.56,-.85],[s*.34,.62,-1.08],[s*.28,.42,-1.28]],.025);
     boat.pipe(dark,[[.44*s,.43,1.19],[.49*s,.42,1.03],[.56*s,.35,.79],[.5*s,.32,.57]],.047);
-    boat.pipe('#d5f7ff',[[.39*s,.48,1.28],[.465*s,.47,1.13],[.519*s,.43,.95]],.019);
     boat.rod(rubber,[.335*s,.997,.38],.035,.17,[0,0,Math.PI/2]);
     boat.rod(paint,[.43*s,.997,.38],.036,.025,[0,0,Math.PI/2]);
-    boat.box('#ff4932',[.36*s,.19,-1.596],[.13,.045,.025]);
   }
   boat.pipe(silver,[[-.35,1,.38],[-.19,.98,.4],[0,.865,.5],[.19,.98,.4],[.35,1,.38]],.022);
   for(let n=0;n<6;n++) boat.box('#efffff',[(n-2.5)*.026,1.011,.416],[.014,.008,.025+n*.006],[.44,0,0]);
@@ -88,11 +87,23 @@ export function manta(paint: string) {
   boat.box('#50d9d7',[0,.997,.422],[.20,.017,.106],[.44,0,0]);
   boat.rod('#334756',[0,-.056,-1.62],.13,.25,[Math.PI/2,0,0]);
   boat.rod('#0a151c',[0,-.056,-1.75],.095,.03,[Math.PI/2,0,0]);
+  // Keep the lenses in the same draw as the painted hull. Only the
+  // playable craft receives an emission mask, never the replay ghost.
+  const firstLens=boat.pieces.length;
+  for(const s of [-1,1]){
+    boat.pipe('#d5f7ff',[[.39*s,.48,1.28],[.465*s,.47,1.13],[.519*s,.43,.95]],.019);
+    boat.box('#ff3926',[.35*s,.19,-1.596],[.19,.052,.025]);
+  }
+  if(playable)boat.pieces.forEach((g,i)=>{
+    const mask=new Uint8Array(g.attributes.position.count);
+    if(i>=firstLens)mask.fill(1);
+    g.setAttribute('lens',new THREE.BufferAttribute(mask,1));
+  });
   return boat.finish();
 }
 
 export const MarinaSki = memo(function MarinaSki({paint='#ffb00d',playable=false}:{paint?:string;playable?:boolean}) {
-  const hull=useMemo(()=>manta(paint),[paint]);
+  const hull=useMemo(()=>manta(paint,playable),[paint,playable]);
   const material=useRef<THREE.MeshStandardMaterial>(null);
   useFrame(()=>{
     if (!playable || !material.current) return;
@@ -101,7 +112,7 @@ export const MarinaSki = memo(function MarinaSki({paint='#ffb00d',playable=false
     material.current.roughness=.34+.56*wear;
   });
   return <mesh name="Manta RS" geometry={hull} castShadow receiveShadow>
-    <meshStandardMaterial ref={material} vertexColors metalness={.23} roughness={.34} />
+    <meshStandardMaterial ref={material} {...(playable?{onBeforeCompile:lightManta}:{})} vertexColors metalness={.23} roughness={.34} />
   </mesh>;
 });
 

@@ -9,7 +9,7 @@ registerHooks({
     try {
       return next(specifier, context);
     } catch (error) {
-      if (error.code === 'ERR_MODULE_NOT_FOUND' && specifier.startsWith('./') && !specifier.endsWith('.ts')) {
+      if (error.code === 'ERR_MODULE_NOT_FOUND' && (specifier.startsWith('./') || specifier.startsWith('../')) && !specifier.endsWith('.ts')) {
         return next(specifier + '.ts', context);
       }
       throw error;
@@ -2765,4 +2765,35 @@ test('shallow scrapes slide, tight turns respect the rail and slow head-on conta
   assert.equal(fenderSpeed(-2,false,.05),0);
   assert.equal(fenderSpeed(3,false,.05),0);
   assert.ok(fenderSpeed(15,false,.05)<0);
+});
+
+test('ski lamp tracks hull heading, dims with damage and resets when inactive',async()=>{
+  const {aimSkiLamp,skiLamp,lensPower}=await import('../src/game/marineLighting.ts');
+  const pose=skiLamp.value;
+  aimSkiLamp(114,340,0,1,100,true);
+  assert.deepEqual(pose.toArray(),[114,340,0,1]);
+  aimSkiLamp(72,350,Math.PI/2,1,20,true);
+  assert.ok(pose.z>.45 && pose.z<.6 && Math.abs(pose.w)<1e-7);
+  aimSkiLamp(72,350,0,1,100,true,5);
+  assert.equal(lensPower.value,1);
+  assert.equal(pose.w,0);
+  for(const [night,hp,active] of [[0,100,true],[1,0,true],[1,100,false]]){
+    aimSkiLamp(10,42,1,night,hp,active);
+    assert.equal(Math.hypot(pose.z,pose.w),0);
+  }
+});
+
+test('water and ramp shaders use the same marine beam and position uniform',async()=>{
+  const {ShaderLib,MeshStandardMaterial}=await import('three');
+  const {lightSlipway,skiLamp,beamGLSL}=await import('../src/game/marineLighting.ts');
+  const deck=lightSlipway(new MeshStandardMaterial());
+  const shader={...ShaderLib.standard,uniforms:{}};
+  deck.onBeforeCompile(shader);
+  assert.equal(shader.uniforms.uSkiLamp,skiLamp);
+  assert.ok(shader.vertexShader.includes('vSlip=(modelMatrix'));
+  assert.ok(shader.fragmentShader.includes(beamGLSL));
+  assert.ok(shader.fragmentShader.includes('skiBeam(vSlip)'));
+  const {waterFragmentShader}=await import('../src/components/Shaders.ts');
+  assert.ok(waterFragmentShader.includes(beamGLSL));
+  assert.ok(waterFragmentShader.includes('skiBeam(p+'));
 });

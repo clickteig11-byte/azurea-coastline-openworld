@@ -1,3 +1,4 @@
+import { beamGLSL } from '../game/marineLighting';
 import { COASTAL_ATOLLS } from '../game/worldMath';
 
 // Keep the terrain and swash fields in the same world-space coordinates as atollHeight.
@@ -281,6 +282,7 @@ export const waterFragmentShader = /* glsl */ `
   uniform float uMoonVis;
   uniform float uSunsetWarmth;
   uniform vec3 uCameraPos;
+  ${beamGLSL}
   uniform vec4 uBoatWake;
   uniform vec3 uHull;
   uniform sampler2D uFoamTrail;
@@ -311,6 +313,18 @@ export const waterFragmentShader = /* glsl */ `
     );
   }
 
+  // Track a lamp's silver path on the water. Resolve the cross-ray distance
+  // separately so waves break up a long reflection at shallow view angles.
+  float lampPath(vec2 delta, vec2 toward, float elevation, float height, vec2 ripple) {
+    float d=dot(delta,toward);
+    float side=dot(delta,vec2(-toward.y,toward.x));
+    float width=.32+.083*max(d,0.);
+    float offset=side/width+ripple.x*2.7;
+    float v=(height-d*elevation)/(.62+.24*max(d,0.))+ripple.y*1.7;
+    float falloff=1./(1.+offset*offset+v*v);
+    return falloff*falloff*smoothstep(-.4,.4,d)*(1.-smoothstep(8.,24.,d));
+  }
+
   // Dual-layer procedural cellular caustic pattern for sunlit sandy shallows
   float causticPattern(vec2 uv, float t) {
     vec2 p1 = uv * 0.38 + vec2(t * 0.14, -t * 0.11);
@@ -331,8 +345,9 @@ export const waterFragmentShader = /* glsl */ `
 
   void main() {
     vec2 p = vWorldPos.xz;
-    vec3 viewDir = normalize(uCameraPos - vWorldPos);
-    float cameraDistance = distance(vWorldPos, uCameraPos);
+    // The chase camera can move after the ocean simulation tick.
+    vec3 viewDir = normalize(cameraPosition - vWorldPos);
+    float cameraDistance = distance(vWorldPos, cameraPosition);
     // Smooth distance attenuation prevents distant wave aliasing / zebra striping toward the horizon
     float detail = 1.0 - smoothstep(28.0, 420.0, cameraDistance);
     float microDetail = 1.0 - smoothstep(16.0, 165.0, cameraDistance);
@@ -579,6 +594,43 @@ export const waterFragmentShader = /* glsl */ `
       pilingFoam+=.54*(1.-smoothstep(.06,.44,edge))*(.4+foamWeb);
 
     }
+    if (uMoonVis>.1 && p.x>50. && p.x<145. && p.y>264. && p.y<418.) {
+      float horizontal=max(.08,length(viewDir.xz));
+      vec2 toward=viewDir.xz/horizontal;
+      float elevation=max(.06,viewDir.y/horizontal);
+      vec2 jitter=chop.rg-.5;
+      float glitter=.12+1.45*smoothstep(.32,.78,windFine*.6+windMicro*.4);
+      vec3 lights=vec3(0.);
+      if(p.y<351.) {
+        // Nearest lit piling on each edge of the main jetty. Two sockets
+        // are omitted where the cross dock interrupts the rope railing.
+        float row=clamp(floor((p.y-toward.y*min(12.,2.29/elevation)-278.2)/10.72+.5),0.,5.);
+        // No light at row three where the walkway crosses.
+        float z=278.2+row*10.72;
+        float h=2.29-vWorldPos.y;
+        float posts=(row==3.?0.:1.)*(lampPath(p-vec2(107.33,z),toward,elevation,h,jitter)
+                  +lampPath(p-vec2(112.67,z),toward,elevation,h,jitter))
+                  +lampPath(p-vec2(119.67,318.8),toward,elevation,h,jitter);
+        lights+=vec3(1.,.53,.18)*posts*1.45;
+        lights+=vec3(.09,.71,.78)*lampPath(p-vec2(115.75,317.59),toward,elevation,4.04-vWorldPos.y,jitter);
+      }
+      if(p.y>328.) {
+        bool race=p.x>93.;
+        vec2 entry=race?vec2(114.4,346.):vec2(72.,349.);
+        float edge=race?5.77:5.27;
+        float h= .89-vWorldPos.y;
+        float marks=lampPath(p-entry-vec2(edge,0.),toward,elevation,h,jitter)
+                   +lampPath(p-entry+vec2(edge,0.),toward,elevation,h,jitter);
+        vec2 crest=entry+vec2(0.,44.);
+        float top=(race?5.5:7.45)-vWorldPos.y;
+        marks+=lampPath(p-crest-vec2(edge,0.),toward,elevation,top,jitter)
+              +lampPath(p-crest+vec2(edge,0.),toward,elevation,top,jitter);
+        lights+=(race?vec3(1.,.48,.065):vec3(.07,.87,1.))*marks*1.7;
+      }
+      col+=lights*glitter*smoothstep(.1,.85,uMoonVis)*smoothstep(.12,.55,horizontal);
+    }
+
+    if(range2<441. && uHull.z>.5) col+=vec3(.082,.33,.45)*skiBeam(p+ripple*1.6)*(.42+.58*windFine);
     col*=1.-dockShade*.59;
     col = mix(col, uFoam, clamp(pilingFoam*.57+shoreFoam * (.43 + spindrift * .53) + whitecap + wakeFoam, .0, .93));
 
