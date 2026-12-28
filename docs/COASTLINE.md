@@ -201,3 +201,8 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 - Air particles use one transparent draw on Balanced and High, fade in rain and wrap outside the visible radius. The camera grade shares the existing depth, color and glow passes. Verify GPU time and contrast on hardware.
 - Compare work/film/airA and airB for Town and Launch. The rig test covers 30 and 120 Hz. Check reversing on stairs and the transition from sprint to aim next.
 - Bay Sprint now shows a temporary precision streak and recognizes a full perfect run. Retry clears streaks. The finish payout remains unchanged.
+
+### Downtown crossings
+- The crossing display follows trafficClock. WALK admits new pedestrians for 1.5 seconds. CLEAR reserves the rest of red for people already crossing. WAIT counts down to the next release.
+- Test the slowest walker over 36 m if changing cycle times or curb positions. Watch for player and NPC overlap at the curb and check display legibility at low resolution.
+- Each junction uses four batched meshes for traffic heads and pedestrian panels combined. Check actual GPU time with shadows enabled on hardware.

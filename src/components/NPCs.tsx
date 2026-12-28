@@ -3,7 +3,7 @@ import { fitTrafficLens } from '../game/nightLighting';
 import { holdGun } from '../game/grip';
 import { shelterLane, passingOffset, glance, vehicleSidestep, stepAside } from '../game/sidewalk';
 import { Cybercab } from './Cybercab';
-import { trafficClock, driveStep, stopDistance, canCross, cab } from '../game/traffic';
+import { trafficClock, crossingPace, crossingLook, driveStep, stopDistance, canCross, cab } from '../game/traffic';
 
 import { resolveActiveThemeId } from '../game/lobbyThemes';
 import { civilianTargets } from '../game/aim';
@@ -1557,7 +1557,8 @@ export function LivingWorldNPCs() {
         && !canCross(p.junction,trafficClock.seconds);
       const desired = waiting || (cheering && p.junction === undefined) ? 0 : p.speed * speedBoost;
       p.pace = waiting ? 0 : THREE.MathUtils.damp(p.pace??desired,desired,8,dt);
-      const walkingSpeed = p.pace;
+      const walkingSpeed = p.junction===undefined ? p.pace :
+        crossingPace(p.dir>0?p.maxBound-p.axisPos:p.axisPos-p.minBound,p.pace);
 
       p.axisPos += p.dir * walkingSpeed * dt;
       if (p.axisPos >= p.maxBound) {
@@ -1597,7 +1598,8 @@ export function LivingWorldNPCs() {
         p.greeting=1.65;
       }
       if(p.greeting>0)p.yaw=Math.atan2(-dxThreat,-dzThreat);
-      p.glance=THREE.MathUtils.damp(p.glance??0,attention?glance(-dxThreat,-dzThreat,p.yaw):0,5,dt);
+      const scan=waiting ? crossingLook(p.junction!,trafficClock.seconds,p.dir) : 0;
+      p.glance=THREE.MathUtils.damp(p.glance??0,scan || (attention?glance(-dxThreat,-dzThreat,p.yaw):0),5,dt);
       if (escape) {
         stepAside(p,escape.x,escape.z,dt,4.5);
         p.dodgeAlert=THREE.MathUtils.damp(p.dodgeAlert,Math.min(1,Math.abs(approachSpeed)/7),10,dt);
@@ -1646,7 +1648,7 @@ export function LivingWorldNPCs() {
       if (citizenGroup) {
         citizenGroup.position.set(p.x, groundY, p.z);
         const yaw = citizenGroup.rotation.y;
-        citizenGroup.rotation.y += Math.atan2(Math.sin(p.yaw - yaw), Math.cos(p.yaw - yaw)) * (1 - Math.exp(-10 * dt));
+        citizenGroup.rotation.y += Math.atan2(Math.sin(p.yaw - yaw), Math.cos(p.yaw - yaw)) * (1 - Math.exp(-(waiting?3.6:10) * dt));
       }
 
       // Smooth humanoid skeletal stride animation when within 85m of camera

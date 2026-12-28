@@ -12,6 +12,26 @@ export function canCross(z: number, time: number) {
   const phase = signalTime(z, time);
   return phase >= 27 && phase <= 28.5;
 }
+// The final seconds of red are for finishing a crossing, not starting one.
+export function crossingCue(z:number,time:number){
+  const phase=signalTime(z,time);
+  const state=canCross(z,time)?'WALK':phase>28.5?'CLEAR':'WAIT';
+  const seconds=Math.ceil((state==='WAIT'?27:cycle)-phase);
+  return {state,seconds};
+}
+
+// Check traffic just before release, then look toward the far curb.
+export function crossingLook(z:number,time:number,dir:number){
+  const phase=signalTime(z,time);
+  if(phase<24 || phase>=27)return 0;
+  return dir*.95*Math.sin((phase-24)*Math.PI*2/3);
+}
+
+export function crossingPace(distance:number,speed:number){
+  // Brake over the last metre without easing asymptotically toward the curb.
+  return Math.min(speed,Math.sqrt(2*3.6*Math.max(0,distance)));
+}
+
 export function stopDistance(z: number, forwardZ: number, speed: number, t: number) {
   if (Math.abs(forwardZ) < 0.99) return Infinity;
   let nearest = Infinity;

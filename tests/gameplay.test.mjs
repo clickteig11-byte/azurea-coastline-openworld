@@ -2833,3 +2833,37 @@ test('Bay Sprint streaks give short feedback, reset on a wide gate and clear on 
   assert.equal(race.bestStreak,0);
   assert.equal(race.precisionCue,'');
 });
+
+test('pedestrian countdown agrees with crossing permissions and traffic at every junction',async()=>{
+  const {SIGNALS,signalAspect,crossingCue,canCross,crossingLook}=await import('../src/game/traffic.ts');
+  for(const z of SIGNALS){
+    for(const phase of [0,21.9,22,25,26.5,27,28.25,28.75,43.8,44]){
+      const t=phase-z/14;
+      const cue=crossingCue(z,t);
+      assert.equal(cue.state==='WALK',canCross(z,t));
+      if(cue.state!=='WAIT')assert.equal(signalAspect(z,t),'red');
+      assert.ok(cue.seconds>=1 && cue.seconds<=27);
+    }
+    assert.deepEqual(crossingCue(z,27-z/14),{state:'WALK',seconds:17});
+    assert.deepEqual(crossingCue(z,43.4-z/14),{state:'CLEAR',seconds:1});
+    assert.ok(crossingLook(z,24.75-z/14,1)>.9);
+    assert.ok(crossingLook(z,26.25-z/14,1)<-.9);
+    assert.equal(crossingLook(z,28-z/14,1),0);
+  }
+});
+
+test('late starters brake at the curb and clear the avenue before green',async()=>{
+  const {crossingPace}=await import('../src/game/traffic.ts');
+  assert.equal(crossingPace(0,2.45),0);
+  assert.ok(crossingPace(.25,2.45)<2);
+  for(const hz of [20,60,120]){
+    let distance=36,pace=0,time=28.5;
+    const dt=1/hz;
+    while(distance>0 && time<44){
+      pace+=(2.45-pace)*(1-Math.exp(-8*dt));
+      distance-=crossingPace(distance,pace)*dt;
+      time+=dt;
+    }
+    assert.ok(distance<=0 && time<44);
+  }
+});

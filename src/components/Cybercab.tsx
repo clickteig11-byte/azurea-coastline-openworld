@@ -4,7 +4,7 @@ import { CarTaxiFront, ChevronRight, X } from 'lucide-react';
 import * as THREE from 'three';
 import { simState } from '../game/store';
 import { getTravelHeight } from '../game/worldMath';
-import { boardCab, cab, cabRadius, dispatchCab, pickupNear, signalAspect, stepCab, stops, trafficClock, type Stop } from '../game/traffic';
+import { boardCab, cab, cabRadius, dispatchCab, pickupNear, stepCab, stops, trafficClock, type Stop } from '../game/traffic';
 import { electricVehicle } from '../game/electricFleet';
 
 function eligible() {
@@ -57,19 +57,6 @@ export function Cybercab({shadow}: {shadow: THREE.Material}) {
       <planeGeometry args={[2.45,4.95]}/>
     </mesh>
   </primitive>;
-}
-
-export function SignalLights({z, side}: {z: number; side: number}) {
-  const lamps = useMemo(() => [0xff4141,0xffb834,0x19ffab].map(color =>
-    new THREE.MeshStandardMaterial({color:0x14202a,emissive:color})), []);
-  useFrame(() => {
-    const light = signalAspect(z,trafficClock.seconds);
-    const active = light==='green' ? 2 : light==='amber' ? 1 : 0;
-    for (let i=0;i<3;i++) lamps[i].emissiveIntensity = i===active ? 3.5 : .035;
-  });
-  return <>{lamps.map((mat,i)=><mesh key={i} material={mat} position={[0,.36*(1-i),side*.18]}>
-    <sphereGeometry args={[.138,10,8]}/>
-  </mesh>)}</>;
 }
 
 export function CybercabHUD() {

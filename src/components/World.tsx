@@ -4,7 +4,7 @@ import { avenueGuide, ShelterBench, GroundShade } from './AvenueShelter';
 import { hullSizes, JET_SKI } from '../game/marina';
 import { createWake } from './WakeTrail';
 import { avenueBlocks } from '../game/worldMath';
-import { SignalLights } from './Cybercab';
+import { AvenueSignals, CrosswalkDisplays } from './StreetSignals';
 import { nightLevel } from '../game/nightLighting';
 import { weather } from '../game/coastalWeather';
 import { CoastalWeather, wetPavement } from './CoastalWeather';
@@ -213,7 +213,7 @@ function createStreetSignTexture(label: string, background='#1d4ed8'): THREE.Can
   ctx.font = 'bold 42px Inter, Arial, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(label, 256, 66);
+  ctx.fillText(label, 256, 66, 467);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.anisotropy = 4;
@@ -1828,6 +1828,8 @@ export function VegasStripDetails() {
         const gy = getTerrainHeight(0, inter.z);
         return (
           <group key={`gantry-${inter.z}`} position={[0, gy, inter.z]}>
+            <CrosswalkDisplays z={inter.z}/>
+            <AvenueSignals z={inter.z}/>
             {[-1, 1].map((side) => {
               const poleX = side * 19.5;
               const armDir = -side; // Cantilever extends inward over driving lanes
@@ -1855,22 +1857,12 @@ export function VegasStripDetails() {
                   </mesh>
                   {/* Illuminated Metropolitan Blue Street-Name Sign Plate */}
                   <DamageableProp id={'street-sign-' + inter.z + '-' + side} label="Street sign" material="metal" durability={60}
-                    position={[armDir * 5.2, 7.55, 0]} center={[0, 0, 0]} size={[3.8, 0.72, 0.16]}>
+                    position={[armDir * 5.2, 8.15, 0]} center={[0, 0, 0]} size={[3.8, 0.72, 0.16]}>
                     <mesh>
                       <boxGeometry args={[3.8, 0.72, 0.14]} />
-                      <meshStandardMaterial map={inter.tex} emissive="#1e3a8a" emissiveIntensity={0.45} roughness={0.25} />
+                      <meshStandardMaterial map={inter.tex} emissiveMap={inter.tex} emissive="white" emissiveIntensity={0.6} roughness={0.25} />
                     </mesh>
                   </DamageableProp>
-                  {/* Twin 3-Aspect Red/Amber/Green LED Traffic Signal Heads */}
-                  {[4.2, 10.6].map((offset, hIdx) => (
-                    <group key={`sig-${hIdx}`} position={[armDir * offset, 6.72, 0]}>
-                      <mesh castShadow>
-                        <boxGeometry args={[0.46, 1.28, 0.34]} />
-                        <meshStandardMaterial color="#0f172a" metalness={0.75} roughness={0.28} />
-                      </mesh>
-                      <SignalLights z={inter.z} side={side} />
-                    </group>
-                  ))}
                 </group>
               );
             })}
