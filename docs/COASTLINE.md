@@ -236,3 +236,8 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 - Compare work/film/rivalA and rivalC. RideSide, RideTurn and RideBack use a scripted ghost offset (+5 m X, +2 m Z) and a hull-relative camera. Pace uses the course recorder and chase camera. Check cold asset loading separately. The replay hull can appear before the visitor model loads.
 - Live and replay riders share poseSkiRider. The shorter visitor sits 7 cm farther forward. Keep both wrist and ankle assertions when tuning. The replay track does not store landing forces.
 - Sprint gates now answer centered hits with a rising ping up to streak five. Check on phone speakers and test the next avatar on both ramps. The contour shader depends on Three's normal fragment output, so inspect it after Three upgrades.
+
+### Downtown grip and finish pass
+- Compare work/film/sightsA with sightsB (GunCheck, GunRear, FPaim) and sightsC (GunPump and GunCycle). The camera follows a scripted on-foot shot at x=18, z=26. Reload and stroke clocks also drive short mechanical audio cues.
+- The support point is 14.1 cm forward of the shotgun origin. Moving it farther forward stretched Chloe's arm at rest. Retest other rigs and steep pitch angles. The final round goes directly to the existing reload animation.
+- The weapon finish shader uses the original palette IDs. Review them if replacing GLBs. Next inspect the fingertip silhouette near the trigger and the first-person sleeve mismatch on sleeveless outfits.

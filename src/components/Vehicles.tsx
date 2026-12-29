@@ -4,7 +4,8 @@ import { EnginePlume } from './EnginePlume';
 import { createFleetDamage, serviceOrigin, serviceVehicle } from '../game/service';
 import { newMagazines, consumeRound, drawPose, equip, reloadPose, reloadProgress, startReload, tickMagazine, visibleSlot } from '../game/magazine';
 import { fitRodArm, fitViewArm, makeGlove, makeSleeve, viewDrop } from '../game/viewHands';
-import { fishingGrip, holdRod, holdGun, moveCarbineMagazine, holdPick } from '../game/grip';
+import { finishWeapon } from '../game/weaponFinish';
+import { pumpTravel, moveForend, fishingGrip, holdRod, holdGun, moveCarbineMagazine, holdPick } from '../game/grip';
 import { trafficContact } from '../game/vehicleContact';
 import { registerBodywork } from '../game/bodywork';
 import { electricVehicle, fleet, dentPanel, restorePanels } from '../game/electricFleet';
@@ -534,6 +535,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
   const armL = useRef<THREE.Group>(null), armR = useRef<THREE.Group>(null);
   const gloves = useMemo(() => [makeGlove(-1), makeGlove(1)], []);
   const sleeve = useMemo(makeSleeve, []);
+  const pumpTime = useRef(.48);
   const weaponHeight = useRef(.25);
   const viewModel = useRef<THREE.Group>(null);
   const viewWeapon = useRef<THREE.Group>(null);
@@ -748,6 +750,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
     if (!consumeRound(simState)) return;
     simState.shotCooldown = spec.fireRate;
     simState.firingTimer = 0.13;
+    if (foot && spec.id==='SHOTGUN' && !simState.reloadLeft) pumpTime.current=0;
     soundEngine.playGunshot(spec.id);
     const muzzle = new THREE.Vector3();
     const gunObj =
@@ -1855,6 +1858,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
           }
         });
 
+        finishWeapon(model);
         // gun_sniper.glb has its barrel along X so rotate -Math.PI / 2 on Y so all 5 weapons point along +Z
         const rotY = spec.id === 'SNIPER' ? -Math.PI / 2 : 0;
         autoGroundAndCenter(model, 0.85, rotY);
@@ -2108,11 +2112,25 @@ export function VehicleDirector({ onHudUpdate }: Props) {
     const isStartMenuOpen = Boolean(s.startMenuOpen);
     const isMenuOpen = Boolean(s.customizerOpen || s.startMenuOpen || simState.controlsOpen ||
       simState.gameMode === 'BATTLE_ROYALE' && simState.brResult === 'OUT');
+    const beforeReload=reloadProgress(simState);
     if (!isMenuOpen) tickMagazine(simState, dt);
     const heldSlot = visibleSlot(simState);
     const reload = reloadPose(simState);
     const phase = reloadProgress(simState);
     const draw = drawPose(simState);
+    const lastPump=pumpTime.current;
+    if (simState.mode!=='FOOT' || heldSlot!==1 || simState.drawLeft || simState.reloadLeft || construction.pickaxe) pumpTime.current=.48;
+    else if(!isMenuOpen && lastPump<.48){
+      pumpTime.current=Math.min(.48,lastPump+dt);
+      if(lastPump<.242 && pumpTime.current>=.242) soundEngine.playActionClick(false);
+      if(lastPump<.435 && pumpTime.current>=.435) soundEngine.playActionClick(true);
+    }
+    const cycling=pumpTime.current<.48;
+    const travel=pumpTravel(pumpTime.current);
+    if(heldSlot===0 && simState.mode==='FOOT' && !construction.pickaxe){
+      if(beforeReload<.32 && phase>=.32) soundEngine.playActionClick(false);
+      if(beforeReload<.71 && phase>=.71) soundEngine.playActionClick(true);
+    }
     const ctrl = simState.controlSettings;
     const steerSens = ctrl?.steeringSensitivity ?? 1.0;
     const throttleSens = ctrl?.throttleSensitivity ?? 1.0;
@@ -2179,7 +2197,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       const player = simState.playerPos;
       previous.copy(player);
       footStart.current.copy(player);
-      const aim = !isCustomizerOpen && !hanging && !scoped && !simState.activeRide && (simState.cameraView === 1 || aiming.ads || construction.pickaxe || construction.active || simState.reloadLeft > 0 || simState.firingTimer > 0 ||
+      const aim = !isCustomizerOpen && !hanging && !scoped && !simState.activeRide && (simState.cameraView === 1 || aiming.ads || construction.pickaxe || construction.active || cycling || simState.reloadLeft > 0 || simState.firingTimer > 0 ||
         simState.gameMode === 'BATTLE_ROYALE' && !simState.gliding && !simState.parachuting);
       const motion = footMotion.current;
       let stepWater:number|undefined;
@@ -3144,14 +3162,14 @@ export function VehicleDirector({ onHudUpdate }: Props) {
           !footMotion.current.swim &&
           !simState.gliding &&
           !simState.parachuting &&
-          (simState.reloadLeft > 0 || aiming.ads ||
+          (cycling || simState.reloadLeft > 0 || aiming.ads ||
             mouseOrbitRef.current !== null ||
             simState.firingTimer > 0 ||
             simState.gameMode === 'BATTLE_ROYALE'));
       weaponMountRef.current.position.set(-0.13, 1.23, 0.42 + (isStartMenuOpen ? 0 : recoilOffset));
       if (weaponMountRef.current.visible && heldRig && !showLobbyWeapon) {
         const tip=holdGun(heldRig,weaponMountRef.current,heldSlot,simState.orbitPitch + draw*.85,
-          -recoilOffset/.055,Math.max(.25,heldRig.aim),phase);
+          -recoilOffset/.055,Math.max(.25,heldRig.aim),phase,travel);
         if (tip) muzzlePoint.current.copy(tip);
       } else weaponMountRef.current.rotation.set(0,0,0);
     }
@@ -3163,6 +3181,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       carWeaponMountRef.current.position.set(0, 1.38, 0.15 + recoilOffset);
     }
     weaponMeshesRef.current.forEach((m, idx) => {
+      if (m && idx===1 && heldSlot===1) moveForend(m,travel);
       if (m && idx===0 && heldSlot===0) {
         moveCarbineMagazine(m,simState.mode==='FOOT' && !isStartMenuOpen ? phase : 0);
       }
@@ -3864,13 +3883,14 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         const bob = Math.min(1, speedKmh / 19) * (1 - aim * 0.75);
         const recoil = simState.firingTimer / 0.13;
         const tool = construction.pickaxe ? viewPick.current : null;
+        if (heldSlot===1 && viewWeapon.current) moveForend(viewWeapon.current,travel);
         if (heldSlot===0 && viewWeapon.current) {
           moveCarbineMagazine(viewWeapon.current,tool ? 0 : phase);
         }
         const handsVisible = Boolean(tool || weapon);
         if (gloveL.current && gloveR.current && armL.current && armR.current) {
           gloveL.current.visible = gloveR.current.visible = armL.current.visible = armR.current.visible = handsVisible;
-          fitViewArm(gloveL.current,armL.current,-1,heldSlot,tool,phase);
+          fitViewArm(gloveL.current,armL.current,-1,heldSlot,tool,phase,travel);
           fitViewArm(gloveR.current,armR.current,1,heldSlot,tool);
         }
         const service = tool ? 0 : reload;

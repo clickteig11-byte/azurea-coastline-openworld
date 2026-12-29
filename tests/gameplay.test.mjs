@@ -2376,7 +2376,7 @@ test('wrist-only avatars share curl geometry but blend gestures independently at
 
 test('long guns keep the trigger wrist aligned and the support hand seated after reload', async () => {
   const { createHumanoidRig, humanoidYaw } = await import('../src/game/humanoid.ts');
-  const { holdGun, weaponGrips } = await import('../src/game/grip.ts');
+  const { holdGun, weaponGrips, pumpTravel } = await import('../src/game/grip.ts');
   const model = await loadWristAvatar();
   const { Box3 } = await import("three");
   model.scale.setScalar(1.72 / new Box3().setFromObject(model).getSize(new Vector3()).y);
@@ -2400,6 +2400,14 @@ test('long guns keep the trigger wrist aligned and the support hand seated after
     const [, , z, y] = weaponGrips[slot];
     assert.ok(local.z < z - .045 && local.z > z - .095, JSON.stringify(local));
     assert.ok(local.y < y && local.y > y - .075, JSON.stringify(local));
+    if(slot===1){
+      for(let frame=0;frame<=60;frame++){
+        const travel=pumpTravel(frame/60);
+        holdGun(rig,mount,slot,.12,0,1,0,travel);
+        assert.ok(relative('LeftHand').distanceTo(local.clone().setZ(local.z-travel))<.001);
+        assert.ok(relative('RightHand').distanceTo(trigger)<.001);
+      }
+    }
     let last = start;
     for (let frame = 1; frame <= 60; frame++) {
       pose(frame / 60);
@@ -3120,4 +3128,30 @@ test('Bay Sprint adds a rising, capped answer only for centered gates', async ()
   synth.ensureContext=()=>null;
   synth.playSprintGate(1);
   assert.equal(notes.length,1);
+});
+
+test('shotgun slide and both camera grips travel together and return to rest',async()=>{
+  const {moveForend,pumpTravel,weaponGrips}=await import('../src/game/grip.ts');
+  const {fitViewArm}=await import('../src/game/viewHands.ts');
+  const {finishWeapon}=await import('../src/game/weaponFinish.ts');
+  const gun=await loadWristAvatar('gun_shotgun.glb');
+  gun.scale.setScalar(.85);
+  finishWeapon(gun);
+  const slide=gun.getObjectByName('forend');
+  const wood=slide.children[0].geometry.getAttribute('stock');
+  assert.equal(wood.getX(0),1);
+  const glove=new Group(),arm=new Group();
+  for(const hz of [30,60,120]){
+    let peak=0;
+    for(let frame=0;frame<=hz;frame++){
+      const travel=pumpTravel(frame/hz);
+      peak=Math.max(peak,travel);
+      moveForend(gun,travel);
+      fitViewArm(glove,arm,-1,1,null,0,travel);
+      const center=slide.getWorldPosition(new Vector3()).z;
+      assert.ok(Math.abs(center+glove.position.z-(.255*.85-weaponGrips[1][2]))<1e-6);
+    }
+    assert.ok(Math.abs(peak-.083)<1e-5);
+    assert.equal(slide.position.z,.255);
+  }
 });

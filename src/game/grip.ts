@@ -6,7 +6,7 @@ import type { HumanoidRig } from './humanoid';
 // support grip, muzzle. The minigun is carried lower than the shoulder arms.
 export const weaponGrips = [
   [-.245,.086,.046,.136,.49,.19],
-  [-.145,.067,.108,.112,.405,.146],
+  [-.145,.067,.141,.112,.405,.146],
   [-.185,.048,.094,.068,.47,.098],
   [-.213,.245,.066,.33,.514,.155],
   [.022,.069,.213,.127,.55,.17],
@@ -97,7 +97,18 @@ export function moveCarbineMagazine(weapon:T.Object3D,phase:number) {
   magazineOffset(part.position,phase).divideScalar(.85);
 }
 
-export function holdGun(rig:HumanoidRig,mount:T.Object3D,index:number,pitch:number,kick:number,weight:number,phase=0) {
+// Travel is measured in metres. The GLB forend rests at local z=.255
+// and the imported scene scales it by .85. Both cameras share this stroke.
+export function pumpTravel(seconds:number) {
+  return .083*(T.MathUtils.smoothstep(seconds,.09,.242)-T.MathUtils.smoothstep(seconds,.267,.435));
+}
+
+export function moveForend(weapon:T.Object3D,travel:number) {
+  const slide=weapon.getObjectByName('forend');
+  if(slide)slide.position.z=.255-travel/.85;
+}
+
+export function holdGun(rig:HumanoidRig,mount:T.Object3D,index:number,pitch:number,kick:number,weight:number,phase=0,travel=0) {
   const shoulder=rig.joints.RightArm?.bone;
   if(!shoulder || !mount.parent) return;
   const [rearZ,rearY,supportZ,supportY,muzzleZ,muzzleY]=weaponGrips[index]??weaponGrips[0];
@@ -125,7 +136,7 @@ export function holdGun(rig:HumanoidRig,mount:T.Object3D,index:number,pitch:numb
   const arc=4*reachIn*(1-reachIn);
   hand(rig,'Left',mount,.003+.045*arc+.065*pull,
     T.MathUtils.lerp(supportY+.015,seatY,reachIn)-.065*arc-(heavy ? .105 : .18)*pull,
-    T.MathUtils.lerp(supportZ,seatZ,reachIn)-.052*pull,weight,'gun',reachIn);
+    T.MathUtils.lerp(supportZ-travel,seatZ,reachIn)-.052*pull,weight,'gun',reachIn);
   return end.set(0,muzzleY,muzzleZ).applyQuaternion(mount.quaternion).add(mount.position);
 }
 

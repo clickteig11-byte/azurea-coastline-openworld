@@ -208,6 +208,14 @@ class SoundEngine {
     }
   }
 
+  public playActionClick(seated:boolean):void {
+    const ctx=this.ensureContext();
+    if(!ctx)return;
+    this.tone(ctx,seated?328:214,'triangle',0,.065,.077);
+    this.tone(ctx,seated?1520:940,'square',.009,.026,.027);
+    this.tone(ctx,seated?788:510,'triangle',.022,.037,.041);
+  }
+
   public playDistantShot(level: number): void {
     const ctx = this.ensureContext();
     if (ctx) this.tone(ctx, 149, 'triangle', 0, 0.11, Math.max(0.006, level * 0.045));
