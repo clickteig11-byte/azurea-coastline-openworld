@@ -1,3 +1,4 @@
+import { liveUniforms } from '../game/liveUniforms';
 import { enginePoint, twinEngine } from '../game/airflow';
 import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
@@ -933,7 +934,7 @@ function WorldFanfare() {
         <shaderMaterial
           vertexShader={fireworkVertexShader}
           fragmentShader={fireworkFragmentShader}
-          uniforms={fwUniforms}
+          onUpdate={liveUniforms(fwUniforms)}
           transparent
           depthWrite={false}
         />
@@ -980,7 +981,7 @@ function WorldFanfare() {
                 <shaderMaterial
                   vertexShader={searchlightVertexShader}
                   fragmentShader={searchlightFragmentShader}
-                  uniforms={searchlightUniforms[uIdx]}
+                  onUpdate={liveUniforms(searchlightUniforms[uIdx])}
                   transparent
                   depthWrite={false}
                   side={THREE.DoubleSide}
@@ -1023,7 +1024,7 @@ function WorldFanfare() {
         <shaderMaterial
           vertexShader={airMoteVertexShader}
           fragmentShader={airMoteFragmentShader}
-          uniforms={moteUniforms}
+          onUpdate={liveUniforms(moteUniforms)}
           transparent
           depthWrite={false}
           blending={THREE.AdditiveBlending}
@@ -1035,7 +1036,7 @@ function WorldFanfare() {
         <shaderMaterial
           vertexShader={seabirdVertexShader}
           fragmentShader={seabirdFragmentShader}
-          uniforms={birdUniforms}
+          onUpdate={liveUniforms(birdUniforms)}
           side={THREE.DoubleSide}
         />
       </instancedMesh>

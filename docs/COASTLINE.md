@@ -226,3 +226,8 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 - Compare work/film/solesA and solesC with soles.json and shortSoles.json at Midtown and North Quay. The two sole patches share the body shadow mesh. The street height correction applies to pedestrians only.
 - Player step audio follows half-cycle crossings. At 9.6 m/s the cadence is about 4.24 steps/s. Verify reversing and stair descents on hardware. The contact plane still approximates both feet with one surface height on steps.
 - Keep the stance distance bounded when adjusting stride length. Inspect the last few metres before the next sidewalk section at the north bridge.
+
+### Manta rider and shader clocks
+- Compare work/film/mantaA with mantaE using manta.json. RideSide, RideTurn and RideBack follow the hull. Verify uTime against the simulation after rendering. Keep liveUniforms on animated ShaderMaterial instances so numeric updates reach the renderer.
+- The Manta solver targets the tops of the tread ribs. Boot clearance, bank and landing compression are tested with Chloe. Check other body types and the translucent replay rider next. The replay still uses its original pose.
+- Test both ramps on hardware. In particular inspect frame pacing in rain, wet deck reflections, and the height of the spray at speed. Run the mute check against elapsed audio time when the software renderer is under load.

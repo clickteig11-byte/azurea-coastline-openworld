@@ -35,7 +35,7 @@ import { crossesRaceGate } from '../game/grandPrix';
 import { soundEngine } from '../game/soundEngine';
 import { createCarShadow, createShadowTexture, createLimestonePBR, createSkyscraperPBR } from './Textures';
 import { REPAIR_BAY_COORDS } from './World';
-import { animateHumanoid, humanoidYaw, createHumanoidRig, retargetMixamoClips, strideDistance, type HumanoidRig, type RigPosture } from '../game/humanoid';
+import { plantSkiFeet, animateHumanoid, humanoidYaw, createHumanoidRig, retargetMixamoClips, strideDistance, type HumanoidRig, type RigPosture } from '../game/humanoid';
 import { computeChassisWeightTransfer, computeFootWishVelocity, rearSlip, shoreReturn, steeringPolarity, surfaceStep, suspensionStep } from '../game/motion';
 import { injureBot, injurePlayer } from '../game/combat';
 import { blastWorld, damageWorld, emitEnvironment, traceGround, traceWorld, type WorldHit } from '../game/worldDamage';
@@ -553,6 +553,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
   const activePlaneIdxRef = useRef<number>(0);
   const planeRigsRef = useRef<(PlaneFleetRig | null)[]>([null, null, null, null, null, null]);
 
+  const skiImpact=useRef(0);
   const helm = useRef({rate:0});
   const activeBoatIdxRef = useRef<number>(0);
   const boatRigsRef = useRef<(BoatFleetRig | null)[]>([null, null, null, null, null, null]);
@@ -2799,6 +2800,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
 
     if (simState.mode!=='PLANE') flightStick.current.pitch=flightStick.current.roll=0;
     const isSki = activeBoatIdxRef.current === JET_SKI;
+    skiImpact.current=isSki && simState.mode==='BOAT' ? skiImpact.current*Math.exp(-8*dt) : 0;
     if (skiRef.current) skiRef.current.visible = isSki;
     if (simState.mode !== 'BOAT' || isStartMenuOpen) helm.current.rate = 0;
     // 3. MARITIME & CRUISE LINER FLEET (4-POINT ARCHIMEDES GERSTNER WAVE BUOYANCY + PLANING HYDRODYNAMICS)
@@ -2898,7 +2900,10 @@ export function VehicleDirector({ onHudUpdate }: Props) {
           simState.boatPos.y = Math.max(afloatY, previous.y + simState.boatAirVelocity * dt);
           if (simState.boatPos.y === afloatY && simState.boatAirVelocity < -2) {
             emitEnvironment('water', simState.boatPos, 0.85);
-            soundEngine.playSurface('water', 0.75);
+            const impact=Math.min(1,-simState.boatAirVelocity/12);
+            if(isSki)skiImpact.current=impact;
+            soundEngine.playSurface('water',.45+.55*impact);
+            if(isSki)soundEngine.playSurface('landing',impact*.48);
           }
         } else simState.boatPos.y = afloatY;
         if (simState.boatPos.y <= afloatY) simState.boatAirVelocity = 0;
@@ -3344,7 +3349,12 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         const rig = [rpmRigRef.current, michelleRigRef.current, soldierRigRef.current, ...coastalRigs.current.values()]
           .find(character => character?.wrapper.visible);
         if (rig) animateHumanoid(rig, { dt, time: t, phase: 0, speed: isSki ? simState.boatSpeed : 0, lateral: isSki ? boatRef.current.rotation.z : 0, ridePose: 'JET_SKI' });
-        if (isSki && rig) holdBars(rig,boatRef.current);
+        if(isSki && rig){
+          // Rise off the saddle at speed. Absorb touchdown through knees and elbows.
+          rig.wrapper.position.y+=.077*THREE.MathUtils.smoothstep(Math.abs(simState.boatSpeed),4,28)-.06*skiImpact.current;
+          plantSkiFeet(rig,boatRef.current);
+          holdBars(rig,boatRef.current);
+        }
       }
     }
     // Spin propellers / submarine thrusters across all 6 Boat Fleet rigs

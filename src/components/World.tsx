@@ -1,3 +1,4 @@
+import { liveUniforms } from '../game/liveUniforms';
 import { skiLamp } from '../game/marineLighting';
 import { shelterStops } from '../game/sidewalk';
 import { avenueGuide, ShelterBench, GroundShade } from './AvenueShelter';
@@ -300,7 +301,7 @@ export function SkyDome() {
       <shaderMaterial
         vertexShader={skyVertexShader}
         fragmentShader={skyFragmentShader}
-        uniforms={uniforms}
+        onUpdate={liveUniforms(uniforms)}
         side={THREE.BackSide}
         depthWrite={false}
       />
@@ -395,7 +396,7 @@ export function StylizedOcean() {
         fragmentShader={waterFragmentShader}
         side={THREE.DoubleSide}
         forceSinglePass
-        uniforms={uniforms}
+        onUpdate={liveUniforms(uniforms)}
         transparent
         depthWrite={false}
       />
@@ -915,11 +916,11 @@ function InstancedGrassMeadows({ parentUniforms }: { parentUniforms: Record<stri
   return <>
     <instancedMesh ref={meshRef} args={[bladeGeo, undefined, matrices.length]} frustumCulled={false}>
       <shaderMaterial vertexShader={grassVertexShader} fragmentShader={grassFragmentShader}
-        uniforms={grassUniforms} side={THREE.DoubleSide} />
+        onUpdate={liveUniforms(grassUniforms)} side={THREE.DoubleSide} />
     </instancedMesh>
     <instancedMesh ref={oatRef} args={[oatsGeo, undefined, oats.length]} frustumCulled={false}>
       <shaderMaterial vertexShader={grassVertexShader} fragmentShader={grassFragmentShader}
-        uniforms={oatUniforms} side={THREE.DoubleSide} />
+        onUpdate={liveUniforms(oatUniforms)} side={THREE.DoubleSide} />
     </instancedMesh>
   </>;
 }

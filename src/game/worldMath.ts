@@ -348,7 +348,7 @@ export function sampleHullBuoyancy(
 
   const heave = (hBow + hStern + hStarboard + hPort) * 0.25;
   const pitch = Math.atan2(hStern - hBow, Math.max(1, halfLength * 2));
-  const roll = Math.atan2(hPort - hStarboard, Math.max(0.8, halfBeam * 2));
+  const roll = Math.atan2(hStarboard - hPort, Math.max(0.8, halfBeam * 2));
   return { heave, pitch, roll };
 }
 

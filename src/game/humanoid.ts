@@ -418,6 +418,41 @@ function pointBone(bone: THREE.Bone, child: THREE.Bone, toward: THREE.Vector3, w
   bone.updateMatrixWorld(true);
 }
 
+// The target and bend direction are in world coordinates. Clamp reach
+// so short and tall skeletons keep the lengths of their imported bones.
+function solveLeg(leg:LegRig,weight:number){
+  leg.hip.bone.getWorldPosition(upperOrigin);
+  axis.copy(ankleTarget).sub(upperOrigin);
+  const length = THREE.MathUtils.clamp(axis.length(), Math.abs(leg.upperLength - leg.lowerLength) + 0.025,
+    (leg.upperLength + leg.lowerLength) * 0.997);
+  axis.normalize();
+  ankleTarget.copy(upperOrigin).addScaledVector(axis, length);
+  kneePole.addScaledVector(axis, -kneePole.dot(axis)).normalize();
+  const projection = (leg.upperLength ** 2 - leg.lowerLength ** 2 + length ** 2) / (2 * length);
+  const bend = Math.sqrt(Math.max(0, leg.upperLength ** 2 - projection ** 2));
+  kneeTarget.copy(upperOrigin).addScaledVector(axis, projection).addScaledVector(kneePole, bend);
+  pointBone(leg.hip.bone, leg.knee.bone, kneeTarget, weight);
+  pointBone(leg.knee.bone, leg.ankle.bone, ankleTarget, weight);
+}
+
+// The Manta's tread ribs end at y=.30. Keep the ankle above them while
+// allowing the knee to move forward and outward around the saddle.
+export function plantSkiFeet(rig:HumanoidRig,craft:THREE.Object3D){
+  craft.updateWorldMatrix(true,false);
+  craft.getWorldQuaternion(orientation);
+  rig.wrapper.updateWorldMatrix(true,true);
+  for(const leg of rig.legs){
+    const sign=leg.hip===rig.joints.LeftUpLeg ? 1 : -1;
+    const sole=THREE.MathUtils.clamp(leg.home.y,.065,.135);
+    ankleTarget.set(sign*.415,.30+sole,-.17).applyMatrix4(craft.matrixWorld);
+    kneePole.set(sign*.48,.18,1).applyQuaternion(orientation);
+    solveLeg(leg,1);
+    leg.ankle.bone.parent!.getWorldQuaternion(parentOrientation);
+    leg.ankle.bone.quaternion.copy(parentOrientation).invert().multiply(orientation)
+      .multiply(worldCorrection.setFromAxisAngle(axis.set(0,1,0),sign*.10)).multiply(leg.ankle.basis);
+  }
+}
+
 function groundLegs(rig: HumanoidRig, ground: GroundMotion, phase: number, speed: number, run: number, weight: number, waveStance: number) {
   if (weight < 0.01 || !rig.legs.length) return;
   rig.wrapper.updateWorldMatrix(true, true);
@@ -439,19 +474,8 @@ function groundLegs(rig: HumanoidRig, ground: GroundMotion, phase: number, speed
     const surfaceY = ground.heightAt(ankleTarget.x, ankleTarget.z);
     ankleTarget.y = surfaceY + leg.home.y + lift;
 
-    leg.hip.bone.getWorldPosition(upperOrigin);
-    axis.copy(ankleTarget).sub(upperOrigin);
-    const length = THREE.MathUtils.clamp(axis.length(), Math.abs(leg.upperLength - leg.lowerLength) + 0.025,
-      (leg.upperLength + leg.lowerLength) * 0.997);
-    axis.normalize();
-    ankleTarget.copy(upperOrigin).addScaledVector(axis, length);
-    kneePole.set(0.045 * (index === 0 ? 1 : -1), 0.06, 1).applyQuaternion(orientation);
-    kneePole.addScaledVector(axis, -kneePole.dot(axis)).normalize();
-    const projection = (leg.upperLength ** 2 - leg.lowerLength ** 2 + length ** 2) / (2 * length);
-    const bend = Math.sqrt(Math.max(0, leg.upperLength ** 2 - projection ** 2));
-    kneeTarget.copy(upperOrigin).addScaledVector(axis, projection).addScaledVector(kneePole, bend);
-    pointBone(leg.hip.bone, leg.knee.bone, kneeTarget, weight);
-    pointBone(leg.knee.bone, leg.ankle.bone, ankleTarget, weight);
+    kneePole.set(.045 * (index === 0 ? 1 : -1), .06, 1).applyQuaternion(orientation);
+    solveLeg(leg,weight);
 
     // Roll on the heel at touch-down, then over the toe just before lift-off.
     const heel = standing ? 0.17 * (1 - THREE.MathUtils.smoothstep(cycle, 0, 0.13)) : 0;

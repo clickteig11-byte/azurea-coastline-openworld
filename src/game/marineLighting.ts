@@ -42,11 +42,20 @@ export function lightSlipway(material:MeshStandardMaterial) {
 
 export const lightManta: MeshStandardMaterial['onBeforeCompile']=shader=>{
   shader.uniforms.uLensPower=lensPower;
-  shader.vertexShader='attribute float lens; varying float vLens;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+  shader.vertexShader='attribute float lens; attribute vec2 finish; varying vec2 vFinish; varying float vLens;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
     #include <begin_vertex>
-    vLens=lens;
+    vLens=lens; vFinish=finish;
   `);
-  shader.fragmentShader='uniform float uLensPower; varying float vLens;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',`
+  shader.fragmentShader='uniform float uLensPower; varying vec2 vFinish; varying float vLens;\n'+shader.fragmentShader
+    .replace('#include <roughnessmap_fragment>',`
+      #include <roughnessmap_fragment>
+      roughnessFactor=clamp(vFinish.x+roughnessFactor-.34,.18,1.);
+    `)
+    .replace('#include <metalnessmap_fragment>',`
+      #include <metalnessmap_fragment>
+      metalnessFactor=vFinish.y;
+    `)
+    .replace('#include <emissivemap_fragment>',`
     #include <emissivemap_fragment>
     totalEmissiveRadiance+=vLens*uLensPower*3.5*vColor.rgb;
   `);

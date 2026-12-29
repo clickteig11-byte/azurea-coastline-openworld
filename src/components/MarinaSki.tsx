@@ -87,6 +87,16 @@ export function manta(paint: string, playable=false) {
   boat.box('#50d9d7',[0,.997,.422],[.20,.017,.106],[.44,0,0]);
   boat.rod('#334756',[0,-.056,-1.62],.13,.25,[Math.PI/2,0,0]);
   boat.rod('#0a151c',[0,-.056,-1.75],.095,.03,[Math.PI/2,0,0]);
+  // Ribbed swim platform, rear handhold and intake trim follow the hull sections.
+  boat.box(rubber,[0,.239,-1.388],[.82,.046,.30]);
+  for(let i=-5;i<=5;i++)boat.box('#455159',[i*.068,.266,-1.39],[.041,.009,.218]);
+  boat.pipe(silver,[[-.24,.53,-1.02],[-.27,.55,-1.21],[0,.54,-1.29],[.27,.55,-1.21],[.24,.53,-1.02]],.022);
+  for(const side of [-1,1]){
+    boat.pipe(dark,[[side*.59,.25,.32],[side*.57,.37,.74],[side*.49,.46,1.06],[side*.325,.47,1.44]],.031);
+    boat.pipe('#f8fbfc',[[side*.588,.29,.4],[side*.566,.401,.74],[side*.49,.495,1.06]],.009);
+    for(let i=0;i<4;i++)
+      boat.box(rubber,[side*(.43-.025*i),.526+.012*i,.78+.064*i],[.065,.024,.034],[.05,0,side*-.45]);
+  }
   // Keep the lenses in the same draw as the painted hull. Only the
   // playable craft receives an emission mask, never the replay ghost.
   const firstLens=boat.pieces.length;
@@ -94,10 +104,19 @@ export function manta(paint: string, playable=false) {
     boat.pipe('#d5f7ff',[[.39*s,.48,1.28],[.465*s,.47,1.13],[.519*s,.43,.95]],.019);
     boat.box('#ff3926',[.35*s,.19,-1.596],[.19,.052,.025]);
   }
-  if(playable)boat.pieces.forEach((g,i)=>{
+  boat.pieces.forEach((g,i)=>{
     const mask=new Uint8Array(g.attributes.position.count);
     if(i>=firstLens)mask.fill(1);
-    g.setAttribute('lens',new THREE.BufferAttribute(mask,1));
+    if(playable)g.setAttribute('lens',new THREE.BufferAttribute(mask,1));
+    const color=g.attributes.color;
+    const trim=color.getX(0)>.48 && color.getY(0)>.48;
+    const rubberPart=color.getX(0)<.06 && color.getZ(0)<.065;
+    const finish=new Uint8Array(color.count*2);
+    for(let j=0;j<finish.length;j+=2){
+      finish[j]=trim?70:rubberPart?210:65;
+      finish[j+1]=trim?188:rubberPart?4:56;
+    }
+    g.setAttribute('finish',new THREE.BufferAttribute(finish,2,true));
   });
   return boat.finish();
 }

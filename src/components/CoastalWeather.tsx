@@ -1,3 +1,4 @@
+import { liveUniforms } from '../game/liveUniforms';
 import { aimSkiLamp } from '../game/marineLighting';
 import { nightGlow, driving, headlights } from '../game/actorLighting';
 import { useFrame } from '@react-three/fiber';
@@ -119,7 +120,7 @@ function CoastalAir(){
   });
   return <points ref={cloud} frustumCulled={false} renderOrder={8}>
     <bufferGeometry><bufferAttribute attach="attributes-position" args={[field.positions,3]}/></bufferGeometry>
-    <shaderMaterial transparent depthWrite={false} blending={THREE.AdditiveBlending} uniforms={field.uniforms}
+    <shaderMaterial transparent depthWrite={false} blending={THREE.AdditiveBlending} onUpdate={liveUniforms(field.uniforms)}
       vertexShader={`
         uniform float time,night,fade,scale;
         varying vec4 dust;
@@ -191,7 +192,7 @@ export function CoastalWeather() {
     <bufferGeometry>
       <bufferAttribute attach="attributes-position" args={[rain.positions, 3]} />
     </bufferGeometry>
-    <shaderMaterial transparent depthWrite={false} uniforms={rain.uniforms}
+    <shaderMaterial transparent depthWrite={false} onUpdate={liveUniforms(rain.uniforms)}
       vertexShader={`
         uniform float uTime, uStrength, uTide;
         varying float vAlpha;

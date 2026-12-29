@@ -3040,3 +3040,60 @@ test('pedestrian soles follow the rendered crossing without moving vehicle physi
   }
   assert.equal(pedestrianSurface(47,214),getTravelHeight(47,214));
 });
+
+test('Manta rider plants both boots on tread through bank, pitch and landing compression',async()=>{
+  const {createHumanoidRig,humanoidYaw,animateHumanoid,plantSkiFeet}=await import('../src/game/humanoid.ts');
+  const {holdBars}=await import('../src/game/grip.ts');
+  const model=await loadWristAvatar();
+  model.rotation.y=humanoidYaw(model);
+  model.scale.setScalar(1.72);
+  const rig=createHumanoidRig(new Group().add(model),model);
+  const boat=new Group(),seat=new Group().add(rig.wrapper);
+  boat.position.set(182,.65,496);
+  boat.add(seat);
+  seat.position.set(0,.022,-.27);
+  assert.equal(rig.legs.length,2);
+  for(const bank of [-.42,0,.42])for(const lift of [0,.077,-.06]){
+    boat.rotation.set(.24,1.31,bank,'YXZ');
+    animateHumanoid(rig,{time:1,dt:1/60,speed:36,phase:0,lateral:bank,ridePose:'JET_SKI'});
+    rig.wrapper.position.y+=lift;
+    plantSkiFeet(rig,boat);
+    holdBars(rig,boat);
+    for(const leg of rig.legs){
+      const point=joint=>boat.worldToLocal(joint.bone.getWorldPosition(new Vector3()));
+      const ankle=point(leg.ankle),knee=point(leg.knee);
+      assert.ok(Math.abs(Math.abs(ankle.x)-.415)<.001);
+      assert.ok(Math.abs(ankle.z+.17)<.001);
+      assert.ok(ankle.y>=.364 && ankle.y<=.436);
+      assert.ok(knee.z>ankle.z && Math.abs(knee.x)>.22);
+      assert.ok(Math.abs(ankle.distanceTo(knee)-leg.lowerLength)<1e-5);
+      assert.ok(Math.abs(knee.distanceTo(point(leg.hip))-leg.upperLength)<1e-5);
+    }
+  }
+});
+
+test('positive roll raises the starboard rail to meet the sampled water',async()=>{
+  const {sampleHullBuoyancy,getWaveHeight}=await import('../src/game/worldMath.ts');
+  for(const yaw of [0,.7,2,3.1,5])for(const time of [0,.5,3,9,14]){
+    const {roll}=sampleHullBuoyancy(178,495,yaw,1.45,.5,time);
+    const h=side=>getWaveHeight(178+side*.5*Math.cos(yaw),495-side*.5*Math.sin(yaw),time);
+    assert.ok(Math.abs(Math.tan(roll)-(h(1)-h(-1)))<1e-6);
+  }
+});
+
+test('ocean and atmosphere retain their live scalar uniforms after a material update',async()=>{
+  const {ShaderMaterial}=await import('three');
+  const {liveUniforms}=await import('../src/game/liveUniforms.ts');
+  const source={uTime:{value:0},uStrength:{value:0}};
+  const material=new ShaderMaterial();
+  const bind=liveUniforms(source);
+  for(const time of [1.2,19.37,46]){
+    material.uniforms={uTime:{...source.uTime}};
+    bind(material);
+    source.uTime.value=time;
+    source.uStrength.value=.75;
+    assert.equal(material.uniforms.uTime.value,time);
+    assert.equal(material.uniforms.uStrength.value,.75);
+  }
+  material.dispose();
+});

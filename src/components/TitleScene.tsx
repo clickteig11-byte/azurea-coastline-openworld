@@ -1,3 +1,4 @@
+import { liveUniforms } from '../game/liveUniforms';
 import { useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -19,7 +20,7 @@ function Backdrop() {
   });
   return <mesh frustumCulled={false} renderOrder={-100}>
     <planeGeometry args={[2, 2]} />
-    <shaderMaterial depthWrite={false} depthTest={false} uniforms={uniforms}
+    <shaderMaterial depthWrite={false} depthTest={false} onUpdate={liveUniforms(uniforms)}
       vertexShader="varying vec2 uv0; void main(){uv0=uv; gl_Position=vec4(position.xy,1.,1.);}"
       fragmentShader={harborFragment} />
   </mesh>;

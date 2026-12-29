@@ -1,3 +1,4 @@
+import { liveUniforms } from '../game/liveUniforms';
 import { landmarkInstances } from './landmarkInstances';
 import React, { useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
@@ -1875,7 +1876,7 @@ export function VegasLandmarks() {
           <shaderMaterial
             vertexShader={beamVertexShader}
             fragmentShader={beamFragmentShader}
-            uniforms={beamUniforms}
+            onUpdate={liveUniforms(beamUniforms)}
             transparent
             depthWrite={false}
             blending={THREE.AdditiveBlending}
@@ -1902,7 +1903,7 @@ export function VegasLandmarks() {
           <shaderMaterial
             vertexShader={sphereVertexShader}
             fragmentShader={sphereFragmentShader}
-            uniforms={sphereUniforms}
+            onUpdate={liveUniforms(sphereUniforms)}
           />
         </mesh>
       </group>
