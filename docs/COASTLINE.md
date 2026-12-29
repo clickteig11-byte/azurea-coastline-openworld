@@ -231,3 +231,8 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 - Compare work/film/mantaA with mantaE using manta.json. RideSide, RideTurn and RideBack follow the hull. Verify uTime against the simulation after rendering. Keep liveUniforms on animated ShaderMaterial instances so numeric updates reach the renderer.
 - The Manta solver targets the tops of the tread ribs. Boot clearance, bank and landing compression are tested with Chloe. Check other body types and the translucent replay rider next. The replay still uses its original pose.
 - Test both ramps on hardware. In particular inspect frame pacing in rain, wet deck reflections, and the height of the spray at speed. Run the mute check against elapsed audio time when the software renderer is under load.
+
+### Bay Sprint replay contacts
+- Compare work/film/rivalA and rivalC. RideSide, RideTurn and RideBack use a scripted ghost offset (+5 m X, +2 m Z) and a hull-relative camera. Pace uses the course recorder and chase camera. Check cold asset loading separately. The replay hull can appear before the visitor model loads.
+- Live and replay riders share poseSkiRider. The shorter visitor sits 7 cm farther forward. Keep both wrist and ankle assertions when tuning. The replay track does not store landing forces.
+- Sprint gates now answer centered hits with a rising ping up to streak five. Check on phone speakers and test the next avatar on both ramps. The contour shader depends on Three's normal fragment output, so inspect it after Three upgrades.

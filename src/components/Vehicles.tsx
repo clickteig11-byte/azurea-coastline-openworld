@@ -4,7 +4,7 @@ import { EnginePlume } from './EnginePlume';
 import { createFleetDamage, serviceOrigin, serviceVehicle } from '../game/service';
 import { newMagazines, consumeRound, drawPose, equip, reloadPose, reloadProgress, startReload, tickMagazine, visibleSlot } from '../game/magazine';
 import { fitRodArm, fitViewArm, makeGlove, makeSleeve, viewDrop } from '../game/viewHands';
-import { fishingGrip, holdRod, holdGun, moveCarbineMagazine, holdBars, holdPick } from '../game/grip';
+import { fishingGrip, holdRod, holdGun, moveCarbineMagazine, holdPick } from '../game/grip';
 import { trafficContact } from '../game/vehicleContact';
 import { registerBodywork } from '../game/bodywork';
 import { electricVehicle, fleet, dentPanel, restorePanels } from '../game/electricFleet';
@@ -35,7 +35,8 @@ import { crossesRaceGate } from '../game/grandPrix';
 import { soundEngine } from '../game/soundEngine';
 import { createCarShadow, createShadowTexture, createLimestonePBR, createSkyscraperPBR } from './Textures';
 import { REPAIR_BAY_COORDS } from './World';
-import { plantSkiFeet, animateHumanoid, humanoidYaw, createHumanoidRig, retargetMixamoClips, strideDistance, type HumanoidRig, type RigPosture } from '../game/humanoid';
+import { poseSkiRider, MANTA_SEAT_Z } from '../game/skiRider';
+import { animateHumanoid, humanoidYaw, createHumanoidRig, retargetMixamoClips, strideDistance, type HumanoidRig, type RigPosture } from '../game/humanoid';
 import { computeChassisWeightTransfer, computeFootWishVelocity, rearSlip, shoreReturn, steeringPolarity, surfaceStep, suspensionStep } from '../game/motion';
 import { injureBot, injurePlayer } from '../game/combat';
 import { blastWorld, damageWorld, emitEnvironment, traceGround, traceWorld, type WorldHit } from '../game/worldDamage';
@@ -3345,16 +3346,11 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         const rider = playerRef.current;
         rider.visible = true;
         rider.quaternion.copy(boatRef.current.quaternion);
-        rider.position.set(0, isSki ? .022 : activeBoatIdxRef.current===8 ? .75 : .3, isSki ? -.27 : -.38).applyQuaternion(rider.quaternion).add(simState.boatPos);
+        rider.position.set(0, isSki ? .022 : activeBoatIdxRef.current===8 ? .75 : .3, isSki ? MANTA_SEAT_Z : -.38).applyQuaternion(rider.quaternion).add(simState.boatPos);
         const rig = [rpmRigRef.current, michelleRigRef.current, soldierRigRef.current, ...coastalRigs.current.values()]
           .find(character => character?.wrapper.visible);
-        if (rig) animateHumanoid(rig, { dt, time: t, phase: 0, speed: isSki ? simState.boatSpeed : 0, lateral: isSki ? boatRef.current.rotation.z : 0, ridePose: 'JET_SKI' });
-        if(isSki && rig){
-          // Rise off the saddle at speed. Absorb touchdown through knees and elbows.
-          rig.wrapper.position.y+=.077*THREE.MathUtils.smoothstep(Math.abs(simState.boatSpeed),4,28)-.06*skiImpact.current;
-          plantSkiFeet(rig,boatRef.current);
-          holdBars(rig,boatRef.current);
-        }
+        if (rig && isSki) poseSkiRider(rig,boatRef.current,dt,t,simState.boatSpeed,boatRef.current.rotation.z,skiImpact.current);
+        else if (rig) animateHumanoid(rig, { dt, time: t, phase: 0, speed: 0, lateral: 0, ridePose: 'JET_SKI' });
       }
     }
     // Spin propellers / submarine thrusters across all 6 Boat Fleet rigs

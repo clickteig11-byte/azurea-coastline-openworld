@@ -2328,11 +2328,11 @@ test('downtown and marina imports face local +Z and keep relaxed wrists near the
   }
 });
 
-async function loadWristAvatar() {
+async function loadWristAvatar(asset='characters/chloe-reed-v31-base.glb') {
   const { readFile } = await import('node:fs/promises');
   const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
   // Strip image references from the JSON chunk for headless loading. Preserve binary offsets.
-  const bytes = await readFile(new URL('../public/models/characters/chloe-reed-v31-base.glb', import.meta.url));
+  const bytes = await readFile(new URL('../public/models/'+asset, import.meta.url));
   const size = bytes.readUInt32LE(12);
   const data = JSON.parse(bytes.toString('utf8', 20, 20 + size));
   for (const mesh of data.meshes) for (const part of mesh.primitives) delete part.material;
@@ -3041,24 +3041,26 @@ test('pedestrian soles follow the rendered crossing without moving vehicle physi
   assert.equal(pedestrianSurface(47,214),getTravelHeight(47,214));
 });
 
-test('Manta rider plants both boots on tread through bank, pitch and landing compression',async()=>{
-  const {createHumanoidRig,humanoidYaw,animateHumanoid,plantSkiFeet}=await import('../src/game/humanoid.ts');
-  const {holdBars}=await import('../src/game/grip.ts');
-  const model=await loadWristAvatar();
+for (const replay of [false,true])
+test((replay?'Replay':'Manta')+' rider plants both boots on tread through bank, pitch and landing compression',async()=>{
+  const {createHumanoidRig,humanoidYaw}=await import('../src/game/humanoid.ts');
+  const {poseSkiRider,MANTA_SEAT_Z,REPLAY_SEAT_Z}=await import('../src/game/skiRider.ts');
+  const model=await loadWristAvatar(replay?"human_tourist.glb":undefined);
   model.rotation.y=humanoidYaw(model);
-  model.scale.setScalar(1.72);
+  if(!replay) model.scale.setScalar(1.72);
   const rig=createHumanoidRig(new Group().add(model),model);
   const boat=new Group(),seat=new Group().add(rig.wrapper);
   boat.position.set(182,.65,496);
   boat.add(seat);
-  seat.position.set(0,.022,-.27);
+  seat.position.set(0,.022,replay?REPLAY_SEAT_Z:MANTA_SEAT_Z);
   assert.equal(rig.legs.length,2);
-  for(const bank of [-.42,0,.42])for(const lift of [0,.077,-.06]){
+  for(const bank of [-.42,0,.42])for(const [speed,impact] of [[0,0],[36,0],[0,1]]){
     boat.rotation.set(.24,1.31,bank,'YXZ');
-    animateHumanoid(rig,{time:1,dt:1/60,speed:36,phase:0,lateral:bank,ridePose:'JET_SKI'});
-    rig.wrapper.position.y+=lift;
-    plantSkiFeet(rig,boat);
-    holdBars(rig,boat);
+    poseSkiRider(rig,boat,1/60,1,speed,bank,impact);
+    for(const [side,sign] of [['Left',1],['Right',-1]]){
+      const wrist=boat.worldToLocal(rig.joints[side+'Hand'].bone.getWorldPosition(new Vector3()));
+      assert.ok(wrist.distanceTo(new Vector3(sign*.327,1.03,.308))<.001);
+    }
     for(const leg of rig.legs){
       const point=joint=>boat.worldToLocal(joint.bone.getWorldPosition(new Vector3()));
       const ankle=point(leg.ankle),knee=point(leg.knee);
@@ -3096,4 +3098,26 @@ test('ocean and atmosphere retain their live scalar uniforms after a material up
     assert.equal(material.uniforms.uStrength.value,.75);
   }
   material.dispose();
+});
+
+test('Bay Sprint adds a rising, capped answer only for centered gates', async () => {
+  const {soundEngine}=await import('../src/game/soundEngine.ts');
+  const notes=[];
+  const synth=Object.create(soundEngine);
+  synth.ensureContext=()=>({});
+  synth.tone=(_,frequency,type,delay)=>notes.push({frequency,delay});
+  let previous=0;
+  for(const streak of [0,1,2,3,4,5,6,0]){
+    notes.length=0;
+    synth.playSprintGate(streak);
+    assert.equal(notes.length,streak?2:1);
+    if(streak){
+      assert.ok(notes[1].delay>notes[0].delay);
+      assert.ok(streak<=5?notes[1].frequency>previous:notes[1].frequency===previous);
+      previous=notes[1].frequency;
+    }
+  }
+  synth.ensureContext=()=>null;
+  synth.playSprintGate(1);
+  assert.equal(notes.length,1);
 });

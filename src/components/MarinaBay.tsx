@@ -1,3 +1,4 @@
+import { poseSkiRider, REPLAY_SEAT_Z } from '../game/skiRider';
 import { dressResident } from '../game/wardrobe';
 import { nightGlow } from '../game/actorLighting';
 import { GroundShade } from './AvenueShelter';
@@ -425,11 +426,22 @@ function racePanel() {
 }
 
 // Reuse the dock visitor's skeleton, with an independent pose and material.
-function ReplayRider({motion}:{motion:{speed:number;bank:number;opacity:number}}) {
+function ReplayRider({motion,hull}:{hull:React.RefObject<THREE.Group | null>;motion:{speed:number;bank:number;opacity:number}}) {
   const {scene} = useGLTF('/models/human_tourist.glb',false);
   const {rig,material} = useMemo(()=>{
     const body = clone(scene);
-    const material = new THREE.MeshBasicMaterial({color:'#65f9e8',transparent:true,depthWrite:false,toneMapped:false});
+    // View-space contours follow the skinned normals, even when the
+    // rider is backlit against the sky. No second silhouette pass.
+    const material = new THREE.MeshNormalMaterial({transparent:true,depthWrite:false,toneMapped:false});
+    material.onBeforeCompile = shader => {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        'gl_FragColor = vec4( normalize( normal ) * 0.5 + 0.5, diffuseColor.a );',
+        `float rim = pow(1.0 - clamp(abs(normal.z),0.0,1.0), 2.0);
+         float light = smoothstep(-.55,.95,dot(normal,vec3(-.48,.8,.36)));
+         vec3 tint = mix(vec3(.018,.106,.20),vec3(.15,.89,.83),light);
+         gl_FragColor = vec4(mix(tint,vec3(.81,1.,1.),rim),diffuseColor.a);
+         #include <colorspace_fragment>`);
+    };
     body.traverse(node=>{
       if (node instanceof THREE.Mesh) {
         node.material = material;
@@ -443,12 +455,11 @@ function ReplayRider({motion}:{motion:{speed:number;bank:number;opacity:number}}
   },[scene]);
   useEffect(()=>()=>material.dispose(),[material]);
   useFrame(({clock},dt)=>{
-    if (!motion.opacity) return;
-    material.opacity = motion.opacity*.64;
-    animateHumanoid(rig,{dt,time:clock.elapsedTime,phase:0,speed:motion.speed,
-      lateral:motion.bank,ridePose:'JET_SKI'});
+    if (!motion.opacity || !hull.current) return;
+    material.opacity = motion.opacity*.86;
+    poseSkiRider(rig,hull.current,dt,clock.elapsedTime,motion.speed,motion.bank);
   });
-  return <group position={[0,.022,-.27]}><primitive object={rig.wrapper}/></group>;
+  return <group position={[0,.022,REPLAY_SEAT_Z]}><primitive object={rig.wrapper}/></group>;
 }
 
 // Display only. The ghost never joins collision, reward or wake simulation.
@@ -517,7 +528,7 @@ function PersonalBest() {
       <mesh geometry={geometry} renderOrder={2}>
         <meshBasicMaterial ref={paint} vertexColors transparent depthWrite={false} toneMapped={false}/>
       </mesh>
-      {loaded && <Suspense fallback={null}><ReplayRider motion={motion}/></Suspense>}
+      {loaded && <Suspense fallback={null}><ReplayRider motion={motion} hull={hull}/></Suspense>}
     </group>
     <sprite position={[0,2.45,0]} scale={[3.6,1.05,1]} renderOrder={3}>
       <spriteMaterial ref={label} map={badge} transparent toneMapped={false} depthWrite={false}/>

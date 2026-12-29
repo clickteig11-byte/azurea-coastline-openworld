@@ -224,7 +224,7 @@ export function stepBaySprint(dt: number) {
   const {x,y,z} = simState.boatPos;
   const lift = simState.boatOnRamp || simState.boatAirVelocity !== 0 ? y - simState.tideOffset : 0;
   const result = baySprint.step(x,z,dt,lift,simState.boatYaw);
-  if (result === 'gate') soundEngine.playChipPickup(false);
+  if (result === 'gate') soundEngine.playSprintGate(baySprint.streak);
   else if (result) {
     const record = result === 'record';
     const perfect=baySprint.bestStreak===course.length-1;

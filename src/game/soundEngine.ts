@@ -228,6 +228,18 @@ class SoundEngine {
     [330, 440, 659.25].forEach((f, i) => this.tone(ctx, f, 'sine', i * 0.07, 0.3, 0.09));
   }
 
+  // The start and wide passes get one short ping. Center hits add a
+  // brighter answer that rises with the streak, below the finish fanfare.
+  public playSprintGate(streak: number): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    this.tone(ctx, 659.25, 'sine', 0, .16, .075);
+    if (streak > 0) {
+      const notes = [830.61, 987.77, 1108.73, 1318.5, 1661.22];
+      this.tone(ctx, notes[Math.min(streak, notes.length)-1], 'sine', .072, .23, .082);
+    }
+  }
+
   public playChipPickup(isAerial = false): void {
     const ctx = this.ensureContext();
     if (!ctx) return;
