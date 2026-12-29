@@ -2985,3 +2985,58 @@ test('nearby pedestrian feet sample both ankles and fade out at the distant rig'
     for(const leg of rig.legs)assert.ok(Math.abs(leg.knee.bone.quaternion.length()-1)<1e-5);
   }
 });
+
+test('heel contacts alternate at walking and sprint speeds without firing against walls',async()=>{
+  const {strideLength,heelStrike}=await import('../src/game/footContact.ts');
+  for(const speed of [0,1.6,5,9.6]){
+    const counts=[];
+    for(const hz of [20,30,60,120]){
+      let phase=0,last=0,count=0;
+      for(let i=0;i<10*hz;i++){
+        const next=(phase+speed/hz/strideLength(speed)*Math.PI*2)%(Math.PI*2);
+        const foot=heelStrike(phase,next);
+        if(foot){assert.notEqual(foot,last);last=foot;count++;}
+        phase=next;
+      }
+      counts.push(count);
+    }
+    assert.ok(Math.max(...counts)-Math.min(...counts)<=1);
+    assert.ok(speed ? counts[0]>=20 && counts[0]<=43 : counts[0]===0);
+  }
+});
+
+test('paired shoe shadows stay in actor space and fade independently during lift',async()=>{
+  const {FootContact}=await import('../src/game/footContact.ts');
+  const {createHumanoidRig}=await import('../src/game/humanoid.ts');
+  const rig=buildFullRig(createHumanoidRig,true);
+  const root=new Group();
+  root.position.set(18,3.4,10.25);
+  root.rotation.y=Math.PI/2;
+  root.add(rig.wrapper);
+  const geo=new FootContact();
+  geo.follow(rig,root,.024);
+  assert.equal(geo.drawRange.count,18);
+  const pos=geo.attributes.position, color=geo.attributes.color;
+  assert.ok(Math.abs((pos.getX(4)+pos.getX(5))/2-rig.legs[0].home.x)<1e-5);
+  assert.ok(color.getW(4)>.95);
+  rig.legs[0].ankle.bone.position.y+=.4;
+  geo.follow(rig,root,.024);
+  assert.equal(color.getW(4),0);
+  assert.ok(color.getW(8)>.95);
+  geo.reset();
+  assert.equal(geo.drawRange.count,6);
+});
+
+test('pedestrian soles follow the rendered crossing without moving vehicle physics',async()=>{
+  const {pedestrianSurface,getTravelHeight,getTerrainHeight}=await import('../src/game/worldMath.ts');
+  for(const z of [-120,0,80]){
+    const h=getTerrainHeight(0,z);
+    assert.equal(pedestrianSurface(7,z),h+.086);
+    for(const x of [-18,18]){
+      assert.equal(pedestrianSurface(x,z),h+.09);
+      assert.equal(pedestrianSurface(x,z+13),h+.18);
+      assert.equal(getTravelHeight(x,z),h);
+    }
+  }
+  assert.equal(pedestrianSurface(47,214),getTravelHeight(47,214));
+});

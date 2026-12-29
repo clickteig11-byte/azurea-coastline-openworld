@@ -1,3 +1,4 @@
+import { strideLength } from './footContact';
 import { lightActor } from './actorLighting';
 import { relaxPalm } from './palm';
 import * as THREE from 'three';
@@ -403,7 +404,7 @@ const ankleRotation = new THREE.Quaternion();
 const localPitchAxis = new THREE.Vector3(1, 0, 0);
 
 export function strideDistance(speed: number) {
-  return THREE.MathUtils.lerp(1.04, 2.58, THREE.MathUtils.smoothstep(speed, 2.5, 6.8));
+  return strideLength(speed);
 }
 
 function pointBone(bone: THREE.Bone, child: THREE.Bone, toward: THREE.Vector3, weight: number) {
@@ -422,7 +423,8 @@ function groundLegs(rig: HumanoidRig, ground: GroundMotion, phase: number, speed
   rig.wrapper.updateWorldMatrix(true, true);
   rig.wrapper.getWorldQuaternion(orientation);
   rig.wrapper.getWorldPosition(rigOrigin);
-  const stanceDuration = THREE.MathUtils.lerp(0.66, 0.47, run);
+  // Shorten ground contact during a sprint so a planted leg stays in reach.
+  const stanceDuration = Math.min(THREE.MathUtils.lerp(.66,.47,run),1.02/strideDistance(speed));
   const distance = strideDistance(speed) * stanceDuration * rig.gait;
   for (const [index, leg] of rig.legs.entries()) {
     const cycle = THREE.MathUtils.euclideanModulo(phase / (Math.PI * 2) + index * 0.5, 1);

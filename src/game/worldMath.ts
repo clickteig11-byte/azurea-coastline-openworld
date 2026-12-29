@@ -713,3 +713,17 @@ export function isConstructionClosed(x: number, z: number): boolean {
 export function isWaterAt(x: number, z: number, tideOffset = 0): boolean {
   return getTerrainHeight(x, z) < tideOffset;
 }
+
+// Match VegasStripDetails' road overlays without offsetting vehicle suspension
+// or stacking a road offset on top of a raised walkway.
+export function pedestrianSurface(x:number,z:number,feetY=Infinity){
+  const deck=getTravelHeight(x,z,feetY);
+  const lateral=Math.abs(x);
+  if(lateral>21.72 || z< -170 || z>170)return deck;
+  const centre=z< -60 ? -120 : z<40 ? 0 : 80;
+  const distance=Math.abs(z-centre);
+  if(lateral<=16)return Math.max(deck,getTerrainHeight(0,0)+(distance<=12?.086:.068));
+  const half=centre===0 ? 11 : 10;
+  if(distance>half+4.2)return deck;
+  return Math.max(deck,getTerrainHeight(0,centre)+(distance<half?.09:.18));
+}

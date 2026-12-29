@@ -221,3 +221,8 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 - The original 100 BPM Web Audio cue wraps after 38.4 s. Music volume is independent of effects. Check the transition on foot, at speed, in VOLT and near the piano. Probe mute during an active note and after returning from a background tab. The gain envelope must start at zero to prevent a transient on the first render block.
 - Compare work/film/localsC and soundTown at Quay, Pier and Wave. Close pedestrians use the player leg solver, fading between 6 and 10 m. Profile crowds on hardware and inspect steep curbs, rapid turns and stair descents next.
 - The city lawn and meadow use a warmer grass palette, softer grain and lower grazing sheen. Inspect sunset and rain before adjusting saturation further.
+
+### Foot contacts
+- Compare work/film/solesA and solesC with soles.json and shortSoles.json at Midtown and North Quay. The two sole patches share the body shadow mesh. The street height correction applies to pedestrians only.
+- Player step audio follows half-cycle crossings. At 9.6 m/s the cadence is about 4.24 steps/s. Verify reversing and stair descents on hardware. The contact plane still approximates both feet with one surface height on steps.
+- Keep the stance distance bounded when adjusting stride length. Inspect the last few metres before the next sidewalk section at the north bridge.

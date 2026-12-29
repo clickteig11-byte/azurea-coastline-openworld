@@ -320,7 +320,12 @@ class SoundEngine {
     if (kind === 'firework') this.tone(ctx, 48 + intensity * 4, 'sine', 0, 0.46, 0.16);
   }
 
-  public playSurface(kind: 'water' | 'landing' | 'step', energy: number): void {
+  public footstep(foot:number,speed:number){
+    const effort=Math.min(1,speed/9.6);
+    this.playSurface('step',.31+.55*effort,foot);
+  }
+
+  public playSurface(kind: 'water' | 'landing' | 'step', energy: number, foot=0): void {
     const ctx = this.ensureContext();
     if (!ctx) return;
     try {
@@ -333,15 +338,37 @@ class SoundEngine {
       const filter = ctx.createBiquadFilter();
       const volume = ctx.createGain();
       const now = ctx.currentTime;
-      const duration = kind === 'water' ? 0.24 : kind === 'landing' ? 0.19 : 0.105;
+      const duration = kind === 'water' ? 0.24 : kind === 'landing' ? 0.19 : 0.135;
+      const output=foot ? ctx.createStereoPanner() : null;
+      if(output){
+        output.pan.value=foot*.16;
+        output.connect(this.master!);
+        // A short heel impact followed by a softer scrape as the foot settles.
+        const heel=ctx.createOscillator(),body=ctx.createGain();
+        heel.frequency.setValueAtTime(132+foot*5+Math.random()*7,now);
+        heel.frequency.exponentialRampToValueAtTime(59,now+.074);
+        body.gain.value=0;
+        body.gain.setValueAtTime(0,now);
+        body.gain.linearRampToValueAtTime(energy*.058,now+.006);
+        body.gain.exponentialRampToValueAtTime(.00001,now+.12);
+        heel.connect(body).connect(output);
+        heel.start(now);
+        heel.stop(now+.125);
+      }
       source.buffer = this.waveNoise;
       source.playbackRate.value=.92+Math.random()*.16;
       filter.type = 'lowpass';
       filter.frequency.setValueAtTime(kind === 'water' ? 1700 : kind === 'landing' ? 530 : 820, now);
       filter.frequency.exponentialRampToValueAtTime(kind === 'water' ? 470 : 115, now + duration);
-      volume.gain.setValueAtTime(Math.max(0.002, Math.min(0.19, energy * (kind === 'step' ? 0.024 : 0.11))), now);
+      volume.gain.value=0;
+      volume.gain.setValueAtTime(0,now);
+      volume.gain.linearRampToValueAtTime(Math.max(.002,Math.min(.19,energy*(kind==='step'?.09:.11))),now+.004);
+      if(foot){
+        volume.gain.exponentialRampToValueAtTime(energy*.012,now+.03);
+        volume.gain.linearRampToValueAtTime(energy*.049,now+.052);
+      }
       volume.gain.exponentialRampToValueAtTime(0.001, now + duration);
-      source.connect(filter).connect(volume).connect(this.master!);
+      source.connect(filter).connect(volume).connect(output??this.master!);
       source.start(now,Math.random()*.15);
       source.stop(now + duration);
       if (kind === 'landing') this.tone(ctx, 58, 'sine', 0, 0.16, Math.min(0.16, energy * 0.095));

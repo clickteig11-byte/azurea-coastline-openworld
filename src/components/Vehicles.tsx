@@ -1,3 +1,4 @@
+import { FootContact, heelStrike } from '../game/footContact';
 import { createVortices } from '../game/airflow';
 import { EnginePlume } from './EnginePlume';
 import { createFleetDamage, serviceOrigin, serviceVehicle } from '../game/service';
@@ -23,7 +24,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { simState, GameHudSnapshot, WEAPON_SPECS, COASTAL_CHARACTERS, requestGamePointerLock, type AircraftDamageStage, type CoastalCharacter, type CharacterCustomization } from '../game/store';
-import { getTerrainHeight, getTravelHeight, getWaveHeight, marineRampHeight, skiDeckPitch, sampleHullBuoyancy, isConstructionClosed, islandTwoRadius, CONSTRUCTION_ISLAND, LANDMARKS, RouletteOutcome, AMUSEMENT_PARK_RIDES, sampleAmusementRidePose, type AmusementRideId } from '../game/worldMath';
+import { getTerrainHeight, getTravelHeight, pedestrianSurface, getWaveHeight, marineRampHeight, skiDeckPitch, sampleHullBuoyancy, isConstructionClosed, islandTwoRadius, CONSTRUCTION_ISLAND, LANDMARKS, RouletteOutcome, AMUSEMENT_PARK_RIDES, sampleAmusementRidePose, type AmusementRideId } from '../game/worldMath';
 import {
   closeScope, coastalBurst, coastalNow, coastalPrompt, collectNearbyRelic,
   driveThroughTurboPad, flyThroughHoop, hydroBoost, stepZipline, strikeDuck, stepBaySprint,
@@ -461,6 +462,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
   const { gl } = useThree();
   const carShadow=useMemo(createCarShadow,[]);
   useEffect(()=>()=>carShadow.dispose(),[carShadow]);
+  const soles=useMemo(()=>new FootContact(),[]);
   const shadowTex = useMemo(() => createShadowTexture(), []);
   const canopyDetailTex = useMemo(() => createLimestonePBR(), []);
   const swimWaterTex = useMemo(() => createSwimWaterTextures(), []);
@@ -591,7 +593,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
   const cameraOrbit = useRef({ yaw: 0, pitch: 0 });
   const footMotion = useRef({
     phase: 0, landing: 0, airborne: false, jumpHeld: false, speed: 0, directionX: 0, directionZ: 1,
-    swim: false, swimEntry: 0, swimFreestyle: 0, splash: 0, stepTime: 0, coyote: 0, jumpBuffer: 0, airtime: 0,
+    swim: false, swimEntry: 0, swimFreestyle: 0, splash: 0, coyote: 0, jumpBuffer: 0, airtime: 0,
   });
   const rearTracks = useRef([new THREE.Vector3(), new THREE.Vector3()]);
   const suspension = useRef({ lateral: 0, driftHeld: false, driftCharge: 0, tireEffectAt: 0,
@@ -1882,7 +1884,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
   }, []);
 
   const walkingSurface = (pos: THREE.Vector3, step = 0.38, probeY = pos.y) => {
-    const deck = getTravelHeight(pos.x, pos.z, probeY);
+    const deck = pos===simState.playerPos ? pedestrianSurface(pos.x,pos.z,probeY) : getTravelHeight(pos.x,pos.z,probeY);
     const start = new THREE.Vector3(pos.x, pos.y + step, pos.z);
     const hit = traceWorld(start, DOWN, step + 2, 0, (surface) => surface.normal.y > 0.7 && surface.section?.solid !== false);
     return hit && hit.section?.solid !== false && hit.normal.y > 0.7 && hit.point.y >= deck ? hit.point.y : deck;
@@ -2149,6 +2151,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
     const hanging = simState.mode === 'FOOT' && Boolean(simState.coastal.zipline);
     const scoped = simState.coastal.scope;
     const prizeBoost = coastalPlay && now < simState.coastal.speedUntil;
+    let visualClearance = 0;
     let speedKmh = 0;
     let activePos = simState.playerPos;
     let activeYaw = simState.playerYaw;
@@ -2177,6 +2180,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       const aim = !isCustomizerOpen && !hanging && !scoped && !simState.activeRide && (simState.cameraView === 1 || aiming.ads || construction.pickaxe || construction.active || simState.reloadLeft > 0 || simState.firingTimer > 0 ||
         simState.gameMode === 'BATTLE_ROYALE' && !simState.gliding && !simState.parachuting);
       const motion = footMotion.current;
+      let stepWater:number|undefined;
       const velocity = simState.playerVel;
       const verticalBefore = velocity.y;
       let groundY = walkingSurface(player) + 0.08;
@@ -2393,14 +2397,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
               }
             }
           }
-          motion.stepTime -= dt;
-          if (hasInput && contact && motion.stepTime <= 0) {
-            motion.stepTime = boost ? 0.28 : 0.42;
-            if (waterDrag > 0.17) {
-              emitEnvironment('water', player.clone().setY(wave), 0.22, velocity.x, velocity.z);
-              soundEngine.playSurface('water', 0.28);
-            } else soundEngine.playSurface('step', boost ? 0.52 : 0.30);
-          }
+          if(contact && waterDrag>.17)stepWater=wave;
         }
 
         speedKmh = Math.round(Math.hypot(velocity.x, velocity.z) * 3.6 + (simState.gliding ? 50 : 0));
@@ -2425,17 +2422,28 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       const movedX = player.x - footStart.current.x;
       const movedZ = player.z - footStart.current.z;
       const travel = Math.hypot(movedX, movedZ);
-      const stepSpeed = !isCustomizerOpen && !hanging && !scoped && !simState.activeRide && groundedNow ? Math.min(8, travel / Math.max(0.001, dt)) : 0;
+      const stepSpeed = !isCustomizerOpen && !hanging && !scoped && !simState.activeRide && cab.state!=='riding' && groundedNow ? Math.min(10, travel / Math.max(0.001, dt)) : 0;
       motion.speed = THREE.MathUtils.damp(motion.speed, stepSpeed, stepSpeed > motion.speed ? 13 : 19, dt);
       if (travel > 0.004 && stepSpeed > 0) {
         const sampleX = (movedX * Math.cos(activeYaw) - movedZ * Math.sin(activeYaw)) / travel;
         const sampleZ = (movedX * Math.sin(activeYaw) + movedZ * Math.cos(activeYaw)) / travel;
         motion.directionX = THREE.MathUtils.damp(motion.directionX, sampleX, 18, dt);
         motion.directionZ = THREE.MathUtils.damp(motion.directionZ, sampleZ, 18, dt);
-        motion.phase = (motion.phase + travel / strideDistance(motion.speed) * Math.PI * 2) % (Math.PI * 2);
+        const before=motion.phase;
+        motion.phase = (before + travel / strideDistance(stepSpeed) * Math.PI * 2) % (Math.PI * 2);
+        const foot=heelStrike(before,motion.phase);
+        if(foot && !isMenuOpen && travel<.8 && verticalBefore>=-3.6){
+          if(stepWater!==undefined){
+            emitEnvironment('water',player.clone().setY(stepWater),.22,velocity.x,velocity.z);
+            soundEngine.playSurface('water',.28);
+          }else soundEngine.footstep(foot,stepSpeed);
+        }
       }
+      // Remove the collision probe clearance from the visible rig only.
+      visualClearance = !motion.swim && !simState.activeRide && !hanging && cab.state!=='riding' ? .078 : 0;
       if (playerRef.current) {
         playerRef.current.position.copy(player);
+        playerRef.current.position.y-=visualClearance;
         playerRef.current.rotation.y = activeYaw;
         playerRef.current.updateWorldMatrix(true, false);
       }
@@ -2458,15 +2466,18 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         ground: !isCustomizerOpen && !simState.activeRide && groundedNow ? {
           x: motion.directionX, z: motion.directionZ,
           heightAt: (x: number, z: number) => {
-            const cover = getTravelHeight(x, z, player.y);
-            return Math.abs(cover + 0.08 - groundY) > 0.24 ? groundY - 0.035 :
-              THREE.MathUtils.clamp(cover + 0.022, groundY - 0.27, groundY + 0.15);
+            const cover = pedestrianSurface(x, z, player.y);
+            return Math.abs(cover + 0.08 - groundY) > 0.24 ? groundY - 0.075 :
+              THREE.MathUtils.clamp(cover + 0.005, groundY - 0.27, groundY + 0.15);
           },
         } : undefined,
       };
       const playerRig = [rpmRigRef.current, michelleRigRef.current, soldierRigRef.current, ...coastalRigs.current.values()]
         .find((rig) => rig?.wrapper.visible);
       if (playerRig) animateHumanoid(playerRig, pose);
+      if(playerRig && playerRef.current && pose.ground && simState.cameraView!==1){
+        soles.follow(playerRig,playerRef.current,groundY-player.y-.058+visualClearance);
+      }else if(soles.drawRange.count>6)soles.reset();
       if (accessoriesRootRef.current) {
         accessoriesRootRef.current.position.y = playerRig?.wrapper.position.y ?? 0;
         accessoriesRootRef.current.position.z = playerRig?.wrapper.position.z ?? 0;
@@ -3094,6 +3105,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       playerRef.current.visible = isStartMenuOpen || cab.state !== 'riding' && simState.mode === 'FOOT' && simState.cameraView !== 1 && !scoped;
       if (!isStartMenuOpen) {
         playerRef.current.position.copy(simState.playerPos);
+        playerRef.current.position.y-=visualClearance;
         playerRef.current.rotation.set(0, simState.playerYaw, 0, 'YXZ');
       }
     }
@@ -3530,6 +3542,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
           accessoriesRootRef.current.rotation.x = 0;
         }
         if (playerShadowRef.current) {
+          if(soles.drawRange.count>6)soles.reset();
           playerShadowRef.current.visible = !state.gl.shadowMap.enabled;
         }
       }
@@ -4046,9 +4059,8 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       {/* CUSTOMIZABLE HIGH-RES HUMAN PLAYER (READY PLAYER ME + MICHELLE VIP + VANGUARD SOLDIER) + 3D ACCESSORIES */}
       <group ref={playerRef}>
         <group ref={worldPick} position={[0.29, 1.19, 0.36]} scale={0.89} visible={false}><Pickaxe /></group>
-        <mesh ref={playerShadowRef} position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <planeGeometry args={[1.16, 1.02]} />
-          <meshBasicMaterial map={shadowTex} transparent opacity={0.55} depthWrite={false} />
+        <mesh ref={playerShadowRef} geometry={soles}>
+          <meshBasicMaterial map={shadowTex} vertexColors transparent polygonOffset polygonOffsetFactor={-1} depthWrite={false} />
         </mesh>
 
         {/* Mounted 3 Customizable Human Archetypes */}

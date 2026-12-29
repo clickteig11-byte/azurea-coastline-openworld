@@ -1,3 +1,4 @@
+import { FootContact } from '../game/footContact';
 import { dressResident, residentLook, ResidentQueue } from '../game/wardrobe';
 import { fitTrafficLens } from '../game/nightLighting';
 import { holdGun } from '../game/grip';
@@ -13,7 +14,7 @@ import { useFrame } from '@react-three/fiber';
 import { GLTFLoader, GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { animateHumanoid, strideDistance, humanoidYaw, createHumanoidRig, retargetMixamoClips, type HumanoidRig, type RigPosture } from '../game/humanoid';
-import { getTerrainHeight, getTravelHeight, getWaveHeight, SURF_VILLAGE } from '../game/worldMath';
+import { getTerrainHeight, getTravelHeight, pedestrianSurface, getWaveHeight, SURF_VILLAGE } from '../game/worldMath';
 import { simState, COASTAL_CHARACTERS } from '../game/store';
 import { pedestrianContact } from '../game/vehicleContact';
 import { injureBot, injurePlayer } from '../game/combat';
@@ -1046,6 +1047,10 @@ export function LivingWorldNPCs() {
   const requests=useMemo(()=>new ResidentQueue(),[]);
   const wasWaving = useRef(false);
   const pedestrians = useMemo(() => createPedestrians(), []);
+  const contacts=useMemo(()=>pedestrians.map(()=>new FootContact()),[pedestrians]);
+  const contactMaterial=useMemo(()=>new THREE.MeshBasicMaterial({
+    map:shadowTex,vertexColors:true,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1
+  }),[shadowTex]);
   const loadCitizen = useRef<((i: number, detail:boolean) => void) | null>(null);
   const nearbyRigs = useRef(new Map<number,HumanoidRig>());
   const distantRigs = useRef(new Map<number,HumanoidRig>());
@@ -1661,8 +1666,7 @@ export function LivingWorldNPCs() {
 
       if (cheering && !escape) p.yaw = watchingFinale ? Math.atan2(-p.x, -827 - p.z) : Math.atan2(threatX - p.x, threatZ - p.z);
       if (!visible) continue;
-      const downtown = Math.abs(p.x) <= 21.6 && Math.abs(p.z) < 170;
-      const groundY = getTravelHeight(p.x, p.z) + (downtown && Math.abs(p.x)<=16 ? .088 : 0);
+      const groundY = pedestrianSurface(p.x,p.z);
       if (selected && !simState.startMenuOpen) civilianTargets.push({
         x: p.x, y: groundY, z: p.z,
         impact(damage, direction, point) {
@@ -1699,11 +1703,13 @@ export function LivingWorldNPCs() {
           ground: plant>0 ? {
             weight:plant, x:lateral, z:strideSide(moveZ,-moveX,torso,dt),
             heightAt:(x,z)=>{
-              const floor=getTravelHeight(x,z,groundY)+ (downtown && Math.abs(x)<=16 ? .088 : 0);
+              const floor=pedestrianSurface(x,z,groundY);
               return Math.abs(floor-groundY)<.22 ? floor : groundY;
             },
           } : undefined,
         });
+        if(plant>0 && citizenGroup)contacts[i].follow(rig,citizenGroup,.024);
+        else if(contacts[i].drawRange.count>6)contacts[i].reset();
         p.animationTime = 0;
       }
     }
@@ -2163,12 +2169,7 @@ export function LivingWorldNPCs() {
             citizenGroupRefs.current[i] = el;
           }}
         >
-          {/* Soft radial ground contact shadow disc */}
-          <mesh
-            geometry={pedShadowGeo}
-            material={pedShadowMat}
-            position={[0, 0.03, 0]}
-          />
+          <mesh geometry={contacts[i]} material={contactMaterial} />
           {/* Cloned Smooth PBR SkinnedMesh Human Mount */}
           <group
             ref={(el) => {
