@@ -251,3 +251,8 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 - Compare work/film/gradeA with gradeC using grade.json. Walk, Town, Center and Dock use the same camera paths. Software rendering and fixed capture resolution do not establish hardware FPS.
 - Layer 28 is for static casters only. Invalidate the depth cache after moving or removing any such geometry. Keep animated people and cars out. Performance mode skips the full-screen compositor.
 - Check real mobile and desktop shadow bias, fast transitions into vehicles, steps and curb edges. Flat limb and chassis projections can cross changes in elevation. Review long shadows on sunset drives and shadow refresh cost during changing weather.
+
+### Pier 01 rental window
+- Compare work/film/pierOneA and pierOneC using pierOne.json (Dock, Service and Dusk). The additional Clerk shot in pierCheck.json looks straight across the counter. Check a cold fast-travel arrival on a throttled connection. Compact residents can still appear before their detailed replacements.
+- The inner counter edge is at z 316.505, top y 2.46. Keep the wrist anchors in counterPose aligned if the shelf moves. Tests cover both imported skeletons and a full 60 Hz greeting. Check extreme torso turns and finger clearance on hardware.
+- Recheck contact shadows along the dock edges in Performance mode. Next focus on continuity of face, costume and gestures during level-of-detail changes.

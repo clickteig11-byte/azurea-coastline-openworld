@@ -1,0 +1,22 @@
+import {MathUtils,Vector3} from 'three';
+import {reach} from './grip';
+import {posePalm} from './palm';
+import type {HumanoidRig} from './humanoid';
+import {KIOSK} from './marina';
+
+const target=new Vector3(),forward=new Vector3(0,0,1),down=new Vector3(0,-1,0);
+
+// Use world-space anchors on the inner lip of the teak counter. Keep the
+// far wrist across the ledge while the right hand lifts for a greeting.
+export function leanOnCounter(rig:HumanoidRig,turn:number,wave:number){
+  for(const side of ['Left','Right'] as const){
+    const wrist=rig.joints[side+'Hand']?.bone;
+    if(!wrist)continue;
+    const sign=side==='Left'?1:-1;
+    const weight=(side==='Right'?1-wave:1)*(1-MathUtils.smoothstep(sign*turn,.27,.85));
+    if(weight<=0)continue;
+    target.set(KIOSK.x-.09+sign*.22,2.501,KIOSK.z+1.84);
+    reach(rig,side,target,weight);
+    posePalm(rig,wrist,forward,down,weight);
+  }
+}

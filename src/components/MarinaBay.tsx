@@ -1,3 +1,5 @@
+import {outfitPier,pierSign} from './PierOutfitter';
+import {leanOnCounter} from '../game/counterPose';
 import {streetCaster} from '../game/streetSun';
 import { poseSkiRider, REPLAY_SEAT_Z } from '../game/skiRider';
 import { dressResident } from '../game/wardrobe';
@@ -13,7 +15,8 @@ import { getTerrainHeight, getWaveHeight, sampleHullBuoyancy } from '../game/wor
 import { registerWorldSection } from '../game/worldDamage';
 import { humanoidYaw, createHumanoidRig, animateHumanoid } from '../game/humanoid';
 import { COASTAL_CHARACTERS, simState } from '../game/store';
-import { createBoardwalkWoodPBR } from './Textures';
+import { FootContact, contactSun } from '../game/footContact';
+import { createShadowTexture, createBoardwalkWoodPBR } from './Textures';
 import { MarinaBatch, MarinaSki, manta } from './MarinaSki';
 import { CoastalPalm } from './BotanicalFoliage';
 
@@ -172,24 +175,12 @@ function fittings() {
       }
     }
   }
+  outfitPier(kit,light);
   return [kit.finish(),light.finish(),atlas] as const;
 }
 
-function Sign({text, sub, position, yaw = 0}: {text:string;sub:string;position:Point;yaw?:number}) {
-  const map = useMemo(()=>{
-    const canvas = document.createElement('canvas');
-    canvas.width=1024; canvas.height=224;
-    const ctx=canvas.getContext('2d')!;
-    ctx.fillStyle='#083b43'; ctx.fillRect(0,0,1024,224);
-    ctx.strokeStyle='#e3b877';ctx.lineWidth=5;ctx.strokeRect(9,9,1006,206);
-    ctx.fillStyle='#fff2cd';ctx.textAlign='center';ctx.font='italic 900 109px sans-serif';
-    ctx.fillText(text,512,124,932);
-    ctx.fillStyle='#ffcc7e';ctx.font='700 43px sans-serif';ctx.fillText(sub,512,186,900);
-    const tex=new THREE.CanvasTexture(canvas);
-    tex.colorSpace=THREE.SRGBColorSpace;
-    tex.anisotropy=4;
-    return tex;
-  },[text,sub]);
+function Sign({position,yaw=0}:{position:Point;yaw?:number}) {
+  const map=useMemo(()=>pierSign(!yaw),[yaw]);
   useEffect(()=>()=>map.dispose(),[map]);
   return <mesh position={position} rotation-y={yaw}>
     <boxGeometry args={[4.65,1.016,.13]}/>
@@ -291,8 +282,8 @@ function Pontoon() {
     <group position={[KIOSK.x,DOCK_Y,KIOSK.z]}>
       <GroundShade kind="dock" width={6.8} depth={7.2} y={.005}/>
     </group>
-    <Sign text="MARINA BAY" sub="JET SKI RENTALS    /    PIER 01" position={[115.75,4.04,317.59]} />
-    <Sign text="MARINA BAY" sub="JET SKI RENTALS    /    PIER 01" position={[115.75,3.74,312.29]} yaw={pi}/>
+    <Sign position={[115.75,4.15,317.74]} />
+    <Sign position={[115.75,3.74,312.29]} yaw={pi}/>
     {[[106,286],[114,290],[117,285],[101,290],[103,281],[118,277]].map(([x,z],i)=>
       <CoastalPalm key={x} position={[x,getTerrainHeight(x,z)-.35,z]} scale={.79+.09*(i%3)} yaw={i*1.42}/>)}
   </>;
@@ -334,9 +325,11 @@ function Local({model, at, yaw, size=1,close=false}:{model:string;at:Point;yaw:n
     wrapper.add(actor);
     return createHumanoidRig(wrapper,actor,animations,model==='human_tourist'?'feminine':'athletic');
   },[actor,animations,person,model]);
+  const contact=useMemo(()=>person?{soles:new FootContact(),map:createShadowTexture()}:null,[person]);
+  useEffect(()=>()=>{contact?.soles.dispose();contact?.map.dispose();},[contact]);
   const greeting=useRef({armed:true,remaining:0,look:0});
   const root=useRef<THREE.Group>(null);
-  useFrame(({clock,camera},dt)=>{
+  useFrame(({clock,camera,gl},dt)=>{
     if(camera.position.distanceToSquared(root.current!.position)>150**2)return;
     if(resident) {
       const target=simState.mode==='BOAT'?simState.boatPos:simState.playerPos;
@@ -358,6 +351,10 @@ function Local({model, at, yaw, size=1,close=false}:{model:string;at:Point;yaw:n
       root.current!.rotation.y=THREE.MathUtils.damp(root.current!.rotation.y,yaw+state.look*.58,4,step);
       animateHumanoid(resident,{dt:step,time:clock.elapsedTime+at[0],phase:at[2],speed:0,
         pedestrian:true,detailedHands:!!detail,lookYaw:state.look*.68,emote:state.remaining,emoteStyle:'WAVE'});
+      if(model==='human_server'){
+        leanOnCounter(resident,root.current!.rotation.y,resident.emoteBlend);
+      }
+      contact?.soles.follow(resident,root.current!,.008,gl.shadowMap.enabled?undefined:contactSun);
     }
     else {
       const t=clock.elapsedTime;
@@ -368,7 +365,9 @@ function Local({model, at, yaw, size=1,close=false}:{model:string;at:Point;yaw:n
     }
   });
   return <group ref={root} position={at} rotation={[0,yaw,0]} scale={size}>
-    {resident && <GroundShade width={1.15} depth={.82} y={.007} kind="tree"/>}
+    {contact && <mesh geometry={contact.soles}>
+      <meshBasicMaterial map={contact.map} vertexColors transparent polygonOffset polygonOffsetFactor={-1} depthWrite={false}/>
+    </mesh>}
     <primitive object={resident?.wrapper??actor}/>
   </group>;
 }
@@ -615,11 +614,19 @@ export const MarinaBay = memo(function MarinaBay() {
   const [close,setClose]=useState(false);
   const warmed=useRef(false);
   useEffect(()=>{
-    if(near){
+    // Warm the two compact stand-ins during idle time for direct travel.
+    // Keep the larger, detailed residents local to the marina.
+    const warm=()=>{
       useGLTF.preload('/models/human_server.glb',false);
       useGLTF.preload('/models/human_tourist.glb',false);
+    };
+    if('requestIdleCallback' in window){
+      const id=window.requestIdleCallback(warm,{timeout:3500});
+      return ()=>window.cancelIdleCallback(id);
     }
-  },[near]);
+    const id=setTimeout(warm,1800);
+    return ()=>clearTimeout(id);
+  },[]);
   useFrame(({camera})=>{
     const dx=camera.position.x-110,dz=camera.position.z-315;
     const detail=rentalDetail(dx*dx+dz*dz,simState.controlSettings.graphics==='Performance',close);
@@ -639,21 +646,20 @@ export const MarinaBay = memo(function MarinaBay() {
       <SprintChart/>
       <RentalCraft x={BERTH.x} z={BERTH.z} primary/>
       <RentalCraft x={114.1} z={321.5}/>
-      <Suspense fallback={null}>
-        <Suspense fallback={<Local model="human_server" at={[115.66,DOCK_Y,316.19]} yaw={-.24}/>}>
-          <Local model="human_server" at={[115.66,DOCK_Y,316.19]} yaw={-.24} close={close}/>
-        </Suspense>
-        <Suspense fallback={<Local model="human_tourist" at={[114.28,DOCK_Y,318.38]} yaw={2.58}/>}>
-          <Local model="human_tourist" at={[114.28,DOCK_Y,318.38]} yaw={2.58} close={close}/>
-        </Suspense>
-      </Suspense>
-      <Suspense fallback={null}>
-        <Local model="human_pool_guest" at={[107.98,DOCK_Y,315.85]} yaw={-.99}/>
-        <Local model="human_hotel_guest" at={[101.83,DOCK_Y,312.81]} yaw={-1.87}/>
-        <Local model="sloop_yacht" at={[102.42,-.47,321]} yaw={.05} size={1.24}/>
-        <Local model="motorboat" at={[90,-.29,320.15]} yaw={pi} size={1.35}/>
-        <Local model="caique_boat" at={[79.72,.04,320.44]} yaw={.15} size={1.11}/>
-      </Suspense>
+      {(['human_server','human_tourist'] as const).map((model,i)=>{
+        const at:Point=i===0?[115.66,DOCK_Y,316.19]:[117.13,DOCK_Y,318.08];
+        const yaw=i===0?-.24:-2.61;
+        return <Suspense key={model} fallback={null}>
+          <Suspense fallback={<Local model={model} at={at} yaw={yaw}/>}>
+            <Local model={model} at={at} yaw={yaw} close={close}/>
+          </Suspense>
+        </Suspense>;
+      })}
+      <Suspense fallback={null}><Local model="human_pool_guest" at={[107.98,DOCK_Y,315.85]} yaw={-.99}/></Suspense>
+      <Suspense fallback={null}><Local model="human_hotel_guest" at={[101.83,DOCK_Y,312.81]} yaw={-1.87}/></Suspense>
+      <Suspense fallback={null}><Local model="sloop_yacht" at={[102.42,-.47,321]} yaw={.05} size={1.24}/></Suspense>
+      <Suspense fallback={null}><Local model="motorboat" at={[90,-.29,320.15]} yaw={pi} size={1.35}/></Suspense>
+      <Suspense fallback={null}><Local model="caique_boat" at={[79.72,.04,320.44]} yaw={.15} size={1.11}/></Suspense>
     </>}
   </group>;
 });

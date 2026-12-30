@@ -3283,3 +3283,46 @@ test('projected limb contacts follow the sun under actor rotation and clear at n
   geo.follow(rig,root,.024,new Vector3(0,-1,0));
   assert.equal(geo.drawRange.count,18);
 });
+
+for(const detailed of [false,true]) test('counter grip and wave release on '+(detailed?'Marcus':'compact server'),async()=>{
+  const {Box3}=await import('three');
+  const {createHumanoidRig,humanoidYaw,animateHumanoid}=await import('../src/game/humanoid.ts');
+  const {leanOnCounter}=await import('../src/game/counterPose.ts');
+  const model=await loadWristAvatar(detailed?'characters/marcus-vance-v31.glb':'human_server.glb');
+  if(detailed){
+    model.rotation.y+=humanoidYaw(model);
+    const bounds=new Box3().setFromObject(model);
+    const scale=1.83/(bounds.max.y-bounds.min.y);
+    model.scale.multiplyScalar(scale);
+    model.position.y-=bounds.min.y*scale;
+  }
+  const rig=createHumanoidRig(new Group().add(model),model,[],'athletic');
+  const root=new Group().add(rig.wrapper);
+  root.position.set(115.66,1.3,316.19);
+  const hand=side=>rig.joints[side+'Hand'].bone.getWorldPosition(new Vector3());
+  for(const turn of [-.24,0,.24])for(const wave of [0,1]){
+    root.rotation.y=turn;
+    animateHumanoid(rig,{dt:1/60,time:1,phase:0,speed:0,pedestrian:true,detailedHands:detailed,emote:wave,emoteStyle:'WAVE'});
+    const right=hand('Right');
+    leanOnCounter(rig,turn,wave);
+    for(const [side,sign] of [['Left',1],['Right',-1]]){
+      const goal=wave&&sign<0?right:new Vector3(115.66+sign*.22,2.501,316.54);
+      assert.ok(hand(side).distanceTo(goal)<.002,`${side} turn ${turn} wave ${wave}`);
+    }
+  }
+  let previous,peak=0,lift=0;
+  root.rotation.y=-.24;
+  for(let frame=0;frame<145;frame++){
+    const time=frame/60;
+    animateHumanoid(rig,{dt:1/60,time,phase:0,speed:0,pedestrian:true,detailedHands:detailed,
+      emote:Math.max(0,1.6-time),emoteStyle:'WAVE'});
+    leanOnCounter(rig,-.24,rig.emoteBlend);
+    const wrist=hand('Right');
+    if(previous)peak=Math.max(peak,wrist.distanceTo(previous));
+    lift=Math.max(lift,wrist.y-2.501);
+    previous=wrist;
+  }
+  assert.ok(peak<.07,"no wrist jump above 7 cm at 60 Hz");
+  assert.ok(lift>.35,"wave must clear the counter");
+  assert.ok(Math.abs(previous.y-2.501)<.002,"return to rest after greeting");
+});
