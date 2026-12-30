@@ -62,7 +62,7 @@ export function lightActor(material:MeshStandardMaterial){
   installed.add(material);
   const previous=material.onBeforeCompile;
   const key=material.customProgramCacheKey();
-  material.customProgramCacheKey=()=>key+'-local-fill-v1';
+  material.customProgramCacheKey=()=>key+'-local-fill-v2';
   material.onBeforeCompile=function(shader,renderer){
     previous.call(this,shader,renderer);
     shader.uniforms.uActorNight=nightGlow;
@@ -71,10 +71,16 @@ export function lightActor(material:MeshStandardMaterial){
     shader.vertexShader=lighting+shader.vertexShader.replace('#include <project_vertex>',`
       #include <project_vertex>
       vLocalFill=vec3(0.);
-      if(uActorNight>.005 && dot(mvPosition.xyz,mvPosition.xyz)<3600.){
+      if(dot(mvPosition.xyz,mvPosition.xyz)<3600.){
         vec3 p=(modelMatrix*vec4(transformed,1.)).xyz;
         vec3 n=normalize(transformedNormal * mat3(viewMatrix));
-        vLocalFill=localFill(p,n)*uActorNight*(1.-smoothstep(42.,60.,length(mvPosition.xyz)));
+        if(uActorNight>.005) vLocalFill=localFill(p,n)*uActorNight;
+        // Sky and apron bounce at the open counter, including in daytime shade.
+        if(abs(p.x-115.75)<3. && abs(p.z-316.5)<2.5){
+          vLocalFill+=vec3(.90,.72,.54)*lamp(p,n,vec3(115.3,3.24,318.1),3.6);
+          vLocalFill+=vec3(.19,.32,.42)*lamp(p,n,vec3(117.4,3.8,315.4),3.);
+        }
+        vLocalFill*=1.-smoothstep(42.,60.,length(mvPosition.xyz));
       }
     `);
     shader.fragmentShader='varying vec3 vLocalFill;\n'+shader.fragmentShader.replace('#include <lights_fragment_end>',`

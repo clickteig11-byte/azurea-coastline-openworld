@@ -2675,7 +2675,7 @@ test('resident fabrics preserve actor lighting and share shader code without sha
 test('rental detail warms before both display ranges and holds through camera jitter', async ()=>{
   const {rentalDetail}=await import('../src/game/marina.ts');
   for(const performance of [true,false]){
-    const r=performance?20:42;
+    const r=performance?48:72;
     assert.equal(rentalDetail((r+61)**2,performance,false),'far');
     assert.equal(rentalDetail((r+59)**2,performance,false),'preload');
     assert.equal(rentalDetail((r+5)**2,performance,false),'preload');
@@ -3325,4 +3325,19 @@ for(const detailed of [false,true]) test('counter grip and wave release on '+(de
   assert.ok(peak<.07,"no wrist jump above 7 cm at 60 Hz");
   assert.ok(lift>.35,"wave must clear the counter");
   assert.ok(Math.abs(previous.y-2.501)<.002,"return to rest after greeting");
+});
+
+test('street finish preserves the rain shader and adds aggregate before wetness',async()=>{
+  const {ShaderLib,Texture}=await import('three');
+  const {roadFinish}=await import('../src/game/roadFinish.ts');
+  const shader={...ShaderLib.standard,uniforms:{}};
+  const aggregate=new Texture();
+  const weather=s=>{s.fragmentShader=s.fragmentShader.replace('#include <roughnessmap_fragment>',
+    '#include <roughnessmap_fragment>\n// wetness');};
+  roadFinish(weather,aggregate)(shader);
+  assert.equal(shader.uniforms.uAggregate.value,aggregate);
+  assert.ok(shader.fragmentShader.indexOf('float grain=')>0);
+  assert.ok(shader.fragmentShader.indexOf('float grain=')<shader.fragmentShader.indexOf('+.065*grain'));
+  assert.ok(shader.fragmentShader.indexOf('+.065*grain')<shader.fragmentShader.indexOf('// wetness'));
+  assert.ok(shader.fragmentShader.includes('tarMask*(1.-paintMask)'));
 });

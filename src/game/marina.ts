@@ -127,7 +127,7 @@ export function fenderSpeed(speed:number,slide:boolean,dt:number){
 
 // Give the loader a three-second lead at 20 m/s without extending rig updates.
 export function rentalDetail(distanceSquared:number, performanceMode:boolean, close:boolean) {
-  const radius=performanceMode ? 20 : 42;
+  const radius=performanceMode ? 48 : 72;
   if(distanceSquared<(radius+(close?10:0))**2) return 'show';
   return distanceSquared<(radius+60)**2 ? 'preload' : 'far';
 }

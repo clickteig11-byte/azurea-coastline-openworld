@@ -289,8 +289,8 @@ function Pontoon() {
   </>;
 }
 
-function Local({model, at, yaw, size=1,close=false}:{model:string;at:Point;yaw:number;size?:number;close?:boolean}) {
-  const detail=!close ? null : model==='human_server' ? COASTAL_CHARACTERS.MARCUS_VANCE :
+function Local({model, at, yaw, size=1}:{model:string;at:Point;yaw:number;size?:number}) {
+  const detail=model==='human_server' ? COASTAL_CHARACTERS.MARCUS_VANCE :
     model==='human_tourist' ? COASTAL_CHARACTERS.LOLA_QUINN_STREET : null;
   const {scene,animations}=useGLTF(detail?.url ?? '/models/'+model+'.glb',false);
   const actor=useMemo(()=>{
@@ -350,7 +350,7 @@ function Local({model, at, yaw, size=1,close=false}:{model:string;at:Point;yaw:n
       state.look=THREE.MathUtils.damp(state.look,attention*THREE.MathUtils.clamp(turn,-1.45,1.45),6,step);
       root.current!.rotation.y=THREE.MathUtils.damp(root.current!.rotation.y,yaw+state.look*.58,4,step);
       animateHumanoid(resident,{dt:step,time:clock.elapsedTime+at[0],phase:at[2],speed:0,
-        pedestrian:true,detailedHands:!!detail,lookYaw:state.look*.68,emote:state.remaining,emoteStyle:'WAVE'});
+        pedestrian:true,detailedHands:!!detail && distance<12,lookYaw:state.look*.68,emote:state.remaining,emoteStyle:'WAVE'});
       if(model==='human_server'){
         leanOnCounter(resident,root.current!.rotation.y,resident.emoteBlend);
       }
@@ -609,16 +609,24 @@ function Course() {
   </>;
 }
 
+function preloadHosts(){
+  useGLTF.preload(COASTAL_CHARACTERS.MARCUS_VANCE.url,false);
+  useGLTF.preload(COASTAL_CHARACTERS.LOLA_QUINN_STREET.url,false);
+}
+
 export const MarinaBay = memo(function MarinaBay() {
   const [near,setNear]=useState(false);
   const [close,setClose]=useState(false);
   const warmed=useRef(false);
   useEffect(()=>{
-    // Warm the two compact stand-ins during idle time for direct travel.
-    // Keep the larger, detailed residents local to the marina.
+    // Keep the same faces and skeletons from first sight through the greeting.
+    // Leave the larger downloads until approach on metered connections.
+    const connection=(navigator as Navigator & {connection?:{saveData?:boolean;effectiveType?:string}}).connection;
+    if(connection?.saveData || ['slow-2g','2g','3g'].includes(connection?.effectiveType??''))return;
     const warm=()=>{
-      useGLTF.preload('/models/human_server.glb',false);
-      useGLTF.preload('/models/human_tourist.glb',false);
+      if(warmed.current)return;
+      warmed.current=true;
+      preloadHosts();
     };
     if('requestIdleCallback' in window){
       const id=window.requestIdleCallback(warm,{timeout:3500});
@@ -632,8 +640,7 @@ export const MarinaBay = memo(function MarinaBay() {
     const detail=rentalDetail(dx*dx+dz*dz,simState.controlSettings.graphics==='Performance',close);
     if(!warmed.current && detail!=='far'){
       warmed.current=true;
-      useGLTF.preload(COASTAL_CHARACTERS.MARCUS_VANCE.url,false);
-      useGLTF.preload(COASTAL_CHARACTERS.LOLA_QUINN_STREET.url,false);
+      preloadHosts();
     }
     if(close!==(detail==='show')) setClose(detail==='show');
     if(near ? dx*dx+dz*dz>245**2 : dx*dx+dz*dz<190**2)setNear(!near);
@@ -646,13 +653,11 @@ export const MarinaBay = memo(function MarinaBay() {
       <SprintChart/>
       <RentalCraft x={BERTH.x} z={BERTH.z} primary/>
       <RentalCraft x={114.1} z={321.5}/>
-      {(['human_server','human_tourist'] as const).map((model,i)=>{
+      {close && (['human_server','human_tourist'] as const).map((model,i)=>{
         const at:Point=i===0?[115.66,DOCK_Y,316.19]:[117.13,DOCK_Y,318.08];
         const yaw=i===0?-.24:-2.61;
         return <Suspense key={model} fallback={null}>
-          <Suspense fallback={<Local model={model} at={at} yaw={yaw}/>}>
-            <Local model={model} at={at} yaw={yaw} close={close}/>
-          </Suspense>
+          <Local model={model} at={at} yaw={yaw}/>
         </Suspense>;
       })}
       <Suspense fallback={null}><Local model="human_pool_guest" at={[107.98,DOCK_Y,315.85]} yaw={-.99}/></Suspense>

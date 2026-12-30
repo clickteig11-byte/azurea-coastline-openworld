@@ -1,3 +1,5 @@
+import { UtilityCovers } from './UtilityCovers';
+import { roadFinish } from '../game/roadFinish';
 import { liveUniforms } from '../game/liveUniforms';
 import { skiLamp } from '../game/marineLighting';
 import { shelterStops } from '../game/sidewalk';
@@ -1297,6 +1299,7 @@ export function VegasStripDetails() {
   }, [guide, mainAsphaltTex, crossAsphaltTex, mainAsphaltRough, crossAsphaltRough, streetLampBulbMat, busLedMat, busKioskMat]);
 
   const paving = useMemo(() => ({
+    aggregate: coastTile('coast'),
     sidewalkTex: coastTile('pavers'),
     sidewalkRough: coastTile('pavers-rough'),
     sidewalkNormal: coastTile('pavers-normal'),
@@ -1307,6 +1310,7 @@ export function VegasStripDetails() {
   }), []);
   useEffect(() => () => Object.values(paving).forEach(texture => texture.dispose()), [paving]);
   const { sidewalkTex, sidewalkRough, sidewalkNormal, crosswalkTex, crosswalkRough, limestoneTex, limestoneNormal } = paving;
+  const asphaltFinish=useMemo(()=>roadFinish(wetPavement,paving.aggregate),[paving]);
   const { map: steelConcreteTex, roughnessMap: steelConcreteRough } = useMemo(() => getModernConcreteSteelPBR(), []);
 
   const serviceSign = useMemo(()=>createStreetSignTexture('AUTO SERVICE','#006054'),[]);
@@ -1645,6 +1649,7 @@ export function VegasStripDetails() {
       {/* ==================== TEXTURED 3D METROPOLIS ROADWAYS, INTERSECTIONS & SIDEWALKS ==================== */}
 
       {/* 1. Grand Central Avenue between the North Bay and South Promenade junctions */}
+      <UtilityCovers height={groundY}/>
       <mesh
         position={[0, groundY + 0.068, (coastRoadRadius(0) + NORTH_BAY_BRIDGE.approach) / 2]}
         rotation={[-Math.PI / 2, 0, 0]}
@@ -1653,7 +1658,7 @@ export function VegasStripDetails() {
         <planeGeometry args={[NORTH_BAY_BRIDGE.halfWidth * 2, coastRoadRadius(0) - NORTH_BAY_BRIDGE.approach]} />
         <meshStandardMaterial
           map={mainAsphaltTex}
-          onBeforeCompile={wetPavement} roughnessMap={mainAsphaltRough}
+          onBeforeCompile={asphaltFinish} roughnessMap={mainAsphaltRough}
           roughness={0.82}
           metalness={0.05}
           polygonOffset
@@ -1725,7 +1730,7 @@ export function VegasStripDetails() {
               <planeGeometry args={[westLen, blvd.width]} />
               <meshStandardMaterial
                 map={crossAsphaltTex}
-                onBeforeCompile={wetPavement} roughnessMap={crossAsphaltRough}
+                onBeforeCompile={asphaltFinish} roughnessMap={crossAsphaltRough}
                 roughness={0.82}
                 metalness={0}
                 envMapIntensity={0.12}
@@ -1740,7 +1745,7 @@ export function VegasStripDetails() {
               <planeGeometry args={[eastLen, blvd.width]} />
               <meshStandardMaterial
                 map={crossAsphaltTex}
-                onBeforeCompile={wetPavement} roughnessMap={crossAsphaltRough}
+                onBeforeCompile={asphaltFinish} roughnessMap={crossAsphaltRough}
                 roughness={0.82}
                 metalness={0}
                 envMapIntensity={0.12}
@@ -1813,7 +1818,7 @@ export function VegasStripDetails() {
             <planeGeometry args={[32, 24]} />
             <meshStandardMaterial
               map={crosswalkTex}
-              onBeforeCompile={wetPavement} roughnessMap={crosswalkRough}
+              onBeforeCompile={asphaltFinish} roughnessMap={crosswalkRough}
               roughness={0.78}
               metalness={0.05}
               polygonOffset
