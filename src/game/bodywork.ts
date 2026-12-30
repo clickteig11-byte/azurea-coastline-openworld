@@ -9,12 +9,12 @@ type Panel = {
 };
 const bodies = new WeakMap<T.Group, { panels: Panel[]; hits: T.Vector4[]; count: {value:number}; width: number; length: number }>();
 
-// High-poly imports keep one dent per face on the GPU. Baking these matrices
+// High-poly imports keep two independent impact zones per face on the GPU. Baking these matrices
 // at load avoids reprocessing hundreds of thousands of vertices on impact.
 function installPanelShader(panel: Panel, hits: T.Vector4[], count: {value:number}) {
   const {mesh, local, inverse} = panel;
   function patch(material: T.Material, depth = false) {
-    material.customProgramCacheKey = () => 'bodywork-v1';
+    material.customProgramCacheKey = () => 'bodywork-v2';
     material.onBeforeCompile = shader => {
       Object.assign(shader.uniforms, {
         panelToCar: { value: local }, carToPanel: { value: inverse },
@@ -22,39 +22,73 @@ function installPanelShader(panel: Panel, hits: T.Vector4[], count: {value:numbe
       });
       shader.vertexShader = `
         uniform mat4 panelToCar, carToPanel;
-        uniform vec4 panelHits[4];
+        uniform vec4 panelHits[8];
         uniform int panelCount;
-        varying float abrasion;
+        varying float abrasion; varying vec3 shellPoint;
       ` + shader.vertexShader.replace('#include <begin_vertex>', `
         #include <begin_vertex>
         abrasion = 0.;
+        shellPoint = vec3(0.);
         if (panelCount > 0) {
           vec3 base = (panelToCar * vec4(transformed,1.)).xyz;
+          shellPoint = base;
           vec3 offset = vec3(0.);
-          for(int i=0; i<4; ++i) {
+          int remaining=panelCount;
+          for(int i=0; i<8; ++i) {
+            if(remaining==0) break;
             vec4 hit = panelHits[i];
             if (hit.w <= 0.) continue;
+            remaining--;
             vec3 diff = base-hit.xyz;
             float radius = .76 + .76*hit.w;
             float weight = max(0.,1.-dot(diff,diff)/(radius*radius));
             if (weight <= 0.) continue;
-            float fold = sin((i<2 ? diff.x : diff.z)*6.2 + base.y*3.5 + .35);
+            float fold = sin(((i%4)<2 ? diff.x : diff.z)*6.2 + base.y*3.5 + .35);
             float push = weight*weight*(.07+.31*hit.w);
             float crush = push*(1.+.09*fold);
-            if(i<2) offset.z -= sign(hit.z)*crush;
+            if((i%4)<2) offset.z -= sign(hit.z)*crush;
             else offset.x -= sign(hit.x)*min(.21,crush);
             offset.y += push*(.10+.14*fold);
-            abrasion = max(abrasion,weight*weight*(.48+.29*fold));
+            abrasion = max(abrasion,weight*weight*(.25+.65*hit.w)*(.85+.15*fold));
           }
+          offset=clamp(offset,vec3(-.21,-.08,-.52),vec3(.21,.16,.52));
           transformed += mat3(carToPanel)*offset;
         }
       `);
       if (!depth) {
-        shader.fragmentShader = 'varying float abrasion;\n' + shader.fragmentShader
+        shader.fragmentShader = `
+          varying float abrasion;
+          varying vec3 shellPoint;
+          float chipHash(vec2 p){
+            vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
+            q+=dot(q,q.yzx+33.33);
+            return fract((q.x+q.y)*q.z);
+          }
+          float chipNoise(vec2 p){
+            vec2 cell=floor(p),f=fract(p);
+            f=f*f*(3.-2.*f);
+            return mix(mix(chipHash(cell),chipHash(cell+vec2(1.,0.)),f.x),
+                       mix(chipHash(cell+vec2(0.,1.)),chipHash(cell+vec2(1.)),f.x),f.y);
+          }
+        ` + shader.fragmentShader
           .replace('#include <roughnessmap_fragment>', `
             #include <roughnessmap_fragment>
-            roughnessFactor = mix(roughnessFactor, .87, abrasion);
-            diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.062),abrasion);
+            // Anchor the finish to the undeformed chassis so scratches stay
+            // in place when suspension, camera or panel transforms change.
+            if(abrasion>.045){
+              vec2 p=vec2(shellPoint.x+.63*shellPoint.z,
+                          shellPoint.y-.38*shellPoint.z+.07*shellPoint.x);
+              float patchiness=chipNoise(p*8.);
+              p.y+=.017*patchiness;
+              float streak=chipNoise(p*vec2(6.,147.));
+              float fleck=chipHash(floor(p*vec2(95.,235.)));
+              float exposed=.46*patchiness+.38*streak+.16*fleck+.37*abrasion;
+              float bare=smoothstep(.72,.93,exposed)*smoothstep(.11,.41,abrasion);
+              vec3 primer=mix(vec3(.046,.035,.032),vec3(.39,.36,.32),bare);
+              float worn=clamp(.86*abrasion+bare,0.,1.);
+              roughnessFactor=mix(roughnessFactor,.86-.39*bare,worn);
+              diffuseColor.rgb=mix(diffuseColor.rgb,primer,worn);
+            }
           `)
           .replace('#include <normal_fragment_maps>', `
             #include <normal_fragment_maps>
@@ -100,7 +134,7 @@ export function registerBodywork(wrapper: T.Group) {
   const size = bounds.getSize(new T.Vector3());
   const footprint = { width:size.x, length:size.z };
   const dense = panels.reduce((n,p)=>n+p.original.attributes.position.count,0) > 50000;
-  const hits = dense ? Array.from({length:4},()=>new T.Vector4(0,0,0,0)) : [];
+  const hits = dense ? Array.from({length:8},()=>new T.Vector4(0,0,0,0)) : [];
   const count = {value:0};
   if (dense) for (const panel of panels) installPanelShader(panel,hits,count);
   bodies.set(wrapper,{panels,hits,count,...footprint});
@@ -117,9 +151,23 @@ export function crushBodywork(wrapper:T.Group, hit:T.Vector3, severity:number) {
   const axis = side ? 'x' : 'z';
   const sign = Math.sign(center[axis]) || 1;
   if (body.hits.length) {
-    const slot = body.hits[(side ? 2 : 0) + (sign > 0 ? 1 : 0)];
-    if (!slot.w) body.count.value++;
-    slot.set(center.x,center.y,center.z,Math.min(1,slot.w + Math.max(.01,severity)));
+    const face=(side ? 2 : 0)+(sign > 0 ? 1 : 0);
+    const first=body.hits[face], second=body.hits[face+4];
+    // Local hits deepen a crease. A remote hit must not move the old dent
+    // or inherit its severity. Retain the strongest two separated contacts.
+    const distance=(slot:T.Vector4)=>slot.w
+      ? (slot.x-center.x)**2+(slot.y-center.y)**2+(slot.z-center.z)**2 : Infinity;
+    const a=distance(first),b=distance(second);
+    const strength=T.MathUtils.clamp(severity,.01,1);
+    if(Math.min(a,b)<.52**2){
+      const nearest=a<=b?first:second;
+      nearest.w=Math.min(1,nearest.w+strength);
+    }else{
+      const slot=first.w<=second.w?first:second;
+      if(strength<slot.w)return;
+      if(!slot.w)body.count.value++;
+      slot.set(center.x,center.y,center.z,strength);
+    }
     return;
   }
   const radius = .76 + severity*.76;

@@ -96,3 +96,20 @@ export function trafficContact(start: THREE.Vector3, end: THREE.Vector3, yaw: nu
   const closing=Math.max(0,-(vx*nx+vz*nz)/dt);
   return { nx,nz,closing,depth:enter<0?penetration:closing*dt*(1-enter) };
 }
+
+// Resolve the incoming component in the chassis frame. A drifting car can
+// strike a wall sideways even when the speedometer is close to zero.
+export function wallResponse(forward:number,lateral:number,yaw:number,nx:number,nz:number){
+  const length=Math.hypot(nx,nz);
+  const sin=Math.sin(yaw),cos=Math.cos(yaw);
+  if(length<1e-6)return {forward,lateral,closing:0};
+  const along=(nx*sin+nz*cos)/length;
+  const across=(nx*cos-nz*sin)/length;
+  const closing=-(forward*along+lateral*across);
+  if(closing<=0)return {forward,lateral,closing:0};
+  const rebound=closing*THREE.MathUtils.smoothstep(closing,3,20)*.18;
+  const friction=Math.min(.26,.36*closing/Math.hypot(forward,lateral));
+  const kept=1-friction;
+  const impulse=closing*kept+rebound;
+  return {forward:forward*kept+along*impulse,lateral:lateral*kept+across*impulse,closing};
+}

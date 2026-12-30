@@ -272,14 +272,35 @@ class SoundEngine {
     chord.forEach((f, i) => this.tone(ctx, f, 'triangle', i * 0.09, 0.45, 0.08));
   }
 
-  public playCrash(intensity = 0.6): void {
+  public playCrash(intensity = 0.6, pan = 0): void {
     const ctx = this.ensureContext();
     if (!ctx) return;
     const clamped = Math.max(0.15, Math.min(1.0, intensity));
     // Low-end rigid impact thud + metallic crunch overtones
     this.tone(ctx, 88 - clamped * 32, 'sawtooth', 0, 0.14 + clamped * 0.18, 0.14 + clamped * 0.14);
     this.tone(ctx, 54, 'triangle', 0.01, 0.22 + clamped * 0.2, 0.18 + clamped * 0.12);
-    this.tone(ctx, 210 + clamped * 140, 'square', 0.005, 0.09 + clamped * 0.08, 0.06 + clamped * 0.06);
+    // A short tearing transient followed by small impacts from settling trim.
+    // Reuse the unfiltered noise buffer shared with footsteps.
+    const noise=this.surfaceNoise(ctx);
+    const output=ctx.createStereoPanner();
+    output.pan.value=Math.max(-.8,Math.min(.8,pan));
+    output.connect(this.master!);
+    const now=ctx.currentTime;
+    for(let i=0;i<(clamped>.52?3:1);i++){
+      const source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain();
+      const start=now+[0,.073,.151][i],duration=i ? .053 : .09+.12*clamped;
+      source.buffer=noise;
+      filter.type='bandpass';
+      filter.Q.value=i?3.6:1.3;
+      filter.frequency.setValueAtTime([3200,1810,2660][i],start);
+      filter.frequency.exponentialRampToValueAtTime(i?960:380,start+duration);
+      gain.gain.setValueAtTime(0,start);
+      gain.gain.linearRampToValueAtTime((.13+.44*clamped)/(1+i*1.7),start+.003);
+      gain.gain.exponentialRampToValueAtTime(.0001,start+duration);
+      source.connect(filter).connect(gain).connect(output);
+      source.start(start,Math.random()*.17);
+      source.stop(start+duration);
+    }
   }
 
   public playCoastal(kind: 'duck' | 'spring' | 'ball' | 'photo' | 'wheel' | 'hydro' | 'chirp' | 'honk') {
@@ -351,6 +372,15 @@ class SoundEngine {
     if (kind === 'firework') this.tone(ctx, 48 + intensity * 4, 'sine', 0, 0.46, 0.16);
   }
 
+  private surfaceNoise(ctx:AudioContext){
+    if (!this.waveNoise) {
+      this.waveNoise = ctx.createBuffer(1, Math.round(ctx.sampleRate * 0.45), ctx.sampleRate);
+      const samples = this.waveNoise.getChannelData(0);
+      for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+    }
+    return this.waveNoise;
+  }
+
   public footstep(foot:number,speed:number,room=0){
     const effort=Math.min(1,speed/9.6);
     this.playSurface('step',.31+.55*effort,foot,room);
@@ -360,11 +390,6 @@ class SoundEngine {
     const ctx = this.ensureContext();
     if (!ctx) return;
     try {
-      if (!this.waveNoise) {
-        this.waveNoise = ctx.createBuffer(1, Math.round(ctx.sampleRate * 0.45), ctx.sampleRate);
-        const samples = this.waveNoise.getChannelData(0);
-        for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
-      }
       const source = ctx.createBufferSource();
       const filter = ctx.createBiquadFilter();
       const volume = ctx.createGain();
@@ -393,7 +418,7 @@ class SoundEngine {
         heel.start(now);
         heel.stop(now+.125);
       }
-      source.buffer = this.waveNoise;
+      source.buffer = this.surfaceNoise(ctx);
       source.playbackRate.value=.92+Math.random()*.16;
       filter.type = 'lowpass';
       filter.frequency.setValueAtTime(kind === 'water' ? 1700 : kind === 'landing' ? 530 : 820+room*530, now);

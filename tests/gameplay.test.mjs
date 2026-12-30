@@ -1976,6 +1976,14 @@ test('dense panels share bounded GPU damage with shadow pass and clear on repair
   for(let i=0;i<4;i++) crushBodywork(wrapper,new Vector3(0,.55,2.5),.4);
   assert.equal(color.panelCount.value,1);
   assert.equal(color.panelHits.value[1].w,1);
+  const front=color.panelHits.value[1].clone();
+  crushBodywork(wrapper,new Vector3(.89,.55,2.5),.72);
+  assert.equal(depth.panelCount.value,2);
+  assert.deepEqual(color.panelHits.value[1],front);
+  assert.equal(color.panelHits.value[5].w,.72);
+  crushBodywork(wrapper,new Vector3(-.9,.55,2.5),.12);
+  assert.equal(color.panelHits.value[5].x,.89);
+  assert.equal(depth.panelCount.value,2);
   assert.equal(panel.geometry,wheel.geometry);
   resetBodywork(wrapper);
   assert.equal(depth.panelCount.value,0);
@@ -3407,4 +3415,23 @@ test('the acoustic blend follows the twelve interiors and excludes the street an
     assert.equal(roomMix(side*29,8,z),0);
   }
   assert.equal(roomMix(29,3.45,0),0);
+});
+
+test('wall contacts conserve the slide direction, reject separating motion and cap rebound',async()=>{
+  const {wallResponse}=await import('../src/game/vehicleContact.ts');
+  const side=wallResponse(0,15,0,-1,0);
+  assert.equal(side.closing,15);
+  assert.ok(side.lateral<0 && side.lateral>=-2.71);
+  assert.deepEqual(wallResponse(20,-2,0,-1,0),{forward:20,lateral:-2,closing:0});
+  const graze=wallResponse(40,1,0,-1,0);
+  assert.ok(graze.forward>39 && Math.abs(graze.lateral)<1e-6);
+  for(const yaw of [0,.2,1.78,Math.PI,-2.7]){
+    for(const [forward,lateral] of [[30,8],[0,-10],[-14,3],[0,0]]){
+      const v=wallResponse(forward,lateral,yaw,.8,.45);
+      assert.ok(Math.hypot(v.forward,v.lateral)<=Math.hypot(forward,lateral)+1e-6);
+      const x=v.forward*Math.sin(yaw)+v.lateral*Math.cos(yaw);
+      const z=v.forward*Math.cos(yaw)-v.lateral*Math.sin(yaw);
+      assert.ok(.8*x+.45*z>=-1e-6);
+    }
+  }
 });

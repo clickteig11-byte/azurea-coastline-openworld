@@ -8,7 +8,7 @@ import { newMagazines, consumeRound, drawPose, equip, reloadPose, reloadProgress
 import { bareViewArms, makeForearm, makeViewHand, fitRodArm, fitViewArm, makeGlove, makeSleeve, viewDrop } from '../game/viewHands';
 import { finishWeapon } from '../game/weaponFinish';
 import { pumpTravel, moveForend, fishingGrip, holdRod, holdGun, moveCarbineMagazine, holdPick } from '../game/grip';
-import { trafficContact } from '../game/vehicleContact';
+import { trafficContact, wallResponse } from '../game/vehicleContact';
 import { registerBodywork } from '../game/bodywork';
 import { electricVehicle, fleet, dentPanel, restorePanels } from '../game/electricFleet';
 import { roadEVs, launches, launchModel } from '../game/extendedFleet';
@@ -463,7 +463,7 @@ function createSwimWaterTextures() {
 
 export function VehicleDirector({ onHudUpdate }: Props) {
   useEffect(()=>()=>soundEngine.stopScene(),[]);
-  const { gl } = useThree();
+  const { gl, camera: listener } = useThree();
   const carShadow=useMemo(createCarShadow,[]);
   const shadowPlane=useMemo(()=>new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),[]);
   useEffect(()=>()=>{carShadow.dispose();shadowPlane.dispose();},[carShadow,shadowPlane]);
@@ -965,7 +965,9 @@ export function VehicleDirector({ onHudUpdate }: Props) {
     simState.crashFlashTimer = 0.22 + severity * 0.2;
     simState.lastCrashPos = [hitPos.x, hitPos.y + 0.8, hitPos.z];
     sparkTimerRef.current = simState.mode === 'BOAT' ? 0 : 0.35;
-    soundEngine.playCrash(severity);
+    const pan=simState.mode==='CAR' ?
+      (hitPos.x-simState.carPos.x)*listener.matrixWorld.elements[0]+(hitPos.z-simState.carPos.z)*listener.matrixWorld.elements[2] : 0;
+    soundEngine.playCrash(severity,pan);
 
     if (severity > 0.45) {
       let jolt = Math.round(severity * 12);
@@ -1948,19 +1950,18 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         if (Math.abs(hit.normal.y) < 0.7) pos.addScaledVector(slide, 0.72);
       }
       const lightProp = hit.section?.label === 'Traffic cone';
-      const normalSpeed = speed * Math.max(hit.depth > 0.05 ? 0.22 : 0, -direction.dot(hit.normal));
+      const response=isCar && Math.abs(hit.normal.y)<.8
+        ? wallResponse(simState.carSpeed,suspension.current.lateral,simState.carYaw,hit.normal.x,hit.normal.z)
+        : undefined;
+      const normalSpeed = response?.closing ?? speed * Math.max(hit.depth > 0.05 ? 0.22 : 0, -direction.dot(hit.normal));
       if (lightProp && normalSpeed > 2) {
         damageWorld(hit, 18 + normalSpeed);
         if (isCar) simState.carSpeed *= 0.94;
         return;
       }
-      if (isCar && Math.abs(hit.normal.y) < 0.8) {
-        const headOn = Math.max(0, -direction.dot(hit.normal));
-        if (headOn > 0.55) {
-          simState.carSpeed *= normalSpeed > 12 ? -0.22 : 0.28;
-        } else {
-          simState.carSpeed *= 1 - headOn * 0.65;
-        }
+      if (response) {
+        simState.carSpeed=response.forward;
+        suspension.current.lateral=response.lateral;
       }
       if (vehicle === 'BOAT') simState.boatSpeed *= normalSpeed > 8 ? -0.23 : 0.35;
       if (isPlane) {
