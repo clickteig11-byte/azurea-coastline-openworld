@@ -1,7 +1,7 @@
 import * as T from 'three';
 import type { HumanoidRig } from './humanoid';
 
-type Palm = { axis:T.Vector3; inward:T.Vector3 };
+type Palm = { axis:T.Vector3; inward:T.Vector3; flat:T.Vector3 };
 type Grip = { palms:Map<T.Bone,Palm>; shapes:number[][]; relaxed:Map<T.Bone,T.Quaternion> };
 const cache = new WeakMap<HumanoidRig,Grip>();
 
@@ -53,12 +53,20 @@ function prepare(rig:HumanoidRig) {
       const inward=bind(opposite).sub(origin);
       inward.addScaledVector(axis,-axis.dot(inward)).normalize();
       if(inward.lengthSq()<.9) continue;
+      // For open palms the hand plane can differ from the forearm frame.
+      // Estimate its thin axis from the uncurled distal vertices.
+      const across=new T.Vector3().crossVectors(axis,inward);
+      let xx=0,xy=0,yy=0;
       const p=new T.Vector3(), diff=new T.Vector3();
       for(let i=0;i<position.count;i++) {
         if(skinIndex.getX(i)!==index) continue;
         p.fromBufferAttribute(position,i).applyMatrix4(node.bindMatrix).sub(origin);
         const along=p.dot(axis)/length;
         if(along<.28 || along>1.12 || p.length()>length*1.18) continue;
+        if(along>.36 && skinWeight.getX(i)>.65){
+          const x=p.dot(inward),y=p.dot(across);
+          xx+=x*x; xy+=x*y; yy+=y*y;
+        }
         const angle=Math.min(3.34,(along-.28)*7.45);
         const radius=.139-p.dot(inward)/length*.65;
         diff.copy(axis).multiplyScalar(.28+radius*Math.sin(angle)-along)
@@ -68,7 +76,9 @@ function prepare(rig:HumanoidRig) {
         offsets ??= new Float32Array(position.count*3);
         diff.toArray(offsets,i*3);
       }
-      const palm={axis:axis.clone().transformDirection(boneInverses[index]),
+      const tilt=.5*Math.atan2(-2*xy,yy-xx);
+      const flat=inward.clone().multiplyScalar(Math.cos(tilt)).addScaledVector(across,Math.sin(tilt));
+      const palm={flat:flat.transformDirection(boneInverses[index]),axis:axis.clone().transformDirection(boneInverses[index]),
         inward:inward.clone().transformDirection(boneInverses[index])};
       grip.palms.set(bone,palm);
       palms.set(index,palm);
@@ -103,12 +113,12 @@ const frame=new T.Matrix4(), z=new T.Vector3(), rot=new T.Quaternion(), local=ne
 function basis(axis:T.Vector3,normal:T.Vector3,out:T.Quaternion) {
   return out.setFromRotationMatrix(frame.makeBasis(axis,normal,z.crossVectors(axis,normal)));
 }
-export function posePalm(rig:HumanoidRig,bone:T.Bone,tangent:T.Vector3,normal:T.Vector3,weight:number) {
+export function posePalm(rig:HumanoidRig,bone:T.Bone,tangent:T.Vector3,normal:T.Vector3,weight:number,open=false) {
   const grip=cache.get(rig)??prepare(rig);
-  for(const shape of grip.shapes) shape[0]=weight;
+  for(const shape of grip.shapes) shape[0]=open ? .06*weight : weight;
   const palm=grip.palms.get(bone);
   if(!palm || !bone.parent) return;
-  basis(palm.axis,palm.inward,local).invert();
+  basis(palm.axis,open?palm.flat:palm.inward,local).invert();
   basis(tangent,normal,rot).multiply(local);
   bone.parent.getWorldQuaternion(local).invert();
   bone.quaternion.slerp(local.multiply(rot),weight);

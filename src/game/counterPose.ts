@@ -15,8 +15,9 @@ export function leanOnCounter(rig:HumanoidRig,turn:number,wave:number){
     const sign=side==='Left'?1:-1;
     const weight=(side==='Right'?1-wave:1)*(1-MathUtils.smoothstep(sign*turn,.27,.85));
     if(weight<=0)continue;
-    target.set(KIOSK.x-.09+sign*.22,2.501,KIOSK.z+1.84);
+    target.set(KIOSK.x-.09+sign*.22,2.496,KIOSK.z+1.84);
     reach(rig,side,target,weight);
-    posePalm(rig,wrist,forward,down,weight);
+    // The ledge supports open fingers. Preserve the shared open morph during a wave.
+    posePalm(rig,wrist,forward,down,weight,true);
   }
 }

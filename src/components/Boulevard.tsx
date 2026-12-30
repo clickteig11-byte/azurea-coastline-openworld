@@ -1,5 +1,5 @@
 import {streetCaster} from '../game/streetSun';
-import { groundShadows, shopWindows } from './StreetFinish';
+import { groundShadows, shopWindows, displayGlass } from './StreetFinish';
 import React, { useEffect, useLayoutEffect, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -39,7 +39,7 @@ export function makeBoulevard() {
   const palms: PalmLocation[] = [];
   const signs: Lettering[] = [];
   const collision: Collision[] = [];
-  const props = { panel: [] as Prop[], trim: [] as Prop[], neon: [] as Prop[], glass: [] as Prop[],
+  const props = { display: [] as Prop[], boards: [] as Prop[], panel: [] as Prop[], trim: [] as Prop[], neon: [] as Prop[], glass: [] as Prop[],
     timber: [] as Prop[], pot: [] as Prop[], shrub: [] as Prop[], bloom: [] as Prop[], shade: [] as Prop[], bulb: [] as Prop[] };
   const put = (kind: keyof typeof props, position: XYZ, size: XYZ, paint: string, yaw = 0) =>
     props[kind].push({ position, size, yaw, paint });
@@ -145,7 +145,34 @@ export function makeBoulevard() {
         putLocal('timber',u,.018,.64,w,.036,1.2,'#724854');
         continue;
       }
-      putLocal('glass', u, 1.6, 0.035, w - 0.08, 3.11, 0.08, k % 2 ? '#58817d' : '#3c5960');
+      putLocal('display', u, 1.6, 0.035, w - 0.08, 3.11, 0.08, k % 2 ? '#58817d' : '#3c5960');
+      // Seal the seams between neighbouring windows with shared metal jambs.
+      putLocal('trim',u-Math.sign(u)*w*.5,1.6,.04,.085,3.11,.1,iron);
+      if(k===0||k===n-1)putLocal('trim',Math.sign(u)*(width/2-.16),1.6,.04,.34,3.11,.12,trim);
+      // Recess all displays behind the existing solid panes, clear of the doorway.
+      putLocal('timber',u,.42,-.38,w-.08,.12,.72,trim);
+      putLocal('neon',u,2.93,-.38,w-.17,.036,.09,'#ffdda0');
+      if(name==='PALMA'||name==='TIDES'){
+        for(let j=-1;j<=1;j++){
+          const x=u+j*w*.28;
+          const tint=['#f08445','#1d9e99','#fff2d1','#db5253'][(k+j+1)%4];
+          putLocal('boards',x,1.48,-.41,.52,2.07,.14,tint);
+          putLocal('trim',x,1.48,-.337,.022,1.86,.015,brass);
+          for(const h of [1.13,1.22])putLocal('timber',x,h,-.335,.45,.045,.016,iron);
+        }
+      }else if(k%2===0 || name==='EDEN'){
+        putLocal('pot',u,.72,-.42,.52,.48,.52,cream);
+        putLocal('pot',u,.92,-.42,.55,.055,.55,brass);
+        for(let j=-1;j<=1;j++){
+          putLocal('shrub',u+.27*j,1.11+.23*(1-Math.abs(j)),-.42,.61,.75,.55,j?'#498365':'#90ac62');
+          if(name==='EDEN')putLocal('bloom',u+.27*j,1.56-.23*Math.abs(j),-.35,.26,.25,.24,j?'#f0b5aa':neon);
+        }
+      }else{
+        putLocal('pot',u,.52,-.41,.35,.065,.35,brass);
+        putLocal('trim',u,1.05,-.41,.045,1.03,.045,brass);
+        putLocal('pot',u,1.67,-.41,.54,.39,.54,'#f6cd9d');
+        putLocal('neon',u,1.48,-.41,.54,.034,.54,'#ffd292');
+      }
       putLocal('trim', u, 2.56, 0.1, w, 0.07, 0.06, brass);
       putLocal('trim', u, 1.48, 0.11, 0.04, 2.83, 0.05, brass);
         putLocal('timber', u, 0.23, 0.15, w - 0.07, 0.46, 0.23, '#643f31');
@@ -348,6 +375,8 @@ function renderBoulevard({ props, signs }: District) {
   batch(props.panel, stone);
   batch(props.trim, new THREE.MeshStandardMaterial({ metalness: 0.46, roughness: 0.42 }));
   batch(props.glass, shopWindows());
+  batch(props.display, displayGlass());
+  batch(props.boards, stone, new THREE.SphereGeometry(.5,12,16));
   batch(props.neon, neon);
   batch(props.bulb, neon, new THREE.IcosahedronGeometry(0.5, 0));
   batch(props.timber, stone);

@@ -3305,8 +3305,30 @@ for(const detailed of [false,true]) test('counter grip and wave release on '+(de
     animateHumanoid(rig,{dt:1/60,time:1,phase:0,speed:0,pedestrian:true,detailedHands:detailed,emote:wave,emoteStyle:'WAVE'});
     const right=hand('Right');
     leanOnCounter(rig,turn,wave);
+    if(detailed && wave===0){
+      root.updateMatrixWorld(true);
+      model.traverse(mesh=>{
+        if(!mesh.isSkinnedMesh)return;
+        const a=mesh.geometry.attributes;
+        for(const side of ['Left','Right']){
+          const index=mesh.skeleton.bones.indexOf(rig.joints[side+'Hand'].bone);
+          let low=Infinity,high=-Infinity,count=0;
+          for(let i=0;i<a.position.count;i++){
+            if(a.skinIndex.getX(i)!==index||a.skinWeight.getX(i)<.6)continue;
+            const p=mesh.localToWorld(mesh.getVertexPosition(i,new Vector3()));
+            if(p.z<316.505)continue;
+            low=Math.min(low,p.y);
+            high=Math.max(high,p.y);
+            count++;
+          }
+          assert.ok(count>100);
+          assert.ok(low>2.457 && low<2.464,side+" palm contact at "+low);
+          assert.ok(high-low<.075,"palm should lie flat");
+        }
+      });
+    }
     for(const [side,sign] of [['Left',1],['Right',-1]]){
-      const goal=wave&&sign<0?right:new Vector3(115.66+sign*.22,2.501,316.54);
+      const goal=wave&&sign<0?right:new Vector3(115.66+sign*.22,2.496,316.54);
       assert.ok(hand(side).distanceTo(goal)<.002,`${side} turn ${turn} wave ${wave}`);
     }
   }
@@ -3319,12 +3341,12 @@ for(const detailed of [false,true]) test('counter grip and wave release on '+(de
     leanOnCounter(rig,-.24,rig.emoteBlend);
     const wrist=hand('Right');
     if(previous)peak=Math.max(peak,wrist.distanceTo(previous));
-    lift=Math.max(lift,wrist.y-2.501);
+    lift=Math.max(lift,wrist.y-2.496);
     previous=wrist;
   }
   assert.ok(peak<.07,"no wrist jump above 7 cm at 60 Hz");
   assert.ok(lift>.35,"wave must clear the counter");
-  assert.ok(Math.abs(previous.y-2.501)<.002,"return to rest after greeting");
+  assert.ok(Math.abs(previous.y-2.496)<.002,"return to rest after greeting");
 });
 
 test('street finish preserves the rain shader and adds aggregate before wetness',async()=>{
@@ -3340,4 +3362,26 @@ test('street finish preserves the rain shader and adds aggregate before wetness'
   assert.ok(shader.fragmentShader.indexOf('float grain=')<shader.fragmentShader.indexOf('+.065*grain'));
   assert.ok(shader.fragmentShader.indexOf('+.065*grain')<shader.fragmentShader.indexOf('// wetness'));
   assert.ok(shader.fragmentShader.includes('tarMask*(1.-paintMask)'));
+});
+
+test('boulevard display glass reveals real rooms and upper panes use the thin axis',async()=>{
+  const {displayGlass,shopWindows}=await import('../src/components/StreetFinish.ts');
+  const {ShaderLib}=await import('three');
+  const display=displayGlass(),upper=shopWindows();
+  assert.equal(display.transparent,true);
+  assert.equal(display.depthWrite,false);
+  assert.ok(display.opacity>0 && display.opacity<.4);
+  assert.equal(upper.transparent,false);
+  for(const material of [display,upper]){
+    const shader={...ShaderLib.standard};
+    material.onBeforeCompile(shader);
+    if(material===upper){
+      assert.match(shader.vertexShader,/length\(frame\[0\].xyz\)<length\(frame\[2\].xyz\)/);
+      assert.ok(shader.vertexShader.includes('windowRay=windowRay.zyx'));
+      assert.ok(shader.fragmentShader.includes('max(abs(v),vec3(.00001))'));
+    }else{
+      assert.ok(shader.fragmentShader.includes('diffuseColor.a+='));
+    }
+    material.dispose();
+  }
 });
