@@ -1,3 +1,4 @@
+import {createStreetSun,streetShader} from '../game/streetSun';
 import {useEffect,useMemo} from 'react';
 import {useFrame} from '@react-three/fiber';
 import * as THREE from 'three';
@@ -33,6 +34,7 @@ uniform sampler2D image,depthMap,glow;
 uniform vec2 pixel,clipRange;
 uniform float focal;
 uniform vec3 lightView;
+${streetShader}
 float viewZ(vec2 uv){
   float n=clipRange.x,f=clipRange.y;
   return n*f/(f-texture2D(depthMap,uv).x*(f-n));
@@ -99,8 +101,15 @@ void main(){
   vec3 detail=c-(l+r+t+b)*.25;
   float contrast=(dx+dy)/(.12+luma(c));
   c=max(vec3(0.),c+clamp(detail,vec3(-.045),vec3(.045))*.29*(1.-smoothstep(.16,.75,contrast)));
-  c*=occlusion;
+  // Indirect skylight stays cooler than direct sunlight. Preserve some
+  // blue bounce at contacts instead of crushing all channels to black.
+  c*=mix(vec3(.77,.88,1.),vec3(1.),occlusion)*occlusion;
+  float daylight=smoothstep(.11,.65,lightView.y);
+  float sunlit=smoothstep(.12,.8,luma(c))*daylight;
+  c*=mix(vec3(1.),vec3(1.055,1.012,.95),sunlit);
   float z=viewZ(vUv);
+  float shade=streetShade(z);
+  c*=mix(vec3(1.),vec3(.39,.48,.62),shade);
   float haze=smoothstep(14.,180.,z)*(1.-smoothstep(clipRange.y*.84,clipRange.y,z));
   vec3 air=mix(vec3(.045,.095,.16),vec3(.48,.65,.82),smoothstep(.02,.55,luma(c)));
   c=mix(c,air,.19*haze);
@@ -111,7 +120,7 @@ void main(){
   #include <tonemapping_fragment>
   vec3 rgb=gl_FragColor.rgb;
   float y=luma(rgb);
-  rgb=mix(vec3(y),rgb,1.065-.17*smoothstep(.52,1.,y));
+  rgb=mix(vec3(y),rgb,1.015-.17*smoothstep(.52,1.,y));
   rgb+=vec3(.035,.011,-.021)*y*(1.-y);
   rgb+=rgb*(1.-rgb)*(rgb-.44)*.47;
   rgb+=vec3(-.014,.004,.017)*(1.-y)*smoothstep(.0,.1,y);
@@ -120,12 +129,14 @@ void main(){
 }`;
 
 export function createCoastCamera(){
+  const street=createStreetSun();
   const size=new THREE.Vector2();
   const sceneColor=new THREE.WebGLRenderTarget(1,1,{
     type:THREE.HalfFloatType,depthTexture:new THREE.DepthTexture(1,1,THREE.UnsignedIntType)
   });
   const glow=new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,depthBuffer:false});
   const uniforms={
+    ...street.uniforms,
     image:{value:sceneColor.texture},depthMap:{value:sceneColor.depthTexture},glow:{value:glow.texture},
     lightView:{value:new THREE.Vector3()},pixel:{value:new THREE.Vector2()},clipRange:{value:new THREE.Vector2()},focal:{value:1}
   };
@@ -157,6 +168,7 @@ export function createCoastCamera(){
       eye.updateMatrixWorld();
       if(sun instanceof THREE.DirectionalLight)
         uniforms.lightView.value.subVectors(sun.position,sun.target.position).transformDirection(eye.matrixWorldInverse);
+      street.update(gl,scene,eye,sun instanceof THREE.DirectionalLight?sun:undefined);
       gl.setRenderTarget(sceneColor);
       gl.render(scene,eye);
       gl.setRenderTarget(glow);
@@ -167,7 +179,7 @@ export function createCoastCamera(){
       gl.render(screen,camera);
     },
     dispose(){
-      sceneColor.dispose();glow.dispose();plane.geometry.dispose();extract.dispose();output.dispose();
+      street.dispose();sceneColor.dispose();glow.dispose();plane.geometry.dispose();extract.dispose();output.dispose();
     }
   };
 }

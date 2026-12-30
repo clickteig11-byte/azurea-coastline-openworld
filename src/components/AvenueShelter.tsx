@@ -1,3 +1,4 @@
+import {streetCaster} from '../game/streetSun';
 import { lightActor } from '../game/actorLighting';
 import * as THREE from 'three';
 import { useEffect, useMemo } from 'react';
@@ -65,7 +66,7 @@ export function ShelterBench({side}:{side:number}) {
     return batch.finish();
   },[side]);
   useEffect(()=>()=>geometry.dispose(),[geometry]);
-  return <mesh geometry={geometry} castShadow receiveShadow>
+  return <mesh geometry={geometry} onUpdate={streetCaster} castShadow receiveShadow>
     <meshStandardMaterial vertexColors roughness={.64} onUpdate={lightActor}/>
   </mesh>;
 }

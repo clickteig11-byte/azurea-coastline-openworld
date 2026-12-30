@@ -1,3 +1,4 @@
+import {streetCaster,invalidateStreetSun} from '../game/streetSun';
 import React, { useLayoutEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
@@ -50,6 +51,7 @@ export function WorldSectionBatch({ parts, finish }: { parts: WorldPart[]; finis
   const hidden = useRef(new THREE.Matrix4().makeScale(0, 0, 0));
   useLayoutEffect(() => {
     const mesh = meshRef.current!;
+    streetCaster(mesh);
     const dummy = new THREE.Object3D();
     const color = new THREE.Color();
     const soot = new THREE.Color(finish.material === 'glass' ? '#172630' : '#332824');
@@ -68,6 +70,7 @@ export function WorldSectionBatch({ parts, finish }: { parts: WorldPart[]; finis
         hp: durability, maxHp: durability, solid, permanent,
         onDamage: (integrity, destroyed, hit, energy) => {
           if (destroyed) {
+            invalidateStreetSun();
             if (loose.current.length < 28 && solid !== false && canBreakLoose.test(part.label)) {
               const strength = Math.min(11, 1.9 + energy * 0.048);
               const point = new THREE.Vector3(...position);

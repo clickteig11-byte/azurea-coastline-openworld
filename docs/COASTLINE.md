@@ -246,3 +246,8 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 - Compare work/film/cuffsA and cuffsD with cuffs.json. At the jetty, press N on arrival. The capture harness steps the fishing clock through launch and touchdown to keep the bite window open on software rendering.
 - Keep the hand geometry in the mesh constructor. Setting it as a later prop skips Three's morph initialization. Check the six bare-arm outfits against their baked skin textures, especially at night. The first-person tint uses the Studio skin swatch.
 - Verify the other weapons at steep aim angles and check sleeve changes on hardware. Cast audio follows the same .42 s release and .98 s touchdown as the float. Check reel level on phone speakers.
+
+### Street light and ground contacts
+- Compare work/film/gradeA with gradeC using grade.json. Walk, Town, Center and Dock use the same camera paths. Software rendering and fixed capture resolution do not establish hardware FPS.
+- Layer 28 is for static casters only. Invalidate the depth cache after moving or removing any such geometry. Keep animated people and cars out. Performance mode skips the full-screen compositor.
+- Check real mobile and desktop shadow bias, fast transitions into vehicles, steps and curb edges. Flat limb and chassis projections can cross changes in elevation. Review long shadows on sunset drives and shadow refresh cost during changing weather.

@@ -1,4 +1,5 @@
-import { FootContact } from '../game/footContact';
+import {shadeCar} from '../game/carShade';
+import { contactSun, FootContact } from '../game/footContact';
 import { dressResident, residentLook, ResidentQueue } from '../game/wardrobe';
 import { fitTrafficLens } from '../game/nightLighting';
 import { holdGun } from '../game/grip';
@@ -978,6 +979,14 @@ export function LivingWorldNPCs() {
     [shadowTex]
   );
 
+  const trafficShade=useMemo(()=>{
+    const material=contactShadowMat.clone();
+    material.onBeforeCompile=shadeCar;
+    material.opacity=.94;
+    return material;
+  },[contactShadowMat]);
+  useEffect(()=>()=>trafficShade.dispose(),[trafficShade]);
+
   const pedShadowMat = useMemo(
     () =>
       new THREE.MeshBasicMaterial({
@@ -1708,7 +1717,7 @@ export function LivingWorldNPCs() {
             },
           } : undefined,
         });
-        if(plant>0 && citizenGroup)contacts[i].follow(rig,citizenGroup,.024);
+        if(citizenGroup && (plant>0 || (!state.gl.shadowMap.enabled && d2<24**2))) contacts[i].follow(rig,citizenGroup,.024,state.gl.shadowMap.enabled?undefined:contactSun);
         else if(contacts[i].drawRange.count>6)contacts[i].reset();
         p.animationTime = 0;
       }
@@ -2331,7 +2340,7 @@ export function LivingWorldNPCs() {
           >
             <mesh
               geometry={unitShadowGeo}
-              material={contactShadowMat}
+              material={trafficShade}
               position={[0, 0.03, 0]}
               scale={[spec.shadowWidth, 1, spec.shadowLength]}
             />
@@ -2399,7 +2408,7 @@ export function LivingWorldNPCs() {
           >
             <mesh
               geometry={unitShadowGeo}
-              material={contactShadowMat}
+              material={trafficShade}
               position={[0, 0.03, 0]}
               scale={[parked.shadowWidth, 1, parked.shadowLength]}
             />

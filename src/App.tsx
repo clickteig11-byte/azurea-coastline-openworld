@@ -1,3 +1,5 @@
+import {snapSunTarget} from './game/streetSun';
+import {contactSun} from './game/footContact';
 import { CoastCamera } from './components/CoastCamera';
 import { AvenueHUD, DanceFloor } from './components/AvenueLife';
 import { arriveAtMarina } from './game/arrival';
@@ -104,7 +106,7 @@ function CoastalLighting() {
   const quality = useRef({ elapsed: 0, interval: 0.065, average: 0.017 });
   const desktop = typeof window !== 'undefined' && !window.matchMedia('(pointer: coarse)').matches;
 
-  const halfSize = desktop ? 68 : 54;
+  const halfSize = desktop ? 54 : 40;
   const initialShadowSize = desktop ? 2048 : 512;
 
   useFrame(({ gl, camera, scene }, dt) => {
@@ -119,6 +121,7 @@ function CoastalLighting() {
     }
 
     sunDirRef.current.lerp(atm.sunDir, damp).normalize();
+    contactSun.copy(sunDirRef.current);
 
     if (light.current) {
       light.current.color.lerp(atm.dirColor, damp);
@@ -160,7 +163,7 @@ function CoastalLighting() {
         shadow.map = null;
       }
       const texel = 2 * halfSize / resolution;
-      target.current.position.set(Math.round(focus.x / texel) * texel, Math.min(focus.y, 28), Math.round(focus.z / texel) * texel);
+      snapSunTarget(target.current.position,focus,sunDirRef.current,texel);
       target.current.updateMatrixWorld();
       light.current.position.copy(target.current.position).addScaledVector(sunDirRef.current, 142);
       light.current.target = target.current;
@@ -180,7 +183,7 @@ function CoastalLighting() {
         color={initialTheme.dirColor} castShadow shadow-mapSize-width={initialShadowSize}
         shadow-mapSize-height={initialShadowSize} shadow-camera-near={10} shadow-camera-far={260}
         shadow-camera-left={-halfSize} shadow-camera-right={halfSize} shadow-camera-top={halfSize}
-        shadow-camera-bottom={-halfSize} shadow-normalBias={0.08} shadow-bias={-0.00022}
+        shadow-camera-bottom={-halfSize} shadow-normalBias={desktop ? .044 : .085} shadow-bias={desktop ? -.00013 : -.00022}
         shadow-radius={2.2} shadow-intensity={0.83} />
       <directionalLight ref={fillRef} position={[35, 24, 55]} intensity={initialTheme.fillIntensity} color={initialTheme.fillColor} />
     </>

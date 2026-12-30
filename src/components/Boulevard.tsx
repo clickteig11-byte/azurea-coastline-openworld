@@ -1,3 +1,4 @@
+import {streetCaster} from '../game/streetSun';
 import { groundShadows, shopWindows } from './StreetFinish';
 import React, { useEffect, useLayoutEffect, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
@@ -337,6 +338,7 @@ function renderBoulevard({ props, signs }: District) {
       mesh.setColorAt(i, color.set(paint));
     });
     mesh.castShadow = rows === props.panel || rows === props.shade;
+    if(mesh.castShadow)streetCaster(mesh);
     mesh.receiveShadow = material !== neon;
     mesh.computeBoundingSphere();
     group.add(mesh);

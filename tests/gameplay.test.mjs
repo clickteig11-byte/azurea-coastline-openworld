@@ -3215,3 +3215,71 @@ test('cast audio follows release and touchdown once, without replaying stale sou
     assert.equal(life.tick(site,2),undefined);
   }
 });
+
+test('sun camera holds still under small sideways movements for oblique light',async()=>{
+  const {snapSunTarget}=await import('../src/game/streetSun.ts');
+  for(const sun of [new Vector3(-.66,.54,-.52),new Vector3(0,1,0),new Vector3(.33,.2,.92)]){
+    sun.normalize();
+    const x=new Vector3(sun.z,0,-sun.x);
+    if(!x.length())x.set(1,0,0);
+    x.normalize();
+    const y=sun.clone().cross(x);
+    const p=new Vector3(66,4,-37),q=snapSunTarget(new Vector3(),p,sun,.05);
+    assert.ok(q.distanceTo(p)<.036);
+    for(const v of [x,y]){
+      assert.ok(Math.abs(q.dot(v)*20-Math.round(q.dot(v)*20))<1e-8);
+      const shifted=q.clone().addScaledVector(v,.02);
+      assert.ok(snapSunTarget(new Vector3(),shifted,sun,.05).distanceTo(q)<1e-8);
+    }
+  }
+});
+
+test('static sunlight reuses the depth pass, restores the renderer and skips hardware shadows',async()=>{
+  const {createStreetSun,streetCaster}=await import('../src/game/streetSun.ts');
+  const {Scene,PerspectiveCamera,DirectionalLight}=await import('three');
+  const sun=new DirectionalLight(),scene=new Scene(),eye=new PerspectiveCamera();
+  sun.position.set(2,3,1);
+  const cache=createStreetSun();
+  const tree=new Group();
+  streetCaster(tree);
+  let renders=0,target=null;
+  const gl={shadowMap:{enabled:false},getRenderTarget:()=>target,setRenderTarget:t=>target=t,
+    render(s,c){renders++;assert.ok(s.overrideMaterial);assert.ok(c.layers.test(tree.layers));}};
+  const frame=()=>cache.update(gl,scene,eye,sun);
+  frame();frame();
+  assert.equal(renders,1);
+  assert.equal(target,null);
+  assert.equal(scene.overrideMaterial,null);
+  eye.position.x=30;
+  frame();assert.equal(renders,2);
+  sun.position.set(1,2,3);
+  frame();assert.equal(renders,3);
+  streetCaster(new Group());
+  frame();assert.equal(renders,4);
+  gl.shadowMap.enabled=true;
+  frame();assert.equal(cache.uniforms.streetStrength.value,0);
+  assert.equal(cache.uniforms.streetDepth.value,null);
+  cache.dispose();
+});
+
+test('projected limb contacts follow the sun under actor rotation and clear at night',async()=>{
+  const {FootContact}=await import('../src/game/footContact.ts');
+  const {createHumanoidRig}=await import('../src/game/humanoid.ts');
+  const rig=buildFullRig(createHumanoidRig,true);
+  rig.joints.Hips.bone.position.y=.94;
+  rig.joints.Neck.bone.position.y=.56;
+  const root=new Group().add(rig.wrapper),geo=new FootContact();
+  for(const yaw of [0,1.5,3.14]){
+    root.rotation.y=yaw;
+    const point=i=>root.localToWorld(new Vector3().fromBufferAttribute(geo.attributes.position,i));
+    geo.follow(rig,root,.024,new Vector3(.6,.8,0));
+    assert.ok(geo.drawRange.count>18);
+    const left=point(12).add(point(15));
+    geo.follow(rig,root,.024,new Vector3(-.6,.8,0));
+    const right=point(12).add(point(15));
+    assert.ok(right.x>left.x);
+    assert.ok(Math.abs(right.z-left.z)<1e-5);
+  }
+  geo.follow(rig,root,.024,new Vector3(0,-1,0));
+  assert.equal(geo.drawRange.count,18);
+});

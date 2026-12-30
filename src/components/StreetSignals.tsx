@@ -1,3 +1,4 @@
+import {streetCaster} from '../game/streetSun';
 import { useEffect, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -78,7 +79,7 @@ export function CrosswalkDisplays({z}:{z:number}){
   useEffect(()=>()=>panel.texture.dispose(),[panel]);
   useFrame(()=>panel.update(z));
   return <>
-    <mesh geometry={cases} castShadow><meshStandardMaterial color="#263643" metalness={.57} roughness={.39}/></mesh>
+    <mesh geometry={cases} onUpdate={streetCaster} castShadow><meshStandardMaterial color="#263643" metalness={.57} roughness={.39}/></mesh>
     <mesh geometry={faces}><meshBasicMaterial map={panel.texture} toneMapped={false}/></mesh>
   </>;
 }
@@ -133,7 +134,7 @@ export function AvenueSignals({z}:{z:number}){
   });
   useEffect(()=>()=>material.mat.dispose(),[material]);
   return <>
-    <mesh geometry={frames} castShadow><meshStandardMaterial side={THREE.DoubleSide} color="#243140" metalness={.49} roughness={.34}/></mesh>
+    <mesh geometry={frames} onUpdate={streetCaster} castShadow><meshStandardMaterial side={THREE.DoubleSide} color="#243140" metalness={.49} roughness={.34}/></mesh>
     <mesh geometry={lenses} material={material.mat}/>
   </>;
 }

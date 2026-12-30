@@ -1,3 +1,4 @@
+import {streetCaster} from '../game/streetSun';
 import { poseSkiRider, REPLAY_SEAT_Z } from '../game/skiRider';
 import { dressResident } from '../game/wardrobe';
 import { nightGlow } from '../game/actorLighting';
@@ -274,7 +275,7 @@ function Pontoon() {
     return ()=>{remove();};
   },[]);
   return <>
-    <mesh geometry={kit} castShadow receiveShadow>
+    <mesh onUpdate={streetCaster} geometry={kit} castShadow receiveShadow>
       <meshStandardMaterial vertexColors onBeforeCompile={atlas.apply} roughness={.68} side={THREE.DoubleSide}/>
     </mesh>
     <mesh geometry={lights}><meshBasicMaterial ref={bulbs} color="#ffe1aa" toneMapped={false}/></mesh>

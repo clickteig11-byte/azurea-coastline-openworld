@@ -1,4 +1,5 @@
-import { FootContact, heelStrike } from '../game/footContact';
+import {shadeCar} from '../game/carShade';
+import { contactSun, FootContact, heelStrike } from '../game/footContact';
 import { createVortices } from '../game/airflow';
 import { EnginePlume } from './EnginePlume';
 import { createFleetDamage, serviceOrigin, serviceVehicle } from '../game/service';
@@ -463,7 +464,8 @@ export function VehicleDirector({ onHudUpdate }: Props) {
   useEffect(()=>()=>soundEngine.stopScene(),[]);
   const { gl } = useThree();
   const carShadow=useMemo(createCarShadow,[]);
-  useEffect(()=>()=>carShadow.dispose(),[carShadow]);
+  const shadowPlane=useMemo(()=>new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),[]);
+  useEffect(()=>()=>{carShadow.dispose();shadowPlane.dispose();},[carShadow,shadowPlane]);
   const soles=useMemo(()=>new FootContact(),[]);
   const shadowTex = useMemo(() => createShadowTexture(), []);
   const canopyDetailTex = useMemo(() => createLimestonePBR(), []);
@@ -2492,7 +2494,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         .find((rig) => rig?.wrapper.visible);
       if (playerRig) animateHumanoid(playerRig, pose);
       if(playerRig && playerRef.current && pose.ground && simState.cameraView!==1){
-        soles.follow(playerRig,playerRef.current,groundY-player.y-.058+visualClearance);
+        soles.follow(playerRig,playerRef.current,groundY-player.y-.058+visualClearance,state.gl.shadowMap.enabled?undefined:contactSun);
       }else if(soles.drawRange.count>6)soles.reset();
       if (accessoriesRootRef.current) {
         accessoriesRootRef.current.position.y = playerRig?.wrapper.position.y ?? 0;
@@ -4299,9 +4301,8 @@ export function VehicleDirector({ onHudUpdate }: Props) {
 
       {/* REAL 3D GLB SWITCHABLE 5-CAR HERO FLEET */}
       <group ref={carRef}>
-        <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <planeGeometry args={[3.35, 6.15]} />
-          <meshBasicMaterial map={carShadow} transparent opacity={0.94} depthWrite={false} />
+        <mesh geometry={shadowPlane} position={[0,.024,0]} scale={[3.35,1,6.15]}>
+          <meshBasicMaterial onBeforeCompile={shadeCar} map={carShadow} transparent opacity={0.94} depthWrite={false} />
         </mesh>
 
         <group ref={carModelsMountRef} />

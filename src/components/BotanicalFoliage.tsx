@@ -1,3 +1,4 @@
+import {streetCaster} from '../game/streetSun';
 import { useLayoutEffect, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -150,8 +151,8 @@ export function BotanicalTree({ yaw = 0, scale = 1 }: { yaw?: number; scale?: nu
   return <group rotation-y={yaw} scale={scale}>
     <mesh geometry={soilDisc} material={soil} position-y={0.18} receiveShadow />
     <mesh geometry={tree.grate} material={iron} position-y={0.225} receiveShadow />
-    <mesh geometry={tree.trunk} material={bark} castShadow receiveShadow />
-    <mesh geometry={tree.canopy} material={broadleaf} castShadow receiveShadow />
+    <mesh geometry={tree.trunk} material={bark} onUpdate={streetCaster} castShadow receiveShadow />
+    <mesh geometry={tree.canopy} material={broadleaf} onUpdate={streetCaster} castShadow receiveShadow />
   </group>;
 }
 
@@ -204,8 +205,8 @@ const palm = (() => {
 export function CoastalPalm({ position, yaw = 0, scale = 1 }: { position: XYZ; yaw?: number; scale?: number }) {
   prepareBark();
   return <group position={position} rotation-y={yaw} scale={scale}>
-    <mesh geometry={palm.trunk} material={bark} castShadow receiveShadow />
-    <mesh geometry={palm.fronds} material={leaf} castShadow receiveShadow />
+    <mesh geometry={palm.trunk} material={bark} onUpdate={streetCaster} castShadow receiveShadow />
+    <mesh geometry={palm.fronds} material={leaf} onUpdate={streetCaster} castShadow receiveShadow />
     <mesh geometry={palm.coconuts} material={coconut} castShadow />
   </group>;
 }
@@ -232,8 +233,8 @@ export function PalmGrove({ palms }: { palms: PalmLocation[] }) {
   }, [palms]);
   useFrame(({ clock }) => { windTime.value = clock.elapsedTime; });
   return <group ref={grove}>
-    <instancedMesh args={[palm.trunk, bark, palms.length]} castShadow receiveShadow />
-    <instancedMesh args={[palm.fronds, leaf, palms.length]} castShadow receiveShadow />
+    <instancedMesh args={[palm.trunk, bark, palms.length]} onUpdate={streetCaster} castShadow receiveShadow />
+    <instancedMesh args={[palm.fronds, leaf, palms.length]} onUpdate={streetCaster} castShadow receiveShadow />
     <instancedMesh args={[palm.coconuts, coconut, palms.length]} />
   </group>;
 }
