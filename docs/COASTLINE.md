@@ -241,3 +241,8 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 - Compare work/film/sightsA with sightsB (GunCheck, GunRear, FPaim) and sightsC (GunPump and GunCycle). The camera follows a scripted on-foot shot at x=18, z=26. Reload and stroke clocks also drive short mechanical audio cues.
 - The support point is 14.1 cm forward of the shotgun origin. Moving it farther forward stretched Chloe's arm at rest. Retest other rigs and steep pitch angles. The final round goes directly to the existing reload animation.
 - The weapon finish shader uses the original palette IDs. Review them if replacing GLBs. Next inspect the fingertip silhouette near the trigger and the first-person sleeve mismatch on sleeveless outfits.
+
+### First-person arms and jetty timing
+- Compare work/film/cuffsA and cuffsD with cuffs.json. At the jetty, press N on arrival. The capture harness steps the fishing clock through launch and touchdown to keep the bite window open on software rendering.
+- Keep the hand geometry in the mesh constructor. Setting it as a later prop skips Three's morph initialization. Check the six bare-arm outfits against their baked skin textures, especially at night. The first-person tint uses the Studio skin swatch.
+- Verify the other weapons at steep aim angles and check sleeve changes on hardware. Cast audio follows the same .42 s release and .98 s touchdown as the float. Check reel level on phone speakers.

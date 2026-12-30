@@ -65,7 +65,7 @@ export function readBook(raw: string | null): RecordBook {
 
 interface Wallet { chips: number; playerHp: number; coastal: { speedUntil: number; neonUntil: number } }
 export type Prompt = { label: string; detail: string; action?: string; bite?: boolean };
-export type Effect = 'catch' | 'bite' | 'cast' | 'sale' | 'rest' | 'decor' | 'miss';
+export type Effect = 'catch' | 'bite' | 'cast' | 'line' | 'splash' | 'sale' | 'rest' | 'decor' | 'miss';
 
 // All time values use performance.now()/1000. Never accumulate time by
 // adding rendered frames; a bite should last just as long on mobile.
@@ -73,7 +73,7 @@ export class CoastActivities {
   book: RecordBook;
   place: Activity | null = null;
   landed: { site: Jetty; time: number } | null = null;
-  cast: { site: Jetty; start: number; biteAt: number; striking: boolean } | null = null;
+  cast: { site: Jetty; start: number; biteAt: number; striking: boolean; released?: boolean; wet?: boolean } | null = null;
   private confirmUntil = 0;
   private notice: (Prompt & { until: number }) | null = null;
 
@@ -99,6 +99,17 @@ export class CoastActivities {
     if (this.cast && now >= this.cast.biteAt && !this.cast.striking) {
       this.cast.striking = true;
       return 'bite';
+    }
+    if (this.cast && !this.cast.striking) {
+      const age=now-this.cast.start;
+      if (!this.cast.wet && age>=CAST_LANDING) {
+        this.cast.wet=this.cast.released=true;
+        return 'splash';
+      }
+      if (!this.cast.released && age>=CAST_RELEASE) {
+        this.cast.released=true;
+        return 'line';
+      }
     }
   }
 
@@ -193,13 +204,14 @@ export class CoastActivities {
 }
 
 // Animate on the same clock as the bite window, even when rendering stalls.
+const CAST_RELEASE=.42, CAST_LANDING=.98;
 export function castMotion(age: number, biteAge: number) {
   const ease = (t: number) => {
     const u = Math.max(0, Math.min(1, t));
     return u*u*(3-2*u);
   };
   const grip = ease(age / .28);
-  const flight = ease((age - .42) / .56);
+  const flight = ease((age - CAST_RELEASE) / (CAST_LANDING - CAST_RELEASE));
   const strike = ease(biteAge / .16);
   const angle = .46 - .48*ease((age-.16)/.24) + 1.21*ease((age-.4)/.28)
     - .23*ease((age-.68)/.34) + .03*Math.sin(age*3)

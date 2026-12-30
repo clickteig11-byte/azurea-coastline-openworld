@@ -23,9 +23,10 @@ function currentSite() {
 }
 
 function play(effect?: Effect) {
-  if (!effect) return;
+  if (!effect || effect === 'cast') return;
+  if (effect === 'line') return soundEngine.playReel();
   if (effect === 'bite') soundEngine.playCoastal('chirp');
-  else if (effect === 'cast' || effect === 'miss') soundEngine.playSurface('water', 0.9);
+  else if (effect === 'splash' || effect === 'miss') soundEngine.playSurface('water', 0.9);
   else {
     if (effect === 'rest') soundEngine.playCoastal('chirp');
     else soundEngine.playChipPickup(effect === 'catch');
@@ -149,7 +150,9 @@ export const CoastLifeScene = memo(function CoastLifeScene() {
 function act() {
   const now = performance.now()/1000;
   const site = currentSite();
-  if (!site || site !== life.place) return;
+  // Fishing is free. Accept a cast immediately on entering either jetty,
+  // while purchases still require a displayed prompt.
+  if (!site || (site !== life.place && site !== 'marina' && site !== 'solis')) return;
   play(life.tick(site, now));
   const effect = life.interact(simState, now);
   if (effect === 'cast') {

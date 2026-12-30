@@ -1600,8 +1600,16 @@ test('first-person grips follow the five gun models and preserve the aim line', 
     for (const side of [-1,1]) {
       fitViewArm(hand,sleeve,side,index,null);
       const i = side === 1 ? 0 : 2;
-      assert.equal(hand.position.z,-weaponGrips[index][i]);
-      assert.equal(hand.position.y,weaponGrips[index][i+1]);
+      if(index===0 && side===1){
+        // Top and bottom centre of the sloped grip measured on gun_ar.glb at .85 scale.
+        for(const [along,y,z] of [[.055,.120,.191],[-.058,.011,.225]]){
+          const point=hand.localToWorld(new Vector3(0,along,0));
+          assert.ok(point.distanceTo(new Vector3(0,y,z))<.005);
+        }
+      }else{
+        assert.equal(hand.position.z,-weaponGrips[index][i]);
+        assert.equal(hand.position.y,weaponGrips[index][i+1]);
+      }
       assert.ok(sleeve.localToWorld(new Vector3(0,1,0)).distanceTo(new Vector3(side*.4,-.27,.74)) < 1e-6);
     }
   }
@@ -3153,5 +3161,57 @@ test('shotgun slide and both camera grips travel together and return to rest',as
     }
     assert.ok(Math.abs(peak-.083)<1e-5);
     assert.equal(slide.position.z,.255);
+  }
+});
+
+test('sport hands release and regrip without retaining a stale reload pose',async()=>{
+  const {Mesh}=await import('three');
+  const {bareViewArms,makeViewHand,makeForearm,fitViewArm,fitRodArm}=await import('../src/game/viewHands.ts');
+  assert.equal(bareViewArms('CHLOE_REED_BASE'),true);
+  assert.equal(bareViewArms('LOLA_QUINN_STREET'),false);
+  assert.equal(bareViewArms('VANGUARD_SOLDIER'),false);
+  const arm=new Mesh(makeForearm());
+  for(const side of [-1,1]){
+    const hand=new Mesh(makeViewHand(side));
+    for(const attribute of ['position','normal']){
+      const pose=hand.geometry.morphAttributes[attribute][0];
+      assert.equal(pose.count,hand.geometry.attributes[attribute].count);
+      assert.ok(pose.array.every(Number.isFinite));
+    }
+    fitViewArm(hand,arm,side,0,null,.2);
+    assert.equal(hand.morphTargetInfluences[0],side===-1?1:0);
+    fitRodArm(hand,arm,side,.8,.72,.7);
+    assert.ok(hand.morphTargetInfluences[0]>.9);
+    fitRodArm(hand,arm,side,1,.72,1);
+    assert.equal(hand.morphTargetInfluences[0],0);
+    fitViewArm(hand,arm,side,0,null,.2);
+    fitViewArm(hand,arm,side,0,null);
+    assert.equal(hand.morphTargetInfluences[0],0);
+  }
+});
+
+test('cast audio follows release and touchdown once, without replaying stale sounds on stalls',async()=>{
+  const {CoastActivities,castMotion}=await import('../src/game/coastLife.ts');
+  for(const site of ['marina','solis']){
+    for(const hz of [12,30,60,120]){
+      const life=new CoastActivities();
+      life.tick(site,0);
+      life.interact({chips:0},0,0);
+      const events=[];
+      for(let frame=0;frame<2*hz;frame++){
+        const t=frame/hz, event=life.tick(site,t);
+        if(event)events.push(event);
+        if(event==='line')assert.ok(castMotion(t,-1).flight<.1);
+        if(event==='splash')assert.equal(castMotion(t,-1).flight,1);
+      }
+      assert.deepEqual(events,['line','splash','bite']);
+    }
+    const life=new CoastActivities();
+    life.tick(site,0);
+    life.interact({chips:0},0,0);
+    assert.equal(life.tick(site,1.3),'splash');
+    assert.equal(life.tick(site,1.4),undefined);
+    assert.equal(life.tick(null,1.5),undefined);
+    assert.equal(life.tick(site,2),undefined);
   }
 });

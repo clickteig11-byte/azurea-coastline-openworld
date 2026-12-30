@@ -208,6 +208,17 @@ class SoundEngine {
     }
   }
 
+  // The spool unwinds quickly, then slows before the float touches down.
+  public playReel():void {
+    const ctx=this.ensureContext();
+    if(!ctx)return;
+    let delay=0;
+    for(let i=0;i<10;i++){
+      this.tone(ctx,1210-42*i,'triangle',delay,.033,.026-.0016*i);
+      delay+=.023+.005*i;
+    }
+  }
+
   public playActionClick(seated:boolean):void {
     const ctx=this.ensureContext();
     if(!ctx)return;

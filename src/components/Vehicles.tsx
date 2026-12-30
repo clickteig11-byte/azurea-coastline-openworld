@@ -3,7 +3,7 @@ import { createVortices } from '../game/airflow';
 import { EnginePlume } from './EnginePlume';
 import { createFleetDamage, serviceOrigin, serviceVehicle } from '../game/service';
 import { newMagazines, consumeRound, drawPose, equip, reloadPose, reloadProgress, startReload, tickMagazine, visibleSlot } from '../game/magazine';
-import { fitRodArm, fitViewArm, makeGlove, makeSleeve, viewDrop } from '../game/viewHands';
+import { bareViewArms, makeForearm, makeViewHand, fitRodArm, fitViewArm, makeGlove, makeSleeve, viewDrop } from '../game/viewHands';
 import { finishWeapon } from '../game/weaponFinish';
 import { pumpTravel, moveForend, fishingGrip, holdRod, holdGun, moveCarbineMagazine, holdPick } from '../game/grip';
 import { trafficContact } from '../game/vehicleContact';
@@ -533,15 +533,16 @@ export function VehicleDirector({ onHudUpdate }: Props) {
   const cockpit = useRef<THREE.Group>(null);
   const gloveL = useRef<THREE.Mesh>(null), gloveR = useRef<THREE.Mesh>(null);
   const armL = useRef<THREE.Group>(null), armR = useRef<THREE.Group>(null);
-  const gloves = useMemo(() => [makeGlove(-1), makeGlove(1)], []);
-  const sleeve = useMemo(makeSleeve, []);
+  const [armLook,setArmLook] = React.useState(() => simState.customization ?? DEFAULT_CUSTOMIZATION);
+  const bare = bareViewArms(armLook.archetype);
+  const hands = useMemo(() => bare ? [makeViewHand(-1),makeViewHand(1)] : [makeGlove(-1),makeGlove(1)], [bare]);
+  const sleeve = useMemo(() => bare ? makeForearm() : makeSleeve(), [bare]);
+  useEffect(()=>()=>{ hands.forEach(g=>g.dispose()); sleeve.dispose(); },[hands,sleeve]);
   const pumpTime = useRef(.48);
   const weaponHeight = useRef(.25);
   const viewModel = useRef<THREE.Group>(null);
   const viewWeapon = useRef<THREE.Group>(null);
   const viewPick = useRef<THREE.Group>(null);
-  const sleeveLeftMatRef = useRef<THREE.MeshStandardMaterial>(null);
-  const sleeveRightMatRef = useRef<THREE.MeshStandardMaterial>(null);
   const worldPick = useRef<THREE.Group>(null);
   const clonedWeapon = useRef<THREE.Object3D | null>(null);
   const cameraBlend = useRef(0);
@@ -691,12 +692,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
     if (backpackGroupRef.current) {
       backpackGroupRef.current.visible = !coastalRigs.current.has(cust.archetype as CoastalCharacter) && Boolean(cust.backpackOn);
     }
-    if (sleeveLeftMatRef.current) {
-      sleeveLeftMatRef.current.color.set(cust.topColor);
-    }
-    if (sleeveRightMatRef.current) {
-      sleeveRightMatRef.current.color.set(cust.topColor);
-    }
+    setArmLook(prev=>prev.archetype===cust.archetype && prev.skinColor===cust.skinColor && prev.topColor===cust.topColor ? prev : cust);
   };
 
   const selectWeaponSlot = (idx: number) => {
@@ -4067,18 +4063,18 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       <group ref={viewModel} visible={false} scale={0.72}>
         <group ref={viewWeapon} rotation={[0, Math.PI, 0]} />
         <group ref={viewPick} rotation={[0.46, 0.2, 0.48]} scale={0.62}><Pickaxe /></group>
-        {[gloveL, gloveR].map((hand,i) => <React.Fragment key={i}>
-          <mesh ref={hand} geometry={gloves[i]}>
-            <meshStandardMaterial vertexColors roughness={.72} />
+        {[gloveL, gloveR].map((hand,i) => <React.Fragment key={String(bare)+i}>
+          <mesh ref={hand} args={[hands[i]]}>
+            <meshStandardMaterial vertexColors color={bare ? armLook.skinColor : "#ffffff"} roughness={bare ? .58 : .72} />
           </mesh>
           <group ref={i ? armR : armL}>
             <mesh geometry={sleeve}>
-              <meshStandardMaterial vertexColors ref={i ? sleeveRightMatRef : sleeveLeftMatRef} color="#254140" roughness={.83} />
+              <meshStandardMaterial vertexColors color={bare ? armLook.skinColor : armLook.topColor} roughness={bare ? .63 : .83} />
             </mesh>
-            <mesh position-y={.035}>
+            {!bare && <mesh position-y={.035}>
               <cylinderGeometry args={[.052,.047,.082,16]} />
               <meshStandardMaterial color="#1a2229" roughness={.68} />
-            </mesh>
+            </mesh>}
           </group>
         </React.Fragment>)}
       </group>

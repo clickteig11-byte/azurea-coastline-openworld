@@ -36,6 +36,7 @@ const pickRotation=new T.Euler(0,0,-.12);
 
 export function fitViewArm(hand:T.Object3D, sleeve:T.Object3D, side:-1|1, index:number, pick:T.Object3D|null, phase=0, travel=0) {
   const [rearZ,rearY,frontZ,frontY]=weaponGrips[index]??weaponGrips[0];
+  releaseFingers(hand,0);
   if(pick) {
     hand.position.set(0,side===1?-.19:.09,0).applyEuler(pickRotation)
       .multiply(pick.scale).applyQuaternion(pick.quaternion).add(pick.position);
@@ -44,11 +45,19 @@ export function fitViewArm(hand:T.Object3D, sleeve:T.Object3D, side:-1|1, index:
   } else {
     hand.position.set(0,side===1?rearY:frontY,side===1?-rearZ:-frontZ+travel);
     hand.rotation.set(side===1?0:-Math.PI/2,0,0);
+    // Follow the carbine's angled grip. Its centre sits ahead of the
+    // generic wrist anchor, otherwise the curled fingers cross the stock.
+    if(side===1 && index===0){
+      hand.rotation.x=-.29;
+      hand.position.y-=.019;
+      hand.position.z-=.035;
+    }
     // Release the fore-end, reach below the receiver, then regrip.
     if(side===-1 && index===0 && phase>0) {
       // The view weapon is rotated by pi around Y relative to the gloves.
       const grip=receiverReach(phase);
       const arc=4*grip*(1-grip);
+      releaseFingers(hand,arc);
       const travel=magazineOffset(direction,phase);
       hand.position.set(-.11*arc-travel.x,
         T.MathUtils.lerp(frontY,.072,grip)-.098*arc+travel.y,
@@ -57,6 +66,7 @@ export function fitViewArm(hand:T.Object3D, sleeve:T.Object3D, side:-1|1, index:
     } else if(side===-1 && phase>0) {
       const reload=Math.sin(Math.PI*phase)**2;
       const arc = Math.sin(Math.PI*reload);
+      releaseFingers(hand,arc);
       hand.position.x = -.038*reload - .085*arc;
       hand.position.y += (rearY-.058-frontY)*reload - .12*arc;
       hand.position.z += (frontZ-rearZ-.105)*reload;
@@ -103,6 +113,7 @@ export function fitRodArm(hand:T.Object3D, sleeve:T.Object3D, side:-1|1,
   pitch:number, scale:number, grip:number) {
   const along = (side === 1 ? -.055 : .115) / scale;
   const reach = T.MathUtils.smoothstep(grip,.68,1);
+  releaseFingers(hand,1-reach);
   hand.position.set(side*.18*(1-reach), along*Math.cos(pitch)-.36*(1-reach),
     -along*Math.sin(pitch)+.15*(1-reach));
   hand.rotation.set(-pitch,0,0);
@@ -112,4 +123,84 @@ export function fitRodArm(hand:T.Object3D, sleeve:T.Object3D, side:-1|1,
   direction.set(side*.48,-.34,.74).sub(sleeve.position);
   sleeve.scale.set(.83 / scale,direction.length(),.83 / scale);
   sleeve.quaternion.setFromUnitVectors(up,direction.normalize());
+}
+
+// The sport kits have no sleeves. Keep the fabric and armor on covered outfits.
+export function bareViewArms(archetype:string) {
+  return ['CHLOE_REED_BASE','CHLOE_REED_CLUB','LOLA_QUINN_BASE','TRIPO_NIKE_BLONDE',
+    'TRIPO_NIKE_BRUNETTE','TRIPO_RIVIERA_GOLD_GIRL'].includes(archetype);
+}
+
+// Y is normalized between the wrist anchor and the existing elbow target.
+// Offset the muscle belly toward the thumb and flatten the wrist.
+export function makeForearm(){
+  const rings=[
+    [.003,-.041,.65],[.029,-.02,.78],[.036,.005,.85],[.037,.034,.87],
+    [.037,.06,.78],[.036,.067,.70],[.038,.075,.89],[.039,.11,.96],
+    [.044,.18,1],[.05,.27,.98],[.056,.36,.97],[.061,.48,.95],
+    [.062,.57,.9],[.057,.72,.88],[.054,1,.85],
+  ];
+  const g=new T.LatheGeometry(rings.map(([r,h])=>new T.Vector2(r,h)),28);
+  const p=g.attributes.position,colors=new T.BufferAttribute(new Float32Array(p.count*3),3);
+  for(let i=0;i<p.count;i++){
+    const [,h,v]=rings[i%rings.length];
+    const bulge=Math.sin(Math.PI*Math.min(1,Math.max(0,h)*1.7));
+    p.setX(i,p.getX(i)*(.78+.15*bulge));
+    p.setZ(i,p.getZ(i)+.008*bulge);
+    colors.setXYZ(i,v,v*.95,v*.925);
+  }
+  g.computeVertexNormals();
+  return g.setAttribute('color',colors);
+}
+
+// Local Y follows the handle. Sweep a tapered finger around it, with a
+// second pose for the open hand between releasing and taking a new grip.
+export function makeViewHand(side:-1|1){
+  function shape(open:number){
+    const parts:T.BufferGeometry[]=[];
+    function add(g:T.BufferGeometry,v:number){
+      const count=g.attributes.position.count;
+      const colors=new T.BufferAttribute(new Float32Array(count*3),3);
+      for(let i=0;i<count;i++)colors.setXYZ(i,v,v*.93,v*.91);
+      parts.push(g.setAttribute('color',colors));
+    }
+    const palm=new T.SphereGeometry(1,24,16);
+    palm.scale(.026,.056,.05).translate(side*.045,-.004,.01);
+    add(palm,.96);
+    function digit(points:number[][],radius:number){
+      const path=new T.CatmullRomCurve3(points.map(([x,y,z])=>new T.Vector3(side*x,y,z)));
+      const g=new T.TubeGeometry(path,20,radius,10,false);
+      const p=g.attributes.position, center=new T.Vector3(),point=new T.Vector3();
+      for(let i=0;i<=20;i++){
+        path.getPointAt(i/20,center);
+        const width=(1-.22*i/20+.055*Math.cos(i*.95))*(i===20?.025:i===19?.75:1);
+        for(let j=0;j<=10;j++){
+          const idx=i*11+j;
+          point.fromBufferAttribute(p,idx).sub(center).multiplyScalar(width).add(center);
+          p.setXYZ(idx,point.x,point.y,point.z);
+        }
+      }
+      g.computeVertexNormals();
+      add(g,.93);
+    }
+    for(let i=0;i<4;i++){
+      const y=.033-i*.023,l=[.965,1,.95,.8][i],spread=y*open*.37;
+      digit([[.047,y,-.005],[.046,y,-.034],[.023+.02*open,y+spread,-.051*l-.013*open],
+        [-.011+.047*open,y+spread,-.048*l-.045*open],[-.032+.051*open,y+spread,-.023*l-.09*open]],i===3?.0108:.0124);
+    }
+    digit([[.051,.006,.024],[.034,.022,.046],[.006,.035,.052+open*.013],
+      [-.022,.041,.038+open*.035],[-.031,.046,.008+open*.044]],.018);
+    const merged=mergeGeometries(parts);
+    parts.forEach(p=>p.dispose());
+    return merged;
+  }
+  const hand=shape(0),released=shape(1);
+  hand.morphAttributes.position=[released.attributes.position];
+  hand.morphAttributes.normal=[released.attributes.normal];
+  return hand;
+}
+
+export function releaseFingers(hand:T.Object3D,amount:number){
+  const weights=(hand as T.Mesh).morphTargetInfluences;
+  if(weights?.length)weights[0]=T.MathUtils.clamp(amount,0,1);
 }
