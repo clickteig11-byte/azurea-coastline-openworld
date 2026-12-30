@@ -3332,6 +3332,16 @@ for(const detailed of [false,true]) test('counter grip and wave release on '+(de
       assert.ok(hand(side).distanceTo(goal)<.002,`${side} turn ${turn} wave ${wave}`);
     }
   }
+  if(detailed)for(const side of [-1,1]){
+    root.position.set(side*31.65,3.43,26);
+    root.rotation.y=-side*Math.PI/2;
+    animateHumanoid(rig,{dt:1/60,time:2,phase:0,speed:0,pedestrian:true,detailedHands:true});
+    leanOnCounter(rig,0,0,side*31.30,4.556,26,root.rotation.y);
+    for(const [name,sign] of [['Left',1],['Right',-1]]){
+      assert.ok(hand(name).distanceTo(new Vector3(side*31.30,4.556,26+sign*side*.22))<.002);
+    }
+  }
+  root.position.set(115.66,1.3,316.19);
   let previous,peak=0,lift=0;
   root.rotation.y=-.24;
   for(let frame=0;frame<145;frame++){
@@ -3384,4 +3394,17 @@ test('boulevard display glass reveals real rooms and upper panes use the thin ax
     }
     material.dispose();
   }
+});
+
+test('the acoustic blend follows the twelve interiors and excludes the street and roof',async()=>{
+  const {roomMix,frontages}=await import('../src/game/venues.ts');
+  assert.equal(frontages.length,12);
+  for(const {side,z} of frontages){
+    assert.equal(roomMix(side*26.3,3.45,z),0);
+    assert.ok(Math.abs(roomMix(side*27.3,3.45,z)-.5)<1e-6);
+    assert.equal(roomMix(side*29,3.45,z),1);
+    assert.equal(roomMix(side*33.1,3.45,z),0);
+    assert.equal(roomMix(side*29,8,z),0);
+  }
+  assert.equal(roomMix(29,3.45,0),0);
 });

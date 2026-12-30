@@ -1,3 +1,4 @@
+import {roomMix} from '../game/venues';
 import {shadeCar} from '../game/carShade';
 import { contactSun, FootContact, heelStrike } from '../game/footContact';
 import { createVortices } from '../game/airflow';
@@ -2454,7 +2455,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
           if(stepWater!==undefined){
             emitEnvironment('water',player.clone().setY(stepWater),.22,velocity.x,velocity.z);
             soundEngine.playSurface('water',.28);
-          }else soundEngine.footstep(foot,stepSpeed);
+          }else soundEngine.footstep(foot,stepSpeed,roomMix(player.x,player.y,player.z));
         }
       }
       // Remove the collision probe clearance from the visible rig only.
@@ -3428,7 +3429,8 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       }
     }
 
-    soundEngine.updateScene(simState.mode,speedKmh,simState.controlSettings.musicVolume,isMenuOpen);
+    soundEngine.updateScene(simState.mode,speedKmh,simState.controlSettings.musicVolume,isMenuOpen,
+      simState.mode==='FOOT'?roomMix(simState.playerPos.x,simState.playerPos.y,simState.playerPos.z):0);
     soundEngine.updateTires(isMenuOpen ? 0 : tirePressure, Math.abs(simState.carSpeed));
     soundEngine.updateEngine(isStartMenuOpen ? 'FOOT' : simState.mode, speedKmh);
 

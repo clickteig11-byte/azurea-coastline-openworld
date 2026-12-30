@@ -1,5 +1,9 @@
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
-import {animateHumanoid, createHumanoidRig, type HumanoidRig} from '../game/humanoid';
+import {useGLTF} from '@react-three/drei';
+import {clone} from 'three/addons/utils/SkeletonUtils.js';
+import {leanOnCounter} from '../game/counterPose';
+import {Suspense,useMemo} from 'react';
+import {humanoidYaw,animateHumanoid, createHumanoidRig, type HumanoidRig} from '../game/humanoid';
 import { useEffect, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -125,10 +129,56 @@ export function AvenueHUD(){
   </button>;
 }
 
+// The host shares the pier's loaded asset, but has a separate skeleton and gesture state.
+function Concierge(){
+  const {scene,animations}=useGLTF(COASTAL_CHARACTERS.MARCUS_VANCE.url,false);
+  const rig=useMemo(()=>{
+    const model=clone(scene);
+    model.rotation.y+=humanoidYaw(model);
+    const box=new THREE.Box3().setFromObject(model);
+    const scale=1.83/(box.max.y-box.min.y);
+    model.scale.multiplyScalar(scale);
+    model.position.y-=box.min.y*scale;
+    model.traverse(n=>{if(n instanceof THREE.Mesh)n.castShadow=true;});
+    return createHumanoidRig(new THREE.Group().add(model),model,animations);
+  },[scene,animations]);
+  const root=useRef<THREE.Group>(null);
+  const greeting=useRef({room:'',armed:true,left:0,look:0});
+  useFrame(({clock},dt)=>{
+    const anchor=root.current!,parent=anchor.parent!;
+    if(!parent.visible)return;
+    const side=Math.sign(parent.position.x);
+    const across=(s.playerPos.z-parent.position.z)*side;
+    const ahead=31.65-side*s.playerPos.x;
+    const state=greeting.current;
+    if(state.room!==parent.name){
+      Object.assign(state,{room:parent.name,armed:true,left:0,look:0});
+      rig.emoteElapsed=rig.emoteBlend=0;
+    }
+    const step=Math.min(.05,dt);
+    const visitor=s.mode==='FOOT'&&!s.startMenuOpen&&Math.abs(s.playerPos.y-parent.position.y)<1.6;
+    if(!visitor||ahead>7.6)state.armed=true;
+    if(visitor&&state.armed&&ahead>0&&ahead<5.35&&Math.abs(across)<2.8){
+      state.armed=false;
+      state.left=1.55;
+    }
+    state.left=Math.max(0,state.left-step);
+    const attention=visitor&&ahead>0?1-THREE.MathUtils.smoothstep(Math.hypot(across,ahead),3,7):0;
+    state.look=THREE.MathUtils.damp(state.look,attention*THREE.MathUtils.clamp(Math.atan2(across,ahead),-1,1),6,step);
+    anchor.rotation.y=state.look*.21;
+    animateHumanoid(rig,{dt:step,time:clock.elapsedTime,phase:0,speed:0,pedestrian:true,
+      detailedHands:true,lookYaw:state.look*.77,emote:state.left,emoteStyle:'WAVE'});
+    leanOnCounter(rig,anchor.rotation.y,rig.emoteBlend,side*31.30,parent.position.y+1.126,
+      parent.position.z,-side*Math.PI/2);
+  },-1);
+  return <group ref={root} position={[0,0,-5.35]}><primitive object={rig.wrapper}/></group>;
+}
+
 // A single nearby crew serves all twelve interiors. Keep rig animation off
 // while driving by, and reuse the same geometry and clips between shops.
 function HouseCrew(){
   const root=useRef<THREE.Group>(null);
+  const [hosting,setHosting]=useState(false);
   const crew=useRef<HumanoidRig[]>([]);
   const loaded=useRef(false);
   const beams=useRef<THREE.Group>(null);
@@ -144,10 +194,13 @@ function HouseCrew(){
       camera.position.x*side>14&&camera.position.x*side<35&&camera.position.y<11);
     group.visible=!!f;
     if(!f)return;
-    if(!loaded.current){
+    if(!hosting)setHosting(true);
+    group.name=f.name;
+    if(f.name==='VOLT'&&!loaded.current){
       loaded.current=true;
       const loader=new GLTFLoader();
       for(const [i,name] of ['server','tourist','pool_guest','hotel_guest','commuter'].entries()){
+        if(i===0)continue;
         loader.load('/models/human_'+name+'.glb',({scene,animations})=>{
           if(!root.current)return;
           const box=new THREE.Box3().setFromObject(scene);
@@ -186,8 +239,8 @@ function HouseCrew(){
         emote:club?1:Math.sin(t*.7)>.8?1:0,emoteStyle:club?(i%2?'SHUFFLE':'DANCE'):'WAVE'});
     });
     room.current=f.name;
-  });
-  return <group ref={root}><group ref={beams}>
+  },-2);
+  return <group ref={root}>{hosting && <Suspense fallback={null}><Concierge/></Suspense>}<group ref={beams}>
     {['#31eaff','#ff347a','#944cff','#f087ff'].map((color,i)=><group key={color} position={[-3+i*2,3.4,-2.5]}>
       <mesh position-y={-1.7}>
         <coneGeometry args={[.79,3.4,14,1,true]}/>

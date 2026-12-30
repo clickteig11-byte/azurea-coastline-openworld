@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { nightGlow } from '../game/actorLighting';
 
 // Ray-box intersections in the local coordinates of each instanced pane.
 // A single material supplies recessed rooms without modeling every interior.
@@ -16,7 +17,8 @@ export function shopWindows(){
       if(front)windowRay=windowRay.zyx;
       unitId=fract(sin(dot(frame[3].xy+frame[3].zz,vec2(11.7,21.8)))*3571.);
     `);
-    shader.fragmentShader='varying vec3 windowRay; varying vec3 pane; varying float unitId;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',`
+    shader.uniforms.uWindowNight=nightGlow;
+    shader.fragmentShader='uniform float uWindowNight; varying vec3 windowRay; varying vec3 pane; varying float unitId;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',`
       #include <emissivemap_fragment>
       vec3 dir=normalize(windowRay);
       vec3 v=vec3(dir.xy,-abs(dir.z));
@@ -38,7 +40,7 @@ export function shopWindows(){
       inside=mix(inside,light*(.12+.13*slat),blind);
       float edge=smoothstep(.0,.06,.5-max(abs(pane.x),abs(pane.y)));
       float clear=pow(abs(dir.z),.6)*edge;
-      totalEmissiveRadiance+=inside*clear;
+      totalEmissiveRadiance+=inside*clear*mix(.32,1.,uWindowNight);
       diffuseColor.rgb*=.25+.55*edge;
     `);
   };

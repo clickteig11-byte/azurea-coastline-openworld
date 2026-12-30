@@ -1411,7 +1411,9 @@ export function VegasStripDetails() {
 
     let tIdx = 0;
     // Grand Central Avenue deciduous trees (z = -156..+148 outside intersections & bus shelters)
-    for (let z = -156; z <= 148; z += 26) {
+    for (let station = -156; station <= 148; station += 26) {
+      // Leave the shared Palma and Grand Hotel entrance axis open.
+      const z = station === 26 ? 20.5 : station;
       if (Math.abs(z + 120) < 16 || Math.abs(z) < 18 || Math.abs(z - 80) < 16) continue;
       if (shelterStops.some((bz) => Math.abs(z - bz) < 9)) continue;
       for (const x of [-21.2, 21.2]) {

@@ -9,22 +9,8 @@ import { getTerrainHeight, registerTravelSurface } from '../game/worldMath';
 import { LOBBY_THEMES, resolveActiveThemeId } from '../game/lobbyThemes';
 import { simState } from '../game/store';
 
-// West and east elevations, with unobstructed pedestrian passages to the
-// landmark forecourts. Fronts face Grand Central, with a 4.5 m café setback.
-export const frontages = [
-  { side: -1, z: -89, width: 20, floors: 3, name: 'OPAL', detail: 'HOTEL    •    SPA', wall: '#f5dbc6', trim: '#c58467', neon: '#ffb666' },
-  { side: 1, z: -77, width: 26, floors: 9, name: 'VOLT', detail: 'NIGHTCLUB', wall: '#355565', trim: '#94c8d2', neon: '#51f9ff' },
-  { side: -1, z: -54, width: 22, floors: 8, name: 'NOVA', detail: 'GRAND   •   PIANO BAR', wall: '#43516b', trim: '#9c7991', neon: '#ff56ac' },
-  { side: 1, z: -49, width: 17, floors: 3, name: 'ORBIT', detail: 'AUTO   •   GALLERY', wall: '#f6cdad', trim: '#e19479', neon: '#fa8060' },
-  { side: -1, z: -21, width: 10, floors: 2, name: 'CAFÉ', detail: 'FIFTH    AVENUE', wall: '#f2d1bc', trim: '#395955', neon: '#ffe89c' },
-  { side: 1, z: -22, width: 12, floors: 2, name: 'EDEN', detail: 'FLORAL BOUTIQUE', wall: '#f9c9c8', trim: '#b36974', neon: '#ff9ebe' },
-  { side: -1, z: 26, width: 19, floors: 3, name: 'PALMA', detail: 'SURF   •   APPAREL', wall: '#ebada7', trim: '#804e4f', neon: '#ffc88a' },
-  { side: 1, z: 26, width: 20, floors: 5, name: 'AZUREA', detail: 'GRAND    HOTEL', wall: '#acf0df', trim: '#458685', neon: '#4affda' },
-  { side: -1, z: 57, width: 14, floors: 1, name: 'MESA', detail: 'GRILL    &    OYSTERS', wall: '#ffdb9b', trim: '#ab5346', neon: '#ff8972' },
-  { side: 1, z: 55, width: 18, floors: 3, name: 'LOLA', detail: 'CAFFÈ    •    GELATO', wall: '#f1c0a1', trim: '#983d56', neon: '#ff779d' },
-  { side: -1, z: -154, width: 22, floors: 4, name: 'SOLIS', detail: 'SUNSET   •   BAR', wall: '#f1dcbb', trim: '#823932', neon: '#fca178' },
-  { side: 1, z: 149, width: 24, floors: 2, name: 'TIDES', detail: 'SURF    CLUB', wall: '#c8e3dc', trim: '#396559', neon: '#aaffce' },
-];
+import { frontages } from '../game/venues';
+export { frontages };
 
 type XYZ = [number, number, number];
 type Prop = { position: XYZ; size: XYZ; yaw: number; paint: string };
@@ -113,11 +99,20 @@ export function makeBoulevard() {
     putLocal('neon',0,.91,-4.27,counter,.04,.03,neon);
     putLocal('trim',0,1.05,-4.65,counter+.15,.12,.93,cream);
     solid(0,.55,-4.65,counter,1.1,.92);
+    // Fluted walnut facing, recessed kick plate and a brass reveal.
+    const ribs=Math.floor(counter/.17);
+    for(let i=0;i<ribs;i++){
+      putLocal('timber',(i-(ribs-1)/2)*counter/ribs,.51,-4.265,.115,.72,.055,
+        i%3===0?'#905c41':'#774832');
+    }
+    putLocal('trim',0,.13,-4.25,counter,.044,.065,brass);
+    putLocal('timber',0,.069,-4.27,counter,.09,.064,iron);
     signs.push({position:at(0,2.75,-6.45),width:3.8,height:.94,yaw:-side*Math.PI/2,sign:index});
     for(let k=-2;k<=2;k++){
       const u=k*counter/5;
       putLocal('trim',u,3.17,-4.42,.024,.75,.024,brass);
       putLocal('bulb',u,2.77,-4.42,.27,.32,.27,club?neon:'#ffd28b');
+      if(k===0)continue;
       if (club){
         putLocal('neon',u,1.12,-4.45,.54,.035,.36,neon);
       } else if(retail){
@@ -152,13 +147,24 @@ export function makeBoulevard() {
       // Recess all displays behind the existing solid panes, clear of the doorway.
       putLocal('timber',u,.42,-.38,w-.08,.12,.72,trim);
       putLocal('neon',u,2.93,-.38,w-.17,.036,.09,'#ffdda0');
-      if(name==='PALMA'||name==='TIDES'){
+      if((name==='PALMA'||name==='TIDES') && k%2===0){
         for(let j=-1;j<=1;j++){
           const x=u+j*w*.28;
+          const h=1.88+.19*Math.cos(k+j*2.4);
           const tint=['#f08445','#1d9e99','#fff2d1','#db5253'][(k+j+1)%4];
-          putLocal('boards',x,1.48,-.41,.52,2.07,.14,tint);
-          putLocal('trim',x,1.48,-.337,.022,1.86,.015,brass);
+          putLocal('boards',x,.48+h/2,-.41,.52,h,.14,tint);
+          putLocal('trim',x,.48+h/2,-.337,.022,h-.21,.015,brass);
           for(const h of [1.13,1.22])putLocal('timber',x,h,-.335,.45,.045,.016,iron);
+        }
+      }else if(name==='PALMA'||name==='TIDES'){
+        // Folded towels in a recessed oak display, with a warm strip under each shelf.
+        for(const h of [.81,1.37,1.93]){
+          putLocal('timber',u,h,-.39,w-.19,.06,.6,'#995c35');
+          putLocal('neon',u,h-.04,-.15,w-.32,.015,.02,'#ffd7a1');
+          for(const side of [-1,1])for(let layer=0;layer<3;layer++){
+            const dye=[cream,'#228b91','#df704e','#244966',neon][(k+side+layer+Math.round(h*5))%5];
+            putLocal('timber',u+side*w*.21,h+.088+layer*.112,-.36,w*.34,.10,.43,dye);
+          }
         }
       }else if(k%2===0 || name==='EDEN'){
         putLocal('pot',u,.72,-.42,.52,.48,.52,cream);

@@ -111,7 +111,7 @@ class SoundEngine {
     if(this.air && this.ctx)this.air.gain.gain.setTargetAtTime(0,this.ctx.currentTime,.05);
   }
 
-  public updateScene(mode:VehicleMode,speed:number,music:number,menu:boolean){
+  public updateScene(mode:VehicleMode,speed:number,music:number,menu:boolean,room=0){
     const ctx=this.ensureContext();
     if(!ctx || !this.master)return;
     const now=ctx.currentTime;
@@ -148,8 +148,8 @@ class SoundEngine {
     }
     const rush=Math.min(1,Math.abs(speed)/(mode==='BOAT'?72:mode==='FOOT'?42:150));
     const level=mode==='BOAT'?.025+.10*rush:mode==='PLANE'?.035+.12*rush:.064*rush*rush;
-    this.air.filter.frequency.setTargetAtTime(240+rush*(mode==='BOAT'?2350:970),now,.21);
-    this.air.gain.gain.setTargetAtTime(menu?0:level,now,.18);
+    this.air.filter.frequency.setTargetAtTime((240+rush*(mode==='BOAT'?2350:970))*(1-.58*room),now,.21);
+    this.air.gain.gain.setTargetAtTime(menu?0:level*(1-.66*room)+room*.012,now,.18);
   }
 
   public updateEngine(mode: VehicleMode, speedKmh: number): void {
@@ -351,12 +351,12 @@ class SoundEngine {
     if (kind === 'firework') this.tone(ctx, 48 + intensity * 4, 'sine', 0, 0.46, 0.16);
   }
 
-  public footstep(foot:number,speed:number){
+  public footstep(foot:number,speed:number,room=0){
     const effort=Math.min(1,speed/9.6);
-    this.playSurface('step',.31+.55*effort,foot);
+    this.playSurface('step',.31+.55*effort,foot,room);
   }
 
-  public playSurface(kind: 'water' | 'landing' | 'step', energy: number, foot=0): void {
+  public playSurface(kind: 'water' | 'landing' | 'step', energy: number, foot=0, room=0): void {
     const ctx = this.ensureContext();
     if (!ctx) return;
     try {
@@ -374,9 +374,16 @@ class SoundEngine {
       if(output){
         output.pan.value=foot*.16;
         output.connect(this.master!);
+        // One early wall reflection. No feedback or persistent room nodes.
+        if(room>0){
+          const wall=ctx.createDelay(.1),bounce=ctx.createGain();
+          wall.delayTime.value=.039+foot*.005;
+          bounce.gain.value=.24*room;
+          output.connect(wall).connect(bounce).connect(this.master!);
+        }
         // A short heel impact followed by a softer scrape as the foot settles.
         const heel=ctx.createOscillator(),body=ctx.createGain();
-        heel.frequency.setValueAtTime(132+foot*5+Math.random()*7,now);
+        heel.frequency.setValueAtTime(132+foot*5+Math.random()*7+room*38,now);
         heel.frequency.exponentialRampToValueAtTime(59,now+.074);
         body.gain.value=0;
         body.gain.setValueAtTime(0,now);
@@ -389,7 +396,7 @@ class SoundEngine {
       source.buffer = this.waveNoise;
       source.playbackRate.value=.92+Math.random()*.16;
       filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(kind === 'water' ? 1700 : kind === 'landing' ? 530 : 820, now);
+      filter.frequency.setValueAtTime(kind === 'water' ? 1700 : kind === 'landing' ? 530 : 820+room*530, now);
       filter.frequency.exponentialRampToValueAtTime(kind === 'water' ? 470 : 115, now + duration);
       volume.gain.value=0;
       volume.gain.setValueAtTime(0,now);
