@@ -3594,3 +3594,57 @@ test('detailed third-person fingers follow both wrists, release, and leave no hi
   assert.equal(details.visible,false);
   assert.equal(skin.morphTargetInfluences[1],0);
 });
+
+test('free run counts only three distinct running landings and resets for retries',async()=>{
+  const {FreeRun,footSupport}=await import('../src/game/freeRun.ts');
+  assert.equal(footSupport(.0175,-7.5),false);
+  assert.equal(footSupport(.12,0),true);
+  assert.equal(footSupport(0,4),false);
+  for(const hz of [20,30,60,120]){
+    const line=new FreeRun();
+    const tick=s=>{for(let i=0;i<Math.round(s*hz);i++)line.tick(1/hz)};
+    for(let i=0;i<6;i++){
+      line.launch(0,4*i);
+      tick(.7);
+      assert.equal(line.land(0,4*i+4),i%3+1);
+      assert.equal(line.land(0,4*i+4),0);
+      tick(.2);
+    }
+    for(const [wait,dist] of [[.1,4],[.8,1],[.8,25],[1.3,6]]){
+      line.launch(0,0);tick(wait);
+      assert.equal(line.land(dist,0),0);
+    }
+    line.launch(0,0);tick(.75);
+    assert.equal(line.land(4,0),1);
+    tick(.55);
+    assert.equal(line.count,0);
+  }
+});
+
+test('airborne shadow stays on pavement, clears heel patches and fades at height',async()=>{
+  const {FootContact}=await import('../src/game/footContact.ts');
+  const {createHumanoidRig}=await import('../src/game/humanoid.ts');
+  const rig=buildFullRig(createHumanoidRig,true);
+  const root=new Group().add(rig.wrapper),geo=new FootContact();
+  const sun=new Vector3(.6,.8,0);
+  for(const h of [1.3,3]){
+    root.position.y=h;
+    geo.follow(rig,root,.02-h,sun,h);
+    const tint=geo.attributes.color;
+    assert.equal(tint.getW(4),0);
+    assert.equal(tint.getW(8),0);
+    assert.ok(Math.abs(geo.attributes.position.getY(12)+h-.02)<1e-5);
+    assert.equal(tint.getW(12)>0,h<3);
+  }
+});
+
+test('running jumps exchange lead knee and opposite arm',async()=>{
+  const {createHumanoidRig,animateHumanoid}=await import('../src/game/humanoid.ts');
+  for(const jumpLead of [-1,1]){
+    const rig=buildFullRig(createHumanoidRig,true);
+    for(let i=0;i<20;i++)animateHumanoid(rig,{dt:1/60,time:i/60,phase:0,speed:0,airborne:'jump',fallSpeed:0,jumpLead,jumpDrive:1});
+    const z=key=>rig.joints[key].bone.getWorldPosition(new Vector3()).z;
+    assert.ok((z('LeftLeg')-z('RightLeg'))*jumpLead>.2);
+    assert.ok((z('RightForeArm')-z('LeftForeArm'))*jumpLead>.1);
+  }
+});

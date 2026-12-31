@@ -56,6 +56,8 @@ export interface Pose {
   lateral?: number;
   airborne?: 'jump' | 'glide' | 'parachute';
   fallSpeed?: number;
+  jumpLead?: number;
+  jumpDrive?: number;
   landing?: number;
   aim?: number;
   sight?: number;
@@ -746,7 +748,12 @@ export function animateHumanoid(rig: HumanoidRig, motion: Pose) {
   const descentPrep = jumpAir ? THREE.MathUtils.clamp((-fallSpeed - 1.8) / 7.5, 0, 1) : 0;
   const apexBalance = jumpAir ? Math.max(0, 1 - takeoffTuck * 0.75) : 0;
 
-  const airLean = glide ? 0.76 : chute ? -0.14 : 0.10 + takeoffTuck * 0.18 - descentPrep * 0.08;
+  const drive=jumpAir ? (motion.jumpDrive??0)*(1-descentPrep) : 0;
+  // Pull both heels under the hips for a stationary hop. Unfold before
+  // touchdown even if the next frame is already below the apex.
+  const tuck=jumpAir ? (1-(motion.jumpDrive??0))*(1-THREE.MathUtils.smoothstep(-fallSpeed,1,6)) : 0;
+  const lead=motion.jumpLead??1;
+  const airLean = glide ? 0.76 : chute ? -0.14 : 0.10 + drive*.17 + tuck*.12 + takeoffTuck * 0.18 - descentPrep * 0.08;
   const sprintLean = (0.03 + run * 0.15 + sprint * 0.17) * rig.gait * groundBlend;
   const lean = sprintLean + airLean * rig.air + landComp * 0.28;
 
@@ -807,16 +814,16 @@ export function animateHumanoid(rig: HumanoidRig, motion: Pose) {
     const strideWidth = (cycle * 0.39 + sign * 0.11) * lateral * rig.gait;
 
     // Takeoff drives lead knee high while trail leg extends; mid-air relaxes into agile athletic balance
-    const jumpHipBend = sign > 0
-      ? 0.78 * takeoffTuck + 0.34 * apexBalance - 0.06 * descentPrep
-      : 0.24 * takeoffTuck + 0.22 * apexBalance + 0.12 * descentPrep;
-    const bent = (jumpAir ? jumpHipBend : chute ? 0.46 : 0.22) * rig.air;
-    const jumpKneeBend = sign > 0
-      ? 1.24 * takeoffTuck + 0.66 * apexBalance + 0.32 * descentPrep
-      : 0.62 * takeoffTuck + 0.48 * apexBalance + 0.36 * descentPrep;
+    const jumpHipBend = sign===lead
+      ? .84*takeoffTuck + .54*apexBalance + .62*drive - .12*descentPrep
+      : .24*takeoffTuck + .22*apexBalance + .12*descentPrep - .55*drive;
+    const bent = (jumpAir ? jumpHipBend+.53*tuck : chute ? 0.46 : 0.22) * rig.air;
+    const jumpKneeBend = sign===lead
+      ? 1.24*takeoffTuck + .83*apexBalance + .20*drive + .12*descentPrep
+      : .62*takeoffTuck + .48*apexBalance + .34*drive + .36*descentPrep;
     const knee =
       rise * stride * (1.12 + run * 0.54 + sprint * 0.32) +
-      rig.air * (glide ? 0.36 : jumpAir ? jumpKneeBend : 0.78) +
+      rig.air * (glide ? 0.36 : jumpAir ? jumpKneeBend+.76*tuck : 0.78) +
       landComp * 0.96;
 
     setPose(
@@ -864,11 +871,11 @@ export function animateHumanoid(rig: HumanoidRig, motion: Pose) {
       : 0;
     const armWeight = Math.max(crowdSwing,baseBlend, rig.aim, rig.air, landComp * 0.65, procEmoteWeight, idleRelaxArmWeight);
     const foreArmWeight = Math.max(crowdSwing,baseBlend, rig.aim, rig.air, landComp * 0.65, procEmoteWeight, idleRelaxForeWeight);
-    const jumpArmReach = -0.78 * takeoffTuck - 0.38 * apexBalance - 0.34 * descentPrep;
+    const jumpArmReach = drive*sign*lead*.89 - .62*tuck -0.78 * takeoffTuck - 0.38 * apexBalance - 0.34 * descentPrep;
     const reach = chute ? -1.85 : glide ? -0.53 : jumpArmReach;
     const armSwing = cycle * stride * (0.78 + run * 0.38 + sprint * 0.22) - idleStance * (0.035 - breath * 0.012) - landComp * 0.42;
     const idleArmOut = (0.028 + breath * 0.008) * groundBlend * (1 - rig.aim) * sign;
-    const airArmOut = (glide ? 1.18 : chute ? 0.48 : 0.38 * takeoffTuck + 0.58 * apexBalance + 0.24 * descentPrep) * sign * rig.air;
+    const airArmOut = (glide ? 1.18 : chute ? 0.48 : 0.38 * takeoffTuck + .58 * apexBalance + .24 * descentPrep - .24*drive) * sign * rig.air;
 
     // Two-handed tactical aim: right hand on grip/trigger, left hand reaches across to foregrip
     const aimArmX = (sign < 0 ? -1.32 : -1.24) + lookPitch * 0.50 + recoil * (sign < 0 ? 0.38 : 0.26);

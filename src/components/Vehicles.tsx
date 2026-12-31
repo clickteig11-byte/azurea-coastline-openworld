@@ -1,3 +1,4 @@
+import {FreeRun,footSupport} from '../game/freeRun';
 import {coastalFinish,lightActor} from '../game/actorLighting';
 import {fenderBrace} from '../game/skiRider';
 import {roomMix} from '../game/venues';
@@ -31,7 +32,7 @@ import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { simState, GameHudSnapshot, WEAPON_SPECS, COASTAL_CHARACTERS, requestGamePointerLock, type AircraftDamageStage, type CoastalCharacter, type CharacterCustomization } from '../game/store';
 import { getTerrainHeight, getTravelHeight, pedestrianSurface, getWaveHeight, marineRampHeight, skiDeckPitch, sampleHullBuoyancy, isConstructionClosed, islandTwoRadius, CONSTRUCTION_ISLAND, LANDMARKS, RouletteOutcome, AMUSEMENT_PARK_RIDES, sampleAmusementRidePose, type AmusementRideId } from '../game/worldMath';
 import {
-  closeScope, coastalBurst, coastalNow, coastalPrompt, collectNearbyRelic,
+  discover, closeScope, coastalBurst, coastalNow, coastalPrompt, collectNearbyRelic,
   driveThroughTurboPad, flyThroughHoop, hydroBoost, stepZipline, strikeDuck, stepBaySprint,
 } from '../game/coastalPlay';
 import { crossesHydroRing, HYDRO_RINGS, TRAMPOLINES, trampolineLaunchSpeed, TRAMPOLINE_RADIUS } from '../game/quirky';
@@ -611,7 +612,9 @@ export function VehicleDirector({ onHudUpdate }: Props) {
   const previousPosition = useRef(new THREE.Vector3());
   const flightStick = useRef({pitch:0,roll:0});
   const cameraOrbit = useRef({ yaw: 0, pitch: 0 });
+  const runLine=useMemo(()=>new FreeRun(),[]);
   const footMotion = useRef({
+    lead:1, jumpDrive:0,
     phase: 0, landing: 0, airborne: false, jumpHeld: false, speed: 0, directionX: 0, directionZ: 1,
     swim: false, swimEntry: 0, swimFreestyle: 0, splash: 0, coyote: 0, jumpBuffer: 0, airtime: 0,
   });
@@ -2179,6 +2182,10 @@ export function VehicleDirector({ onHudUpdate }: Props) {
     const hanging = simState.mode === 'FOOT' && Boolean(simState.coastal.zipline);
     const scoped = simState.coastal.scope;
     const prizeBoost = coastalPlay && now < simState.coastal.speedUntil;
+    const canRun=coastalPlay && simState.mode==='FOOT' && !hanging && !scoped && !simState.activeRide &&
+      !simState.gliding && !simState.parachuting && cab.state!=='riding';
+    if(canRun)runLine.tick(dt);
+    else runLine.reset();
     let visualClearance = 0;
     let speedKmh = 0;
     let activePos = simState.playerPos;
@@ -2310,7 +2317,8 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         const waterDrag = THREE.MathUtils.smoothstep(wave - groundY, 0.15, 0.95);
         const moveSpeed = (motion.swim ? boost ? 5.65 : 3.3 : (boost ? 9.6 : 5.0) * (1 - waterDrag * 0.36)) *
           throttleSens * (prizeBoost ? 1.26 : 1);
-        const onGround = !motion.swim && player.y <= groundY + 0.16 && velocity.y <= 0;
+        const onGround = !motion.swim && footSupport(player.y-groundY,velocity.y);
+        if(motion.swim)runLine.reset();
         const hasInput = Math.abs(forward) + Math.abs(strafe) > 0.015;
         const response = motion.swim ? 6.8 : onGround ? (hasInput ? 24 : 28) : hasInput ? 3.4 : 0.65;
         const wish = computeFootWishVelocity(travelYaw, forward, strafe, moveSpeed);
@@ -2386,12 +2394,17 @@ export function VehicleDirector({ onHudUpdate }: Props) {
             (player.x - x) ** 2 + (player.z - z) ** 2 < TRAMPOLINE_RADIUS ** 2 &&
             Math.abs(player.y - getTravelHeight(x, z)) < 1.15);
           if (spring) {
+            runLine.reset();
             velocity.y = trampolineLaunchSpeed();
             motion.coyote = motion.jumpBuffer = 0;
             simState.coastal.trampolineUntil = now + 1.45;
             coastalBurst('spring', spring.x, player.y + 0.25, spring.z);
             soundEngine.playCoastal('spring');
           } else if (motion.jumpBuffer > 0 && motion.coyote > 0) {
+            motion.lead=runLine.count ? -motion.lead : (Math.sin(motion.phase)>=0 ? 1 : -1);
+            motion.jumpDrive=THREE.MathUtils.smoothstep(Math.hypot(velocity.x,velocity.z),1,5);
+            if(canRun && hasInput)runLine.launch(player.x,player.z);
+            else runLine.reset();
             velocity.y = boost && hasInput ? 8.2 : 7.55;
             motion.coyote = motion.jumpBuffer = 0;
             soundEngine.playSurface('step', 0.65);
@@ -2422,6 +2435,15 @@ export function VehicleDirector({ onHudUpdate }: Props) {
                 motion.landing = Math.max(motion.landing, 0.28 + force * 0.49);
                 if (getTravelHeight(player.x, player.z) < 3.14) emitEnvironment('dust', player, force, velocity.x, velocity.z);
                 soundEngine.playSurface('landing', force * 0.52);
+                const streak=canRun ? runLine.land(player.x,player.z) : 0;
+                if(streak===3){
+                  simState.coastal.speedUntil=Math.max(now+4,simState.coastal.speedUntil);
+                  discover('freerun','Free run · 3/3','Speed boost · 4 seconds',40);
+                  soundEngine.playActivity('hoop',.78);
+                }else if(streak && (now>=simState.coastal.discoveryUntil || simState.coastal.discovery?.kind==='freerun')){
+                  discover('freerun','Free run · '+streak+'/3','Jump again on landing · 3 m per jump');
+                  simState.coastal.discoveryUntil=now+.95;
+                }
               }
             }
           }
@@ -2440,10 +2462,11 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         simState.lobbyEmoteTimer = Math.max(0, simState.lobbyEmoteTimer - dt);
       }
 
-      const groundedNow = Boolean(simState.activeRide) || (!motion.swim && player.y <= groundY + 0.18 && velocity.y <= 0.1);
+      const groundedNow = Boolean(simState.activeRide) || (!motion.swim && footSupport(player.y-groundY,velocity.y));
       if (groundedNow && motion.airborne && verticalBefore < -2) {
         motion.landing = Math.max(motion.landing, THREE.MathUtils.clamp(-verticalBefore / 13, 0.16, 1));
       }
+      if(groundedNow)motion.jumpDrive=0;
       motion.airborne = !groundedNow;
       motion.landing = Math.max(0, motion.landing - dt * 4.3);
       motion.jumpHeld = space;
@@ -2485,6 +2508,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         airborne: isCustomizerOpen || motion.swim ? undefined : simState.parachuting ? 'parachute' as const :
           simState.gliding ? 'glide' as const : motion.airborne ? 'jump' as const : undefined,
         ridePose: hanging ? 'ZIPLINE' as const : simState.activeRide ?? undefined,
+        jumpLead:motion.lead, jumpDrive:motion.jumpDrive,
         fallSpeed: simState.playerVel.y, landing: motion.landing, aim: (aim || mouseOrbitRef.current!==null) && !motion.swim && !simState.gliding && !simState.parachuting ? 1 : 0,
         sight: aim && aiming.ads && heldSlot<3 && !construction.active && !construction.pickaxe && !fishingGrip.mount
           ? (heldSlot===2 ? 1 : .68)*(1-reload)*(1-draw) : 0,
@@ -2505,8 +2529,10 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       const playerRig = [rpmRigRef.current, michelleRigRef.current, soldierRigRef.current, ...coastalRigs.current.values()]
         .find((rig) => rig?.wrapper.visible);
       if (playerRig) animateHumanoid(playerRig, pose);
-      if(playerRig && playerRef.current && pose.ground && simState.cameraView!==1){
-        soles.follow(playerRig,playerRef.current,groundY-player.y-.058+visualClearance,state.gl.shadowMap.enabled?undefined:contactSun);
+      const clearance=Math.max(0,player.y-groundY);
+      const castJump=playerRig?.legs.length===2 && pose.airborne==='jump' && !motion.swim && !hanging && !simState.activeRide && clearance<3;
+      if(playerRig && playerRef.current && (pose.ground || castJump) && simState.cameraView!==1){
+        soles.follow(playerRig,playerRef.current,groundY-player.y-.058+visualClearance,state.gl.shadowMap.enabled?undefined:contactSun,castJump ? clearance : 0);
       }else if(soles.drawRange.count>6)soles.reset();
       if (accessoriesRootRef.current) {
         accessoriesRootRef.current.position.y = playerRig?.wrapper.position.y ?? 0;
@@ -2514,7 +2540,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         accessoriesRootRef.current.rotation.x = playerRig?.wrapper.rotation.x ?? 0;
       }
       if (playerShadowRef.current) {
-        playerShadowRef.current.visible = cab.state !== 'riding' && groundedNow && !motion.swim && !simState.activeRide;
+        playerShadowRef.current.visible = cab.state !== 'riding' && (groundedNow || castJump) && !motion.swim && !simState.activeRide;
       }
     }
 

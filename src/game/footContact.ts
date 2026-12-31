@@ -63,15 +63,17 @@ export class FootContact extends THREE.BufferGeometry {
     this.points.needsUpdate=this.tint.needsUpdate=true;
   }
 
-  follow(rig:HumanoidRig,root:THREE.Object3D,floor:number,sun?:THREE.Vector3){
+  follow(rig:HumanoidRig,root:THREE.Object3D,floor:number,sun?:THREE.Vector3,height=0){
     if(rig.legs.length!==2){this.reset();return;}
     root.updateWorldMatrix(true,false);
     inverse.copy(root.matrixWorld).invert();
-    this.patch(0,0,floor,0,.58,.57,.56);
+    const fade=1-THREE.MathUtils.smoothstep(height,1.65,3);
+    const spread=.15*height;
+    this.patch(0,0,floor,0,.58+spread,.57+spread,.56*fade/(1+height*.62));
     for(let i=0;i<2;i++){
       const leg=rig.legs[i];
       leg.ankle.bone.getWorldPosition(local).applyMatrix4(inverse);
-      const lift=THREE.MathUtils.smoothstep(local.y-leg.home.y,.025,.27);
+      const lift=THREE.MathUtils.smoothstep(local.y+height-leg.home.y,.025,.27);
       this.patch(4+4*i,local.x,floor+.002,local.z+.055,.155+.095*lift,.28+.07*lift,.99*(1-lift));
     }
     // Project articulated limbs into the actor's local floor plane. Reuse
@@ -81,7 +83,8 @@ export class FootContact extends THREE.BufferGeometry {
       ray.copy(sun).transformDirection(inverse);
       const strength=THREE.MathUtils.smoothstep(sun.y,.08,.34);
       const scale=1/Math.max(.4,ray.y);
-      for(const [start,end,radius] of segments){
+      for(const [start,end,width] of segments){
+        const radius=width+.034*height;
         const first=rig.joints[start],second=rig.joints[end];
         if(!first || !second)continue;
         first.bone.getWorldPosition(a).applyMatrix4(inverse);
@@ -95,7 +98,7 @@ export class FootContact extends THREE.BufferGeometry {
           const point=j&1?b:a;
           const along=(j&1?1:-1)*(radius+.26*len),across=(j&2?1:-1)*radius;
           this.points.setXYZ(4*count+j,point.x+along*ux+across*uz,floor,point.z+along*uz-across*ux);
-          this.tint.setW(4*count+j,strength*.82);
+          this.tint.setW(4*count+j,strength*.82*fade/(1+.23*height));
         }
         count++;
       }
