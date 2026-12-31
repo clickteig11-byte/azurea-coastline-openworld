@@ -3550,3 +3550,47 @@ test('scoped stance raises the shoulder under the stock and releases without a j
     }
   }
 });
+
+test('detailed third-person fingers follow both wrists, release, and leave no hidden hands',async()=>{
+  const {createHumanoidRig,humanoidYaw}=await import('../src/game/humanoid.ts');
+  const {holdGun}=await import('../src/game/grip.ts');
+  const {makeViewHand}=await import('../src/game/viewHands.ts');
+  const {relaxPalm}=await import('../src/game/palm.ts');
+  const {Box3,Mesh}=await import('three');
+  const model=await loadWristAvatar();
+  model.scale.setScalar(1.72/new Box3().setFromObject(model).getSize(new Vector3()).y);
+  model.rotation.y=humanoidYaw(model);
+  const rig=createHumanoidRig(new Group().add(model),model);
+  const details=new Group().add(new Mesh(makeViewHand(-1)),new Mesh(makeViewHand(1)));
+  const mount=new Group().add(details);
+  new Group().add(rig.wrapper,mount).rotation.y=1.75;
+  const pose=(slot,phase=0,travel=0,weight=1)=>{
+    relaxPalm(rig,1/60);
+    holdGun(rig,mount,slot,.15,0,weight,phase,travel,details);
+    if(details.visible){
+      for(const [i,key] of ['LeftHand','RightHand'].entries()){
+        const wrist=rig.joints[key].bone.getWorldPosition(new Vector3());
+        const center=details.children[i].getWorldPosition(new Vector3());
+        assert.ok(wrist.distanceTo(center)>.055 && wrist.distanceTo(center)<.09);
+      }
+    }
+  };
+  pose(1);
+  assert.ok(details.visible);
+  const rest=details.children[0].position.clone();
+  pose(1,0,.083);
+  assert.ok(Math.abs(rest.z-details.children[0].position.z-.083)<.001);
+  pose(2,.2);
+  assert.ok(details.children[0].morphTargetInfluences[0]>.7);
+  pose(2,1);
+  assert.equal(details.children[0].morphTargetInfluences[0],0);
+  let skin;
+  model.traverse(o=>{if(o.morphTargetInfluences?.length) skin=o});
+  assert.equal(skin.morphTargetInfluences[1],1);
+  pose(3);
+  assert.equal(details.visible,false);
+  assert.equal(skin.morphTargetInfluences[1],0);
+  pose(0,0,0,.2);
+  assert.equal(details.visible,false);
+  assert.equal(skin.morphTargetInfluences[1],0);
+});

@@ -185,6 +185,13 @@ export function makeViewHand(side:-1|1){
     }
     for(let i=0;i<4;i++){
       const y=.033-i*.023,l=[.965,1,.95,.8][i],spread=y*open*.37;
+      // The index finger reaches forward separately from the three
+      // fingers around the handle. It straightens as the hand opens.
+      if(side===1 && i===0){
+        digit([[.047,y,-.005],[.044,y,-.038],[.035,y-.003,-.065],
+          [.019+.02*open,y-.007,-.077-.015*open],[.001+.034*open,y-.011,-.072-.04*open]],.011);
+        continue;
+      }
       digit([[.047,y,-.005],[.046,y,-.034],[.023+.02*open,y+spread,-.051*l-.013*open],
         [-.011+.047*open,y+spread,-.048*l-.045*open],[-.032+.051*open,y+spread,-.023*l-.09*open]],i===3?.0108:.0124);
     }

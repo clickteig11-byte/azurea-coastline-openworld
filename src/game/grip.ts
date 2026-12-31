@@ -1,4 +1,4 @@
-import { posePalm } from './palm';
+import { posePalm, separateFingers } from './palm';
 import * as T from 'three';
 import type { HumanoidRig } from './humanoid';
 
@@ -49,7 +49,7 @@ export function reach(rig:HumanoidRig, side:'Left'|'Right', goal:T.Vector3, weig
   rotate(lower,from.subVectors(c,b),to.subVectors(goal,b),weight);
 }
 
-function hand(rig:HumanoidRig,side:'Left'|'Right',mount:T.Object3D,x:number,y:number,z:number,weight:number,grip:'gun'|'trigger'|'bars'|'tool'='gun',cup=0) {
+function hand(rig:HumanoidRig,side:'Left'|'Right',mount:T.Object3D,x:number,y:number,z:number,weight:number,grip:'gun'|'trigger'|'bars'|'tool'='gun',cup=0,detail?:T.Mesh) {
   target.set(x,y,z);
   mount.localToWorld(target);
   const wrist=rig.joints[side+'Hand']?.bone;
@@ -77,6 +77,18 @@ function hand(rig:HumanoidRig,side:'Left'|'Right',mount:T.Object3D,x:number,y:nu
   target.addScaledVector(tangent,-.072).addScaledVector(normal,-.033);
   reach(rig,side,target,weight,grip==='trigger'?1.85:0);
   posePalm(rig,wrist,tangent,normal,weight);
+  if(detail){
+    // Follow the solved wrist, including reach limits on short avatars.
+    wrist.getWorldPosition(detail.position);
+    detail.position.addScaledVector(tangent,.072).addScaledVector(normal,.033);
+    mount.worldToLocal(detail.position);
+    const left=side==='Left';
+    detail.position.z+=left ? -.016 : .009;
+    detail.position.y+=left ? -.009 : -.004;
+    detail.rotation.set(left ? -Math.PI/2*(1-cup) : -.24, Math.PI,
+      left ? -1.37*(1-cup) : 0,'ZYX');
+    if(detail.morphTargetInfluences) detail.morphTargetInfluences[0]=left ? 3*cup*(1-cup) : 0;
+  }
 }
 
 function extraction(phase:number) {
@@ -109,7 +121,7 @@ export function moveForend(weapon:T.Object3D,travel:number) {
   if(slide)slide.position.z=.255-travel/.85;
 }
 
-export function holdGun(rig:HumanoidRig,mount:T.Object3D,index:number,pitch:number,kick:number,weight:number,phase=0,travel=0) {
+export function holdGun(rig:HumanoidRig,mount:T.Object3D,index:number,pitch:number,kick:number,weight:number,phase=0,travel=0,details?:T.Group) {
   const shoulder=rig.joints.RightArm?.bone;
   if(!shoulder || !mount.parent) return;
   const [rearZ,rearY,supportZ,supportY,muzzleZ,muzzleY]=weaponGrips[index]??weaponGrips[0];
@@ -134,14 +146,16 @@ export function holdGun(rig:HumanoidRig,mount:T.Object3D,index:number,pitch:numb
     anchor.y-(index===3 ? .29 : heavy ? .027 : .077)-ready*.088+lift*sight,
     anchor.z+(heavy ? .207 : .218)-.046*recoil-ready*.034+(index===2 ? .041 : .012)*sight);
   mount.position.sub(from.set(0,rearY,rearZ).applyQuaternion(mount.quaternion));
+  const fingers=details && !heavy && weight>.9;
   if(heavy) hand(rig,'Right',mount,-.017,rearY,rearZ,weight);
-  else hand(rig,'Right',mount,.002,rearY-.018,rearZ+(index===0 ? .045 : .018),weight,'trigger');
+  else hand(rig,'Right',mount,.002,rearY-.018,rearZ+(index===0 ? .045 : .018),weight,'trigger',0,fingers ? details.children[1] as T.Mesh : undefined);
   const seatZ=index===0 ? -.048 : rearZ+(index===1 ? .16 : index===2 ? .095 : heavy ? .18 : .125);
   const seatY=index===0 ? .05 : rearY-(heavy ? .025 : .065);
   const arc=4*reachIn*(1-reachIn);
   hand(rig,'Left',mount,.003+.045*arc+.065*pull,
     T.MathUtils.lerp(supportY+.015,seatY,reachIn)-.065*arc-(heavy ? .105 : .18)*pull,
-    T.MathUtils.lerp(supportZ-travel,seatZ,reachIn)-.052*pull,weight,'gun',reachIn);
+    T.MathUtils.lerp(supportZ-travel,seatZ,reachIn)-.052*pull,weight,'gun',reachIn,fingers ? details.children[0] as T.Mesh : undefined);
+  if(details) details.visible=!!fingers && separateFingers(rig);
   return end.set(0,muzzleY,muzzleZ).applyQuaternion(mount.quaternion).add(mount.position);
 }
 

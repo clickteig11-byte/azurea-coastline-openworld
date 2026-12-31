@@ -1,4 +1,4 @@
-import {coastalFinish} from '../game/actorLighting';
+import {coastalFinish,lightActor} from '../game/actorLighting';
 import {fenderBrace} from '../game/skiRider';
 import {roomMix} from '../game/venues';
 import {shadeCar} from '../game/carShade';
@@ -536,11 +536,20 @@ export function VehicleDirector({ onHudUpdate }: Props) {
   const impactMatRef = useRef<THREE.MeshStandardMaterial>(null);
   const mouseDownRef = useRef(false);
   const cockpit = useRef<THREE.Group>(null);
+  const worldHands=useRef<THREE.Group>(null);
   const gloveL = useRef<THREE.Mesh>(null), gloveR = useRef<THREE.Mesh>(null);
   const armL = useRef<THREE.Group>(null), armR = useRef<THREE.Group>(null);
   const [armLook,setArmLook] = React.useState(() => simState.customization ?? DEFAULT_CUSTOMIZATION);
   const bare = bareViewArms(armLook.archetype);
   const hands = useMemo(() => bare ? [makeViewHand(-1),makeViewHand(1)] : [makeGlove(-1),makeGlove(1)], [bare]);
+  const gripSkin=useMemo(()=>{
+    const m=new THREE.MeshStandardMaterial({vertexColors:true,color:armLook.skinColor});
+    m.color.setRGB(m.color.r*.62,m.color.g*.55,m.color.b*.59);
+    coastalFinish(m);
+    lightActor(m);
+    return m;
+  },[armLook.skinColor]);
+  useEffect(()=>()=>gripSkin.dispose(),[gripSkin]);
   const sleeve = useMemo(() => bare ? makeForearm() : makeSleeve(), [bare]);
   useEffect(()=>()=>{ hands.forEach(g=>g.dispose()); sleeve.dispose(); },[hands,sleeve]);
   const pumpTime = useRef(.48);
@@ -3158,6 +3167,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         .find(character=>character?.wrapper.visible) : undefined;
     const rod = !isStartMenuOpen && simState.mode === 'FOOT' ? fishingGrip.mount : null;
     if (rod && heldRig) holdRod(heldRig, rod, fishingGrip.weight);
+    if(worldHands.current) worldHands.current.visible=false;
     if (weaponMountRef.current) {
       weaponMountRef.current.visible =
         showLobbyWeapon ||
@@ -3175,7 +3185,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       weaponMountRef.current.position.set(-0.13, 1.23, 0.42 + (isStartMenuOpen ? 0 : recoilOffset));
       if (weaponMountRef.current.visible && heldRig && !showLobbyWeapon) {
         const tip=holdGun(heldRig,weaponMountRef.current,heldSlot,simState.orbitPitch + draw*.85,
-          -recoilOffset/.055,Math.max(.25,heldRig.aim),phase,travel);
+          -recoilOffset/.055,Math.max(.25,heldRig.aim),phase,travel,bare && playerRef.current?.visible ? worldHands.current ?? undefined : undefined);
         if (tip) muzzlePoint.current.copy(tip);
       } else weaponMountRef.current.rotation.set(0,0,0);
     }
@@ -4171,7 +4181,11 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         </group>
 
         {/* Mounted 5-Slot Real 3D GLB Tactical Weapons */}
-        <group ref={weaponMountRef} position={[0.22, 1.18, 0.34]} />
+        <group ref={weaponMountRef} position={[0.22, 1.18, 0.34]}>
+          <group ref={worldHands} visible={false}>
+            {hands.map((geometry,i)=><mesh key={String(bare)+i} args={[geometry,gripSkin]} castShadow receiveShadow />)}
+          </group>
+        </group>
 
         {/* 3D Tactical Ram-Air Parachute Canopy, Suspension Lines & Sky-Drop Smoke Trails */}
         <group ref={parachuteRef} position={[0, 1.15, 0]} visible={false}>

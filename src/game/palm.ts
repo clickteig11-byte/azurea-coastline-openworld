@@ -31,7 +31,7 @@ function prepare(rig:HumanoidRig) {
     }
     const palms=new Map<number,Palm>();
     const bind=(i:number)=>new T.Vector3().setFromMatrixPosition(boneInverses[i].clone().invert());
-    let offsets:Float32Array|undefined;
+    let offsets:Float32Array|undefined, folded:Float32Array|undefined;
     for(const [side,other] of [['Right','Left'],['Left','Right']]) {
       const bone=rig.joints[side+'Hand']?.bone;
       const index=bones.indexOf(bone), fore=bones.indexOf(rig.joints[side+'ForeArm']?.bone);
@@ -62,19 +62,27 @@ function prepare(rig:HumanoidRig) {
         if(skinIndex.getX(i)!==index) continue;
         p.fromBufferAttribute(position,i).applyMatrix4(node.bindMatrix).sub(origin);
         const along=p.dot(axis)/length;
-        if(along<.28 || along>1.12 || p.length()>length*1.18) continue;
+        if(along<.12 || along>1.12 || p.length()>length*1.18) continue;
         if(along>.36 && skinWeight.getX(i)>.65){
           const x=p.dot(inward),y=p.dot(across);
           xx+=x*x; xy+=x*y; yy+=y*y;
         }
-        const angle=Math.min(3.34,(along-.28)*7.45);
+        const angle=Math.min(3.34,Math.max(0,along-.28)*7.45);
         const radius=.139-p.dot(inward)/length*.65;
-        diff.copy(axis).multiplyScalar(.28+radius*Math.sin(angle)-along)
+        diff.copy(axis).multiplyScalar(Math.min(.28,along)+radius*Math.sin(angle)-along)
           .addScaledVector(inward,radius*(1-Math.cos(angle)))
           .multiplyScalar(length*skinWeight.getX(i));
         diff.applyMatrix3(inverseLinear.getNormalMatrix(node.bindMatrix).transpose());
         offsets ??= new Float32Array(position.count*3);
         diff.toArray(offsets,i*3);
+        // Taper the fused fingertips into the palm when a separate articulated
+        // grip takes over. Keep the proximal wrist and original skin weights.
+        folded ??= new Float32Array(position.count*3);
+        const fade=T.MathUtils.smoothstep(along,.12,.30);
+        diff.copy(axis).multiplyScalar(.12*length).sub(p)
+          .multiplyScalar(fade*skinWeight.getX(i))
+          .applyMatrix3(inverseLinear.getNormalMatrix(node.bindMatrix).transpose());
+        diff.toArray(folded,i*3);
       }
       const tilt=.5*Math.atan2(-2*xy,yy-xx);
       const flat=inward.clone().multiplyScalar(Math.cos(tilt)).addScaledVector(across,Math.sin(tilt));
@@ -83,11 +91,11 @@ function prepare(rig:HumanoidRig) {
       grip.palms.set(bone,palm);
       palms.set(index,palm);
     }
-    if(!offsets) return;
+    if(!offsets || !folded) return;
     const geometry=node.geometry=node.geometry.clone();
     prepared.set(source,{geometry,palms});
     geometry.morphTargetsRelative=true;
-    geometry.morphAttributes.position=[new T.BufferAttribute(offsets,3)];
+    geometry.morphAttributes.position=[new T.BufferAttribute(offsets,3),new T.BufferAttribute(folded,3)];
     node.updateMorphTargets();
     grip.shapes.push(node.morphTargetInfluences!);
   });
@@ -115,7 +123,10 @@ function basis(axis:T.Vector3,normal:T.Vector3,out:T.Quaternion) {
 }
 export function posePalm(rig:HumanoidRig,bone:T.Bone,tangent:T.Vector3,normal:T.Vector3,weight:number,open=false) {
   const grip=cache.get(rig)??prepare(rig);
-  for(const shape of grip.shapes) shape[0]=open ? .06*weight : weight;
+  for(const shape of grip.shapes){
+    shape[0]=open ? .06*weight : weight;
+    shape[1]=0;
+  }
   const palm=grip.palms.get(bone);
   if(!palm || !bone.parent) return;
   basis(palm.axis,open?palm.flat:palm.inward,local).invert();
@@ -128,11 +139,24 @@ export function relaxPalm(rig:HumanoidRig,dt:number,detail=false,gait=0,run=0,we
   if(!grip?.palms.size) return;
   const curl=(.26+.22*gait+.34*run)*weight;
   const blend=1-Math.exp(-18*dt);
-  for(const shape of grip.shapes) shape[0]+=(curl-shape[0])*blend;
+  for(const shape of grip.shapes){
+    shape[0]+=(curl-shape[0])*blend;
+    shape[1]=0;
+  }
   for(const side of ['Right','Left']) {
     const joint=rig.joints[side+'Hand'];
     if(!joint) continue;
     const neutral=grip.relaxed.get(joint.bone);
     joint.bone.quaternion.slerp(neutral ? local.copy(joint.rest).slerp(neutral,weight) : joint.rest,blend);
   }
+}
+
+export function separateFingers(rig:HumanoidRig){
+  const grip=cache.get(rig);
+  if(!grip || grip.palms.size<2 || !grip.shapes.length) return false;
+  for(const shape of grip.shapes){
+    shape[0]=0;
+    shape[1]=1;
+  }
+  return true;
 }
