@@ -3469,3 +3469,46 @@ test('glancing approach keeps travel and strikes at the leading ski corner',asyn
   assert.equal(fenderBrace(-24,.085),-1);
   assert.equal(fenderBrace(24,.5),0);
 });
+
+test('coastal finishes preserve atlas roughness, tint and local illumination together',async()=>{
+  const {MeshStandardMaterial,Texture,ShaderLib}=await import('three');
+  const {coastalFinish,lightActor}=await import('../src/game/actorLighting.ts');
+  const atlas=new Texture();
+  const mat=new MeshStandardMaterial({roughnessMap:atlas,metalnessMap:atlas});
+  mat.onBeforeCompile=shader=>{shader.uniforms.tint={value:1}};
+  coastalFinish(mat);
+  lightActor(mat);
+  const shader={...ShaderLib.standard,uniforms:{}};
+  mat.onBeforeCompile(shader);
+  assert.equal(mat.roughnessMap,atlas);
+  assert.equal(mat.metalnessMap,null);
+  assert.equal(shader.uniforms.tint.value,1);
+  assert.ok(shader.fragmentShader.includes('vLocalFill*material.diffuseColor'));
+  assert.ok(shader.fragmentShader.indexOf('roughnessFactor=clamp')>shader.fragmentShader.indexOf('#include <roughnessmap_fragment>'));
+  assert.ok(shader.fragmentShader.includes('baseCoast*bounce'));
+});
+
+test('long gun sights lift smoothly into aim then lower for the magazine change',async()=>{
+  const {createHumanoidRig}=await import('../src/game/humanoid.ts');
+  const {holdGun,weaponGrips}=await import('../src/game/grip.ts');
+  for(const slot of [0,1,2]){
+    const rig=buildFullRig(createHumanoidRig);
+    const mount=new Group();
+    new Group().add(rig.wrapper,mount);
+    const rear=new Vector3(0,weaponGrips[slot][1],weaponGrips[slot][0]);
+    function gripHeight(weight,phase=0){
+      holdGun(rig,mount,slot,0,0,weight,phase);
+      return mount.localToWorld(rear.clone()).y;
+    }
+    const low=gripHeight(.32);
+    let height=low;
+    for(let i=1;i<=40;i++){
+      const next=gripHeight(.32+.68*i/40);
+      assert.ok(next>=height-1e-6 && next-height<.004);
+      height=next;
+    }
+    assert.ok(height-low>.04);
+    assert.ok(gripHeight(1,.5)<low);
+    assert.ok(Math.abs(gripHeight(1,1)-height)<1e-6);
+  }
+});

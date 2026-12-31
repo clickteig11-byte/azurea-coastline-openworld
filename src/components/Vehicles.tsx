@@ -1,3 +1,4 @@
+import {coastalFinish} from '../game/actorLighting';
 import {fenderBrace} from '../game/skiRider';
 import {roomMix} from '../game/venues';
 import {shadeCar} from '../game/carShade';
@@ -1617,12 +1618,6 @@ export function VehicleDirector({ onHudUpdate }: Props) {
                 finish.metalness = 0.78;
                 finish.envMapIntensity = 1.35;
               } else if (isTripoModel) {
-                // Strip overly glossy metallicRoughness from Tripo skins/clothing so skin & cotton look natural matte-satin
-                finish.roughnessMap = null;
-                finish.metalnessMap = null;
-                finish.roughness = 0.84;
-                finish.metalness = 0.02;
-                finish.envMapIntensity = 0.42;
                 if (supportsKitTint) {
                   const kitUniform = { value: new THREE.Color('#ffffff') };
                   materials.kitUniforms.push(kitUniform);
@@ -1642,6 +1637,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
                       );
                   };
                 }
+                coastalFinish(finish);
               } else {
                 finish.roughness = Math.max(finish.roughness, 0.72);
                 finish.metalness = Math.min(finish.metalness, 0.05);

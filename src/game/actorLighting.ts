@@ -90,3 +90,35 @@ export function lightActor(material:MeshStandardMaterial){
   };
   material.needsUpdate=true;
 }
+
+// Single-atlas coastal characters have baked facial occlusion and an authored
+// roughness map. Keep the weave and hair variation within dielectric limits.
+// Install after kit tint and before the shared street lighting hook.
+export function coastalFinish(material:MeshStandardMaterial) {
+  const prior=material.onBeforeCompile;
+  const key=material.customProgramCacheKey();
+  material.customProgramCacheKey=()=>key+'-coast-satin-v1';
+  material.roughness=1;
+  material.metalnessMap=null;
+  material.metalness=0;
+  material.envMapIntensity=.66;
+  material.onBeforeCompile=function(shader,renderer){
+    prior.call(this,shader,renderer);
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <roughnessmap_fragment>',`
+        #include <roughnessmap_fragment>
+        roughnessFactor=clamp(.23+.64*roughnessFactor,.46,.87);
+      `)
+      .replace('#include <lights_fragment_end>',`
+        #include <lights_fragment_end>
+        // Soft sky wrap on warm texels. Keep whites and dyed fabric neutral.
+        vec3 baseCoast=material.diffuseColor;
+        float warmth=smoothstep(.035,.25,(baseCoast.r-baseCoast.b)/max(baseCoast.r,.06));
+        float facingCoast=clamp(dot(normal,geometryViewDir),0.,1.);
+        float silk=pow(1.-facingCoast,3.);
+        vec3 bounce=vec3(.98,.81,.70)*warmth*(.46+.34*facingCoast);
+        reflectedLight.indirectDiffuse+=baseCoast*bounce;
+        reflectedLight.indirectSpecular+=vec3(.085,.073,.056)*silk*warmth;
+      `);
+  };
+}

@@ -28,7 +28,7 @@ function rotate(bone:T.Bone, axis:T.Vector3, desired:T.Vector3, weight:number) {
 }
 
 // Solve in world space so scaled rigs and rotated player/boat parents agree.
-export function reach(rig:HumanoidRig, side:'Left'|'Right', goal:T.Vector3, weight=1) {
+export function reach(rig:HumanoidRig, side:'Left'|'Right', goal:T.Vector3, weight=1, tuck=0) {
   const upper=rig.joints[side+'Arm']?.bone;
   const lower=rig.joints[side+'ForeArm']?.bone;
   const wrist=rig.joints[side+'Hand']?.bone;
@@ -40,7 +40,7 @@ export function reach(rig:HumanoidRig, side:'Left'|'Right', goal:T.Vector3, weig
   const d=T.MathUtils.clamp(direction.length(),Math.abs(l-r)+.0001,l+r-.0001);
   direction.normalize();
   rig.wrapper.getWorldQuaternion(world);
-  pole.set(side==='Left'?.55:-.55,-1,-.18).applyQuaternion(world);
+  pole.set(side==='Left'?.55:-.55,-1,-.18-tuck).applyQuaternion(world);
   pole.addScaledVector(direction,-pole.dot(direction)).normalize();
   const along=(l*l-r*r+d*d)/(2*d);
   elbow.copy(a).addScaledVector(direction,along).addScaledVector(pole,Math.sqrt(Math.max(0,l*l-along*along)));
@@ -61,20 +61,21 @@ function hand(rig:HumanoidRig,side:'Left'|'Right',mount:T.Object3D,x:number,y:nu
   } else if(side==='Left' && grip!=='tool') {
     // Carry the fore-end along the palm, thumb up. Roll inward as
     // the support hand leaves the fore-end to take the magazine.
-    const roll=.94*(1-cup);
+    const roll=(grip==='gun' ? .76 : .94)*(1-cup);
     normal.set(-Math.cos(roll),Math.sin(roll),0);
-    tangent.set(.46*Math.sin(roll),.46*Math.cos(roll),1).normalize();
+    const slope=grip==='gun' ? .64 : .46;
+    tangent.set(slope*Math.sin(roll),slope*Math.cos(roll),1).normalize();
   } else if(grip==='trigger') {
     // Follow the forearm up and inward. Keep the palm normal perpendicular.
-    tangent.set(.28,.56,1).normalize();
-    normal.set(1,0,-.28).normalize();
+    tangent.set(.19,1.12,1).normalize();
+    normal.set(1,0,-.19).normalize();
   } else {
     tangent.set(0,0,1);
     normal.set(side==='Right'?1:-1,0,0);
   }
   tangent.applyQuaternion(world);normal.applyQuaternion(world);
   target.addScaledVector(tangent,-.072).addScaledVector(normal,-.033);
-  reach(rig,side,target,weight);
+  reach(rig,side,target,weight,grip==='trigger'?1.85:0);
   posePalm(rig,wrist,tangent,normal,weight);
 }
 
@@ -125,9 +126,13 @@ export function holdGun(rig:HumanoidRig,mount:T.Object3D,index:number,pitch:numb
   mount.rotation.set(T.MathUtils.clamp(pitch,-.95,.95)*(1-ready*.72)-.067*recoil+(1-weight)*.65
     -ready*(heavy ? .09 : .18),ready*.08,ready*(heavy ? .12 : .28),'YXZ');
   // Lower and centre shoulder arms without exceeding the support arm's reach.
-  mount.position.set(heavy ? -.083 : -.053,
-    anchor.y-(index===3 ? .29 : heavy ? .027 : .077)-ready*.088,
-    anchor.z+(heavy ? .207 : .218)-.046*recoil-ready*.034);
+  // Bring the optic up to the cheek as aim settles. Release before the
+  // magazine hand moves, keeping the pump and muzzle in weapon space.
+  const sight=heavy ? 0 : ease(weight,.32,1)*(1-ready);
+  const lift=index===2 ? .086 : index===1 ? .068 : .046;
+  mount.position.set(heavy ? -.083 : -.053+.039*sight,
+    anchor.y-(index===3 ? .29 : heavy ? .027 : .077)-ready*.088+lift*sight,
+    anchor.z+(heavy ? .207 : .218)-.046*recoil-ready*.034+.012*sight);
   mount.position.sub(from.set(0,rearY,rearZ).applyQuaternion(mount.quaternion));
   if(heavy) hand(rig,'Right',mount,-.017,rearY,rearZ,weight);
   else hand(rig,'Right',mount,.002,rearY-.018,rearZ+(index===0 ? .045 : .018),weight,'trigger');
