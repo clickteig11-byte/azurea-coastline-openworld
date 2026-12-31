@@ -1244,7 +1244,7 @@ test('glancing dock hits keep motion along the pier and head-on hits rebound', a
   const { dockContact } = await import('../src/game/marina.ts');
   const scrape = dockContact(113.7,325,113.5,326);
   assert.equal(scrape.slide,true);
-  assert.equal(scrape.x,113.7);
+  assert.ok(Math.abs(scrape.x-113.595)<1e-6);
   assert.equal(scrape.z,326);
   assert.ok(scrape.normal < .2);
   const direct = dockContact(114,325,113,325);
@@ -3078,9 +3078,9 @@ test((replay?'Replay':'Manta')+' rider plants both boots on tread through bank, 
   boat.add(seat);
   seat.position.set(0,.022,replay?REPLAY_SEAT_Z:MANTA_SEAT_Z);
   assert.equal(rig.legs.length,2);
-  for(const bank of [-.42,0,.42])for(const [speed,impact] of [[0,0],[36,0],[0,1]]){
+  for(const bank of [-.42,0,.42])for(const [speed,impact,brace] of [[0,0,0],[36,0,0],[0,1,0],[0,0,1],[0,0,-1],[21,0,.5],[-12,0,-.5]]){
     boat.rotation.set(.24,1.31,bank,'YXZ');
-    poseSkiRider(rig,boat,1/60,1,speed,bank,impact);
+    poseSkiRider(rig,boat,1/60,1,speed,bank,impact,brace);
     for(const [side,sign] of [['Left',1],['Right',-1]]){
       const wrist=boat.worldToLocal(rig.joints[side+'Hand'].bone.getWorldPosition(new Vector3()));
       assert.ok(wrist.distanceTo(new Vector3(sign*.327,1.03,.308))<.001);
@@ -3434,4 +3434,38 @@ test('wall contacts conserve the slide direction, reject separating motion and c
       assert.ok(.8*x+.45*z>=-1e-6);
     }
   }
+});
+
+test('lamp and window shaders skip paint loss and use a distinct program',async()=>{
+  const {damageFinish,registerBodywork}=await import('../src/game/bodywork.ts');
+  const {Mesh,PlaneGeometry,MeshStandardMaterial,ShaderLib}=await import('three');
+  const wrapper=new Group();
+  for(const [name,finish] of [['lights','lens'],['lights_red','lens'],['leds','lens'],['glass','glass'],['body','paint'],['grills','trim'],['interior_light','trim']]){
+    const m=new Mesh(new PlaneGeometry(1,1,100,100),new MeshStandardMaterial());
+    m.name=name;
+    wrapper.add(m);
+    assert.equal(damageFinish(name,''),finish);
+  }
+  registerBodywork(wrapper);
+  for(const mesh of wrapper.children){
+    const shader={...ShaderLib.standard,uniforms:{}};
+    mesh.material.onBeforeCompile(shader);
+    const finish=damageFinish(mesh.name,'');
+    assert.ok(mesh.material.customProgramCacheKey().endsWith(finish));
+    assert.equal(shader.fragmentShader.includes('uvCrack'),['glass','lens'].includes(finish));
+    assert.equal(shader.fragmentShader.includes('vec3 primer'),finish==='paint');
+  }
+});
+
+test('glancing approach keeps travel and strikes at the leading ski corner',async()=>{
+  const {dockContact,JET_SKI}=await import('../src/game/marina.ts');
+  const {fenderBrace}=await import('../src/game/skiRider.ts');
+  const yaw=-.10;
+  const hit=dockContact(113.7,324,113.46,326,JET_SKI,yaw);
+  assert.ok(hit.slide && hit.x<113.7);
+  assert.ok(hit.contactZ>326 && Math.abs(hit.contactX-112.8)<.001);
+  assert.equal(fenderBrace(2,.09),0);
+  assert.equal(fenderBrace(24,.085),1);
+  assert.equal(fenderBrace(-24,.085),-1);
+  assert.equal(fenderBrace(24,.5),0);
 });

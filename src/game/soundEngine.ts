@@ -272,6 +272,15 @@ class SoundEngine {
     chord.forEach((f, i) => this.tone(ctx, f, 'triangle', i * 0.09, 0.45, 0.08));
   }
 
+  public playHullImpact(severity:number){
+    const ctx=this.ensureContext();
+    if(!ctx)return;
+    const force=Math.max(.1,Math.min(1,severity));
+    this.tone(ctx,87-force*31,'sine',0,.23,.18+.16*force);
+    this.tone(ctx,178,'triangle',.015,.10,.07+.045*force);
+    this.playSurface('water',.42+.57*force);
+  }
+
   public playCrash(intensity = 0.6, pan = 0): void {
     const ctx = this.ensureContext();
     if (!ctx) return;

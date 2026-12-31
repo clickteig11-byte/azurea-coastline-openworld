@@ -11,10 +11,52 @@ const bodies = new WeakMap<T.Group, { panels: Panel[]; hits: T.Vector4[]; count:
 
 // High-poly imports keep two independent impact zones per face on the GPU. Baking these matrices
 // at load avoids reprocessing hundreds of thousands of vertices on impact.
+// glTF loaders may replace the original material with a nameless shared one.
+// Keep the surface class tied to the part as well as the imported material.
+export function damageFinish(part:string,material:string){
+  const id=(part+' '+material).toLowerCase();
+  if(/interior|steering/.test(id))return 'trim';
+  if(/light|lamp|projector|turn.signal|\bleds?\b/.test(id))return 'lens';
+  if(/glass|windshield|windscreen|window/.test(id))return 'glass';
+  if(/grill|plastic|chrome|rubber|carbon|interior|leather/.test(id))return 'trim';
+  return 'paint';
+}
+
+// Fracture boundaries in metres on the original panel. Distance to the two
+// nearest cells gives thin irregular lines without a crack texture or UV seam.
+const fractureShader=`
+  vec2 uvCrack=vec2(shellPoint.x+.57*shellPoint.z,shellPoint.y-.56*shellPoint.z)*14.;
+  vec2 footprint=fwidth(uvCrack);
+  if(abrasion>.085){
+    vec2 id=floor(uvCrack), f=fract(uvCrack);
+    float first=9.,second=9.;
+    for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
+      vec2 cell=vec2(float(x),float(y));
+      vec2 jitter=vec2(chipHash(id+cell),chipHash(id+cell+31.));
+      vec2 diff=cell+.14+.72*jitter-f;
+      float d=dot(diff,diff);
+      second=min(second,max(d,first));
+      first=min(first,d);
+    }
+    // Some imports combine the lower air dam and lamp covers in one mesh.
+    float damage=smoothstep(.085,.48,abrasion)*smoothstep(.38,.57,shellPoint.y);
+    float breakup=smoothstep(.24,.75,chipNoise(uvCrack*1.4));
+    float aa=clamp(length(footprint),.018,.31);
+    float edge=sqrt(second)-sqrt(first);
+    float frost=(1.-smoothstep(.012,.012+aa,edge))*damage*min(1.,.085/aa);
+    diffuseColor.rgb*=1.-.48*damage;
+    roughnessFactor=mix(roughnessFactor,.41,damage);
+    totalEmissiveRadiance*=1.-.89*damage;
+    totalEmissiveRadiance+=vec3(.38,.51,.62)*frost*breakup;
+    diffuseColor.a=mix(diffuseColor.a,1.,frost*breakup);
+  }
+`;
+
 function installPanelShader(panel: Panel, hits: T.Vector4[], count: {value:number}) {
   const {mesh, local, inverse} = panel;
   function patch(material: T.Material, depth = false) {
-    material.customProgramCacheKey = () => 'bodywork-v2';
+    const finish=depth?'depth':damageFinish(mesh.name,material.name);
+    material.customProgramCacheKey = () => 'bodywork-v3-'+finish;
     material.onBeforeCompile = shader => {
       Object.assign(shader.uniforms, {
         panelToCar: { value: local }, carToPanel: { value: inverse },
@@ -71,8 +113,11 @@ function installPanelShader(panel: Panel, hits: T.Vector4[], count: {value:numbe
                        mix(chipHash(cell+vec2(0.,1.)),chipHash(cell+vec2(1.)),f.x),f.y);
           }
         ` + shader.fragmentShader
-          .replace('#include <roughnessmap_fragment>', `
-            #include <roughnessmap_fragment>
+          .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n'+
+            (finish==='lens'||finish==='glass'?fractureShader:finish==='trim'?`
+              roughnessFactor=mix(roughnessFactor,.79,abrasion);
+              diffuseColor.rgb*=1.-.36*abrasion;
+            `:`
             // Anchor the finish to the undeformed chassis so scratches stay
             // in place when suspension, camera or panel transforms change.
             if(abrasion>.045){
@@ -83,13 +128,13 @@ function installPanelShader(panel: Panel, hits: T.Vector4[], count: {value:numbe
               float streak=chipNoise(p*vec2(6.,147.));
               float fleck=chipHash(floor(p*vec2(95.,235.)));
               float exposed=.46*patchiness+.38*streak+.16*fleck+.37*abrasion;
-              float bare=smoothstep(.72,.93,exposed)*smoothstep(.11,.41,abrasion);
+              float bare=smoothstep(.76,.97,exposed)*smoothstep(.16,.52,abrasion);
               vec3 primer=mix(vec3(.046,.035,.032),vec3(.39,.36,.32),bare);
               float worn=clamp(.86*abrasion+bare,0.,1.);
               roughnessFactor=mix(roughnessFactor,.86-.39*bare,worn);
               diffuseColor.rgb=mix(diffuseColor.rgb,primer,worn);
             }
-          `)
+          `))
           .replace('#include <normal_fragment_maps>', `
             #include <normal_fragment_maps>
             vec3 face = cross(dFdx(vViewPosition), dFdy(vViewPosition));

@@ -110,13 +110,22 @@ export function dockContact(px:number,pz:number,x:number,z:number,slot=-1,yaw=0,
   if(!pier) return;
   const projection=dx*nx+dz*nz;
   const normal=Math.abs(projection)/distance;
-  const sx=x-nx*projection, sz=z-nz*projection;
+  // Keep the free approach and project only the remaining travel along
+  // the fender. Removing the entire normal step made clearance depend on FPS.
+  const clearance=Math.min(.015,Math.abs(projection)*first);
+  const blocked=projection*(1-first)+Math.sign(projection)*clearance;
+  const sx=x-nx*blocked, sz=z-nz*blocked;
   const slide=normal<.72 && !overlapsDock(sx,sz,slot,yaw,y);
   const t=Math.max(0,first-.015/distance);
   const hitX=px+dx*t, hitZ=pz+dz*t;
+  // The bow or stern corner reaches a long pier before the hull centre.
+  const sign=Math.sign(projection);
+  const end=Math.abs(nx*s+nz*c)<1e-6?0:Math.sign((nx*s+nz*c)*sign)*length;
+  const edge=Math.abs(nx*c-nz*s)<1e-6?0:Math.sign((nx*c-nz*s)*sign)*beam;
+  const contactX=px+dx*first+s*end+c*edge, contactZ=pz+dz*first+c*end-s*edge;
   return {normal,slide,x:slide?sx:hitX,z:slide?sz:hitZ,
-    contactX:pier.x+Math.max(-pier.width/2,Math.min(pier.width/2,hitX-pier.x)),
-    contactZ:pier.z+Math.max(-pier.depth/2,Math.min(pier.depth/2,hitZ-pier.z))};
+    contactX:pier.x+Math.max(-pier.width/2,Math.min(pier.width/2,contactX-pier.x)),
+    contactZ:pier.z+Math.max(-pier.depth/2,Math.min(pier.depth/2,contactZ-pier.z))};
 }
 
 // Gentle contact settles instead of repeatedly reversing under throttle.

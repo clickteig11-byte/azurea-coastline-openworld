@@ -61,6 +61,7 @@ export interface Pose {
   harvest?: number;
   emote?: number;
   emoteStyle?: 'WAVE' | 'DANCE' | 'SPIN' | 'FLEX' | 'SHUFFLE' | 'APPLAUSE';
+  brace?: number;
   ridePose?: AmusementRideId | 'ZIPLINE' | 'JET_SKI';
   lookPitch?: number;
   lookYaw?: number;
@@ -489,7 +490,7 @@ function groundLegs(rig: HumanoidRig, ground: GroundMotion, phase: number, speed
   }
 }
 
-function animateRide(rig: HumanoidRig, ride: AmusementRideId | 'ZIPLINE' | 'JET_SKI', time: number, lookPitch: number, lookYaw: number, bankInput: number, pace: number) {
+function animateRide(rig: HumanoidRig, ride: AmusementRideId | 'ZIPLINE' | 'JET_SKI', time: number, lookPitch: number, lookYaw: number, bankInput: number, pace: number, brace=0) {
   const { joints, wrapper } = rig;
   let seatY = -0.36;
   let thigh = -1.35, knee = 1.35, splay = 0.08, foot = -0.04;
@@ -503,7 +504,7 @@ function animateRide(rig: HumanoidRig, ride: AmusementRideId | 'ZIPLINE' | 'JET_
       thigh = -1.24;
       knee = 1.57;
       splay = 0.50;
-      lean = .24 + .15*pace;
+      lean = .24 + .15*pace + (brace > 0 ? .28 : .045)*brace;
       bank = bankInput*.38;
       arm = -1.34;
       elbow = -0.51;
@@ -624,7 +625,7 @@ export function animateHumanoid(rig: HumanoidRig, motion: Pose) {
   if (motion.ridePose) {
     relaxPalm(rig,dt);
     rig.gait = rig.aim = rig.air = rig.swim = rig.freestyle = rig.emoteElapsed = rig.emoteBlend = 0;
-    animateRide(rig, motion.ridePose, time, lookPitch, lookYaw, lateral, Math.min(1,Math.abs(speed)/36));
+    animateRide(rig, motion.ridePose, time, lookPitch, lookYaw, lateral, Math.min(1,Math.abs(speed)/36),motion.brace);
     return;
   }
 

@@ -1,3 +1,4 @@
+import {fenderBrace} from '../game/skiRider';
 import {roomMix} from '../game/venues';
 import {shadeCar} from '../game/carShade';
 import { contactSun, FootContact, heelStrike } from '../game/footContact';
@@ -561,6 +562,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
   const planeRigsRef = useRef<(PlaneFleetRig | null)[]>([null, null, null, null, null, null]);
 
   const skiImpact=useRef(0);
+  const fender=useRef({age:1,speed:0});
   const helm = useRef({rate:0});
   const activeBoatIdxRef = useRef<number>(0);
   const boatRigsRef = useRef<(BoatFleetRig | null)[]>([null, null, null, null, null, null]);
@@ -967,7 +969,8 @@ export function VehicleDirector({ onHudUpdate }: Props) {
     sparkTimerRef.current = simState.mode === 'BOAT' ? 0 : 0.35;
     const pan=simState.mode==='CAR' ?
       (hitPos.x-simState.carPos.x)*listener.matrixWorld.elements[0]+(hitPos.z-simState.carPos.z)*listener.matrixWorld.elements[2] : 0;
-    soundEngine.playCrash(severity,pan);
+    if(simState.mode==='BOAT')soundEngine.playHullImpact(severity);
+    else soundEngine.playCrash(severity,pan);
 
     if (severity > 0.45) {
       let jolt = Math.round(severity * 12);
@@ -2819,6 +2822,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
 
     if (simState.mode!=='PLANE') flightStick.current.pitch=flightStick.current.roll=0;
     const isSki = activeBoatIdxRef.current === JET_SKI;
+    fender.current.age=isSki && simState.mode==='BOAT'?fender.current.age+dt:1;
     skiImpact.current=isSki && simState.mode==='BOAT' ? skiImpact.current*Math.exp(-8*dt) : 0;
     if (skiRef.current) skiRef.current.visible = isSki;
     if (simState.mode !== 'BOAT' || isStartMenuOpen) helm.current.rate = 0;
@@ -2862,6 +2866,10 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       const dock = dockContact(prevX,prevZ,nextX,nextZ,slot,simState.boatYaw,simState.boatPos.y);
       if (dock) {
         const impact = dock.normal * Math.abs(simState.boatSpeed);
+        if(isSki && impact>3 && fender.current.age>.22){
+          fender.current.speed=Math.sign(simState.boatSpeed)*impact;
+          fender.current.age=0;
+        }
         if (impact > 8) {
           const contact = new THREE.Vector3(dock.contactX, simState.boatPos.y, dock.contactZ);
           registerVehicleImpact(impact, contact);
@@ -3368,7 +3376,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         rider.position.set(0, isSki ? .022 : activeBoatIdxRef.current===8 ? .75 : .3, isSki ? MANTA_SEAT_Z : -.38).applyQuaternion(rider.quaternion).add(simState.boatPos);
         const rig = [rpmRigRef.current, michelleRigRef.current, soldierRigRef.current, ...coastalRigs.current.values()]
           .find(character => character?.wrapper.visible);
-        if (rig && isSki) poseSkiRider(rig,boatRef.current,dt,t,simState.boatSpeed,boatRef.current.rotation.z,skiImpact.current);
+        if (rig && isSki) poseSkiRider(rig,boatRef.current,dt,t,simState.boatSpeed,boatRef.current.rotation.z,skiImpact.current,fenderBrace(fender.current.speed,fender.current.age));
         else if (rig) animateHumanoid(rig, { dt, time: t, phase: 0, speed: 0, lateral: 0, ridePose: 'JET_SKI' });
       }
     }
