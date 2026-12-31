@@ -61,9 +61,9 @@ function hand(rig:HumanoidRig,side:'Left'|'Right',mount:T.Object3D,x:number,y:nu
   } else if(side==='Left' && grip!=='tool') {
     // Carry the fore-end along the palm, thumb up. Roll inward as
     // the support hand leaves the fore-end to take the magazine.
-    const roll=(grip==='gun' ? .76 : .94)*(1-cup);
+    const roll=(grip==='gun' ? .40 : .94)*(1-cup);
     normal.set(-Math.cos(roll),Math.sin(roll),0);
-    const slope=grip==='gun' ? .64 : .46;
+    const slope=grip==='gun' ? .82 : .46;
     tangent.set(slope*Math.sin(roll),slope*Math.cos(roll),1).normalize();
   } else if(grip==='trigger') {
     // Follow the forearm up and inward. Keep the palm normal perpendicular.
@@ -132,7 +132,7 @@ export function holdGun(rig:HumanoidRig,mount:T.Object3D,index:number,pitch:numb
   const lift=index===2 ? .086 : index===1 ? .068 : .046;
   mount.position.set(heavy ? -.083 : -.053+.039*sight,
     anchor.y-(index===3 ? .29 : heavy ? .027 : .077)-ready*.088+lift*sight,
-    anchor.z+(heavy ? .207 : .218)-.046*recoil-ready*.034+.012*sight);
+    anchor.z+(heavy ? .207 : .218)-.046*recoil-ready*.034+(index===2 ? .041 : .012)*sight);
   mount.position.sub(from.set(0,rearY,rearZ).applyQuaternion(mount.quaternion));
   if(heavy) hand(rig,'Right',mount,-.017,rearY,rearZ,weight);
   else hand(rig,'Right',mount,.002,rearY-.018,rearZ+(index===0 ? .045 : .018),weight,'trigger');

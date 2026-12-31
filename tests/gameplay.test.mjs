@@ -3486,6 +3486,7 @@ test('coastal finishes preserve atlas roughness, tint and local illumination tog
   assert.ok(shader.fragmentShader.includes('vLocalFill*material.diffuseColor'));
   assert.ok(shader.fragmentShader.indexOf('roughnessFactor=clamp')>shader.fragmentShader.indexOf('#include <roughnessmap_fragment>'));
   assert.ok(shader.fragmentShader.includes('baseCoast*bounce'));
+  assert.equal(shader.uniforms.uSkyFalloff, (await import("../src/game/actorLighting.ts")).nightGlow);
 });
 
 test('long gun sights lift smoothly into aim then lower for the magazine change',async()=>{
@@ -3510,5 +3511,42 @@ test('long gun sights lift smoothly into aim then lower for the magazine change'
     assert.ok(height-low>.04);
     assert.ok(gripHeight(1,.5)<low);
     assert.ok(Math.abs(gripHeight(1,1)-height)<1e-6);
+  }
+});
+
+test('scoped stance raises the shoulder under the stock and releases without a jump',async()=>{
+  const {createHumanoidRig,humanoidYaw,animateHumanoid}=await import('../src/game/humanoid.ts');
+  const {holdGun}=await import('../src/game/grip.ts');
+  const {Box3}=await import('three');
+  const model=await loadWristAvatar();
+  model.scale.setScalar(1.72/new Box3().setFromObject(model).getSize(new Vector3()).y);
+  model.rotation.y=humanoidYaw(model);
+  const rig=createHumanoidRig(new Group().add(model),model);
+  const mount=new Group();
+  new Group().add(rig.wrapper,mount);
+  const relative=key=>mount.worldToLocal(rig.joints[key].bone.getWorldPosition(new Vector3()));
+  function step(sight,hz){
+    animateHumanoid(rig,{dt:1/hz,time:0,phase:0,speed:0,aim:1,sight});
+    holdGun(rig,mount,2,0,0,1);
+    return relative('Head');
+  }
+  for(const hz of [30,120]){
+    for(let i=0;i<hz;i++) step(0,hz);
+    const rest=relative('Head');
+    let last=rest;
+    for(const sight of [1,0]){
+      for(let i=0;i<hz;i++){
+        const head=step(sight,hz);
+        assert.ok(last.distanceTo(head)<.065);
+        last=head;
+      }
+      if(sight){
+        assert.ok(rest.y-last.y>.085 && rest.y-last.y<.13);
+        assert.ok(Math.abs(last.x)<.025);
+        assert.ok(last.z<-.36, "leave clearance behind the optic");
+        assert.ok(relative('LeftHand').distanceTo(new Vector3(.003,.068,.094))<.091);
+        assert.ok(relative('RightHand').distanceTo(new Vector3(0,.048,-.185))<.095);
+      }else assert.ok(last.distanceTo(rest)<.002);
+    }
   }
 });

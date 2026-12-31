@@ -104,7 +104,8 @@ export function coastalFinish(material:MeshStandardMaterial) {
   material.envMapIntensity=.66;
   material.onBeforeCompile=function(shader,renderer){
     prior.call(this,shader,renderer);
-    shader.fragmentShader=shader.fragmentShader
+    shader.uniforms.uSkyFalloff=nightGlow;
+    shader.fragmentShader='uniform float uSkyFalloff;\n'+shader.fragmentShader
       .replace('#include <roughnessmap_fragment>',`
         #include <roughnessmap_fragment>
         roughnessFactor=clamp(.23+.64*roughnessFactor,.46,.87);
@@ -117,8 +118,10 @@ export function coastalFinish(material:MeshStandardMaterial) {
         float facingCoast=clamp(dot(normal,geometryViewDir),0.,1.);
         float silk=pow(1.-facingCoast,3.);
         vec3 bounce=vec3(.98,.81,.70)*warmth*(.46+.34*facingCoast);
+        float daylight=1.-smoothstep(.12,1.,uSkyFalloff);
+        bounce*=mix(vec3(.16,.25,.4),vec3(1.),daylight);
         reflectedLight.indirectDiffuse+=baseCoast*bounce;
-        reflectedLight.indirectSpecular+=vec3(.085,.073,.056)*silk*warmth;
+        reflectedLight.indirectSpecular+=vec3(.085,.073,.056)*silk*warmth*mix(.28,1.,daylight);
       `);
   };
 }

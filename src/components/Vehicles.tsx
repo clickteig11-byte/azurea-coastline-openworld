@@ -2126,7 +2126,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
     }
     const cycling=pumpTime.current<.48;
     const travel=pumpTravel(pumpTime.current);
-    if(heldSlot===0 && simState.mode==='FOOT' && !construction.pickaxe){
+    if((heldSlot===0 || heldSlot===2) && simState.mode==='FOOT' && !construction.pickaxe){
       if(beforeReload<.32 && phase>=.32) soundEngine.playActionClick(false);
       if(beforeReload<.71 && phase>=.71) soundEngine.playActionClick(true);
     }
@@ -2477,6 +2477,8 @@ export function VehicleDirector({ onHudUpdate }: Props) {
           simState.gliding ? 'glide' as const : motion.airborne ? 'jump' as const : undefined,
         ridePose: hanging ? 'ZIPLINE' as const : simState.activeRide ?? undefined,
         fallSpeed: simState.playerVel.y, landing: motion.landing, aim: (aim || mouseOrbitRef.current!==null) && !motion.swim && !simState.gliding && !simState.parachuting ? 1 : 0,
+        sight: aim && aiming.ads && heldSlot<3 && !construction.active && !construction.pickaxe && !fishingGrip.mount
+          ? (heldSlot===2 ? 1 : .68)*(1-reload)*(1-draw) : 0,
         recoil: simState.firingTimer / 0.13,
         emote: simState.lobbyEmoteTimer,
         emoteStyle: simState.activeEmote,

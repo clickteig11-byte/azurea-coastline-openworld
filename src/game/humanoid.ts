@@ -22,6 +22,7 @@ export interface HumanoidRig {
   joints: Record<string, Joint>;
   legs: LegRig[];
   gait: number;
+  sightBlend?: number;
   pace?: number;
   gazeYaw?: number;
   gazePitch?: number;
@@ -57,6 +58,7 @@ export interface Pose {
   fallSpeed?: number;
   landing?: number;
   aim?: number;
+  sight?: number;
   recoil?: number;
   harvest?: number;
   emote?: number;
@@ -782,12 +784,16 @@ export function animateHumanoid(rig: HumanoidRig, motion: Pose) {
     0,
     Math.max(baseBlend * 0.65, rig.aim * 0.65, procEmoteWeight)
   );
-  setPose(joints.Neck,lookPitch*.19,lookYaw*.24,-lateral*.038,
-    Math.max(glanceWeight*.86,rig.aim*.45,idleStance*.22));
+  // Seat the stock against the raised clavicle, incline the neck toward
+  // the optic, then counter-rotate the skull to keep the gaze level.
+  rig.sightBlend=THREE.MathUtils.damp(rig.sightBlend??0,motion.sight??0,18,dt);
+  const sight=rig.sightBlend*rig.aim*groundBlend;
+  setPose(joints.Neck,lookPitch*.19+.32*sight,lookYaw*.24,-lateral*.038+.22*sight,
+    Math.max(glanceWeight*.86,rig.aim*.45,sight,idleStance*.22));
   const headBlend = Math.max(glanceWeight*.9,motion.pedestrian ? Math.min(.85,Math.abs(lookYaw)) : 0, baseBlend, rig.aim, rig.air, procEmoteWeight, idleStance * (animated ? 0.35 : 0.9));
   setPose(
     joints.Head,
-    -lean * 0.74 + lookPitch * (0.36 + rig.aim * 0.22) + idleStance * (breath * 0.014 + lookDriftPitch),
+    -lean * 0.74 - .30*sight + lookPitch * (0.36 + rig.aim * 0.22) + idleStance * (breath * 0.014 + lookDriftPitch),
     lookYaw * (0.44 + rig.aim * 0.16) - sway * stride * 0.07 + idleStance * lookDriftYaw,
     -lateral * 0.05 + idleStance * idleSway * 0.025,
     headBlend
@@ -840,12 +846,12 @@ export function animateHumanoid(rig: HumanoidRig, motion: Pose) {
     // Imported crowd clips can lift the shoulders above the head. Keep the
     // locomotion swing in the calibrated joint frame and fade for dance clips.
     const crowdSwing = motion.pedestrian ? groundBlend*(1-emoteWeight) : 0;
-    const shoulderBlend = Math.max(crowdSwing, baseBlend * 0.7, rig.aim * 0.75, rig.air * 0.65, procEmoteWeight);
+    const shoulderBlend = Math.max(crowdSwing, sight, baseBlend * 0.7, rig.aim * 0.75, rig.air * 0.65, procEmoteWeight);
     setPose(
       joints[side + 'Shoulder'],
       rig.aim * (sign < 0 ? -0.10 : -0.06),
       rig.aim * sign * 0.12,
-      sign * (idleStance * (0.025 + breath * 0.014) + rig.air * 0.14 + landComp * 0.06),
+      (sign<0 ? -.64 : .21)*sight + sign * (idleStance * (0.025 + breath * 0.014) + rig.air * 0.14 + landComp * 0.06),
       shoulderBlend
     );
 
