@@ -1,3 +1,4 @@
+import {drawAvenueArt} from '../game/avenueArt';
 import {streetCaster} from '../game/streetSun';
 import { groundShadows, shopWindows, displayGlass } from './StreetFinish';
 import React, { useEffect, useLayoutEffect, useMemo } from 'react';
@@ -15,7 +16,7 @@ export { frontages };
 type XYZ = [number, number, number];
 type Prop = { position: XYZ; size: XYZ; yaw: number; paint: string };
 type Collision = { position: XYZ; size: XYZ; owner: string };
-type Lettering = { position: XYZ; width: number; height: number; yaw: number; sign: number };
+type Lettering = { position: XYZ; width: number; height: number; yaw: number; sign: number; portrait?:number };
 const half = Math.PI * 0.5;
 const cream = '#fff0d9', brass = '#c49c65', iron = '#293732';
 const street = 26.3;
@@ -69,6 +70,7 @@ export function makeBoulevard() {
     const top = 4.25 + floors * 3.08;
     const n = Math.round(width / 2.36) | 1;
     const w = (width - 0.65) / n;
+    const hotel=name==='AZUREA', boutique=name==='PALMA';
     const club = name==='VOLT';
     const bar=club||name==='NOVA'||name==='SOLIS'||name==='MESA';
     const retail=name==='PALMA'||name==='EDEN'||name==='ORBIT'||name==='TIDES';
@@ -133,17 +135,60 @@ export function makeBoulevard() {
         }else putLocal('timber',u,y+.167,-6.19,counter/19,.28,.25,c);
       }
     }
+    if(hotel || boutique){
+      // Set the jambs outside the open bay so the full doorway stays walkable.
+      const dark=hotel?'#103b40':'#622e32';
+      const light=hotel?'#ffdf9c':'#ffbb84';
+      const span=w+1.05;
+      for(const dir of [-1,1]){
+        const edge=dir*(w*.5+.19);
+        putLocal('timber',edge,1.5,.16,.37,3,.29,dark);
+        solid(edge,1.5,.16,.37,3,.29);
+        for(let k=-1;k<=1;k++){
+          putLocal(k?'trim':'neon',edge+k*.103,1.52,.314,.028,2.79,.035,k?brass:light);
+        }
+        for(const y of [.16,2.77])putLocal('trim',edge,y,.19,.38,.088,.32,brass);
+        putLocal('trim',dir*(w*.5-.043),.041,.72,.04,.012,1.4,brass);
+      }
+      putLocal('timber',0,2.93,.25,span,.44,.47,dark);
+      for(let j=-5;j<=5;j++){
+        const height=.34-.05*Math.abs(j);
+        putLocal('trim',j*.09,2.92,.51,.047,height,.05,brass);
+      }
+      for(const dir of [-1,1]){
+        putLocal('neon',dir*.99,2.92,.501,.82,.023,.018,light);
+        putLocal('timber',dir*(w*.5-.11),.039,.64,.013,.004,1.18,light);
+      }
+      for(let k=0;k<3;k++){
+        putLocal('trim',0,2.75+k*.105,.42,span+.24*k,.056,.09,brass);
+        putLocal('neon',0,3.05-k*.036,.82+k*.42,span-.16,.025,.052,light);
+      }
+      if(hotel){
+        // A stepped bronze porte-cochère with warm lamps beneath its lip.
+        for(let j=0;j<3;j++){
+          putLocal('timber',0,3.045+j*.095,2.19,span+.39*j,.108,.59,dark);
+          putLocal('neon',0,3.045+j*.095,2.49,span+.39*j,.028,.032,light);
+        }
+        for(let j=-6;j<=6;j++)putLocal('bulb',j*.237,2.973,2.34,.098,.105,.098,light);
+      }
+    }
     for(let k=0;k<n;k++){
       const u=w*(k-(n-1)/2);
       if(k===(n-1)/2){
         for(const dir of [-1,1]) putLocal('neon',dir*w*.5,1.54,.12,.045,3.08,.05,neon);
-        putLocal('timber',u,.018,.64,w,.036,1.2,'#724854');
+        putLocal('timber',u,.018,.64,w,.036,1.2,hotel?'#194446':'#724854');
         continue;
       }
       putLocal('display', u, 1.6, 0.035, w - 0.08, 3.11, 0.08, k % 2 ? '#58817d' : '#3c5960');
       // Seal the seams between neighbouring windows with shared metal jambs.
       putLocal('trim',u-Math.sign(u)*w*.5,1.6,.04,.085,3.11,.1,iron);
       if(k===0||k===n-1)putLocal('trim',Math.sign(u)*(width/2-.16),1.6,.04,.34,3.11,.12,trim);
+      if((hotel||boutique) && Math.abs(Math.abs(u)-w)<.01){
+        const portrait=(hotel?0:2)+(u>0?1:0);
+        putLocal('trim',u,1.56,.132,1.21,2.38,.072,brass);
+        signs.push({position:at(u,1.56,.172),width:1.13,height:2.29,yaw:-side*half,sign:index,portrait});
+        continue;
+      }
       // Recess all displays behind the existing solid panes, clear of the doorway.
       putLocal('timber',u,.42,-.38,w-.08,.12,.72,trim);
       putLocal('neon',u,2.93,-.38,w-.17,.036,.09,'#ffdda0');
@@ -190,10 +235,10 @@ export function makeBoulevard() {
     for (let k = 0; k < count; k++) putLocal('bulb', (k - count * 0.5) * 0.46, 3.1, 1.93, 0.093, 0.096, 0.093, '#ffeab9');
 
     // Striped canvas valance with stitched edges above the tables.
-    const stripes=Math.round(width/.52);
+    const stripes=hotel?1:Math.round(width/(boutique ? .85 : .52));
     for (let j=0; j<stripes; j++) {
       const u=((j+.5)/stripes-.5)*width;
-      putLocal('timber',u,3.04,2.04,width/stripes,.19,.04,j%2?cream:trim);
+      putLocal('timber',u,3.04,2.04,width/stripes,.19,.04,hotel?'#143a3d':j%2?cream:boutique?'#cd644a':trim);
     }
     // Horizontal Art Deco eyebrow bands, inset mullions, stepped roofline.
     for (let i = 0; i < floors; i++) {
@@ -266,7 +311,7 @@ export function makeBoulevard() {
 function marquee(signs: Lettering[]) {
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
-  canvas.height = frontages.length * 128;
+  canvas.height = frontages.length * 128 + 512;
   const ctx = canvas.getContext('2d')!;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -298,11 +343,12 @@ function marquee(signs: Lettering[]) {
     }
     ctx.restore();
   });
+  drawAvenueArt(ctx,frontages.length*128);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
   const coords: number[] = [], uvs: number[] = [], indices: number[] = [];
-  for (const { position: [x, y, z], width, height, yaw, sign } of signs) {
+  for (const { position: [x, y, z], width, height, yaw, sign, portrait } of signs) {
     const n = coords.length / 3;
     const vertical = sign >= frontages.length;
     for (const [u, v] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
@@ -310,7 +356,8 @@ function marquee(signs: Lettering[]) {
       coords.push(x + Math.cos(yaw) * offset, y + (0.5 - v) * height, z - Math.sin(yaw) * offset);
       const px = vertical ? 512 + (1 - v) * 512 : u * 512;
       const py = (sign % frontages.length + (vertical ? u : v)) * 128;
-      uvs.push(px / canvas.width, 1 - py / canvas.height);
+      if(portrait!==undefined)uvs.push((portrait*256+2+252*u)/canvas.width,1-(frontages.length*128+2+508*v)/canvas.height);
+      else uvs.push(px / canvas.width, 1 - py / canvas.height);
     }
     indices.push(n, n + 2, n + 1, n + 2, n + 3, n + 1);
   }

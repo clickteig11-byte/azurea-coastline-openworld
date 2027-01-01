@@ -108,6 +108,20 @@ export function footClearance(along:number, across:number, offset:number,
   return (side*radius-across)*(1-t*t*(3-2*t));
 }
 
+// An outward dodge can be clear at the start of the step and hit the
+// shelter halfway through. Choose the open side before entering its footprint.
+export function avenueClearance(x:number,z:number,along:number,across:number,offset:number,speed:number,dir:number){
+  const side=Math.sign(x);
+  const beside=Math.abs(x)>=17 && Math.abs(x)<19.2 &&
+    shelterStops.some(stop=>Math.abs(z-stop)<3.55+speed*.5);
+  if(!beside || Math.abs(across)>.28 || offset*side>.32)
+    return footClearance(along,across,offset,speed,-dir);
+  const desired=footClearance(along,0,0,speed,-side);
+  // Allow an offset player to occupy part of the curb-side lane.
+  const delta=desired*(1+side*across/1.08);
+  return side*Math.max(17.12-Math.abs(x),delta*side);
+}
+
 // Resolve a step against the rendered torso, which can still be turning.
 // Fade out the direction of very small steps instead of amplifying noise.
 export function strideSide(dx:number,dz:number,yaw:number,dt:number){

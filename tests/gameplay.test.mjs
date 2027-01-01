@@ -3783,3 +3783,21 @@ test('jet ski console leaves the sight line and both sides open and clears the d
   }
   shell.dispose();
 });
+
+test('head-on walkers use the open side at every avenue shelter without entering traffic',async()=>{
+  const {avenueClearance,shelterStops,stepAside}=await import('../src/game/sidewalk.ts');
+  for(const stop of shelterStops)for(const side of [-1,1])for(const dir of [-1,1])
+  for(const hz of [20,60,120])for(const across of [-.2,0,.2]){
+    const p={dodgeX:0,dodgeZ:0};
+    const x=18.65*side;
+    for(let i=-hz;i<=hz;i++){
+      const along=1.98*i/hz;
+      const target=avenueClearance(x,stop+along*dir,along,across,p.dodgeX,1.98,dir);
+      stepAside(p,target,0,1/hz,target?3.1:1.9);
+      const lane=Math.abs(x+p.dodgeX);
+      assert.ok(lane>17.1 && lane<19.18);
+      if(Math.abs(along)<.5)assert.ok(Math.hypot(along,across+p.dodgeX)>1.04);
+    }
+  }
+  assert.equal(avenueClearance(20,11,0,0,0,1.8,-1),1.08);
+});

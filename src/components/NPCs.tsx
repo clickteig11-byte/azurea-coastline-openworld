@@ -3,7 +3,7 @@ import { contactSun, FootContact } from '../game/footContact';
 import { dressResident, residentLook, ResidentQueue } from '../game/wardrobe';
 import { fitTrafficLens } from '../game/nightLighting';
 import { holdGun } from '../game/grip';
-import { waveScore, waveRemaining, strideSide, footClearance, shelterLane, passingOffset, glance, vehicleSidestep, stepAside } from '../game/sidewalk';
+import { waveScore, waveRemaining, strideSide, footClearance, avenueClearance, shelterLane, passingOffset, glance, vehicleSidestep, stepAside } from '../game/sidewalk';
 import { Cybercab } from './Cybercab';
 import { trafficClock, crossingPace, crossingLook, driveStep, stopDistance, canCross, cab } from '../game/traffic';
 
@@ -1648,7 +1648,7 @@ export function LivingWorldNPCs() {
             x=dx*scale;
             z=dz*scale;
           } else if(alongZ){
-            x=footClearance(dz*p.dir,dx,p.dodgeX,walkingSpeed,-p.dir);
+            x=avenueClearance(baseX,baseZ,dz*p.dir,dx,p.dodgeX,walkingSpeed,p.dir);
           } else {
             const side=p.junction===undefined ? p.dir : Math.sign(p.junction-baseZ);
             z=footClearance(dx*p.dir,dz,p.dodgeZ,walkingSpeed,side);
