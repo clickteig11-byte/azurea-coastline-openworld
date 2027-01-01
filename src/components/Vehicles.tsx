@@ -1,5 +1,5 @@
 import {FreeRun,footSupport} from '../game/freeRun';
-import {coastalFinish,lightActor} from '../game/actorLighting';
+import {coastalFinish,lightActor,maskBareArms} from '../game/actorLighting';
 import {fenderBrace} from '../game/skiRider';
 import {roomMix} from '../game/venues';
 import {shadeCar} from '../game/carShade';
@@ -1649,7 +1649,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
                       );
                   };
                 }
-                coastalFinish(finish);
+                coastalFinish(finish, archetype==='CHLOE_REED_BASE' && maskBareArms(mesh));
               } else {
                 finish.roughness = Math.max(finish.roughness, 0.72);
                 finish.metalness = Math.min(finish.metalness, 0.05);

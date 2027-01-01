@@ -3572,6 +3572,15 @@ test('detailed third-person fingers follow both wrists, release, and leave no hi
         const wrist=rig.joints[key].bone.getWorldPosition(new Vector3());
         const center=details.children[i].getWorldPosition(new Vector3());
         assert.ok(wrist.distanceTo(center)>.055 && wrist.distanceTo(center)<.09);
+        if(key==='RightHand'){
+          const hand=details.children[i],point=new Vector3();
+          let gap=Infinity;
+          for(let j=0;j<hand.geometry.attributes.position.count;j++){
+            hand.getVertexPosition(j,point).applyMatrix4(hand.matrixWorld);
+            gap=Math.min(gap,wrist.distanceTo(point));
+          }
+          assert.ok(gap<.015,`trigger wrist misses palm by ${gap} m`);
+        }
       }
     }
   };
@@ -3647,4 +3656,28 @@ test('running jumps exchange lead knee and opposite arm',async()=>{
     assert.ok((z('LeftLeg')-z('RightLeg'))*jumpLead>.2);
     assert.ok((z('RightForeArm')-z('LeftForeArm'))*jumpLead>.1);
   }
+});
+
+test('sport atlas correction follows both forearms and excludes face and torso',async()=>{
+  const {maskBareArms,coastalFinish}=await import('../src/game/actorLighting.ts');
+  const {MeshStandardMaterial}=await import('three');
+  const avatar=await loadWristAvatar();
+  const covered=new Set();
+  avatar.traverse(mesh=>{
+    if(!maskBareArms(mesh)) return;
+    const {armWeight,skinIndex,skinWeight}=mesh.geometry.attributes;
+    assert.equal(armWeight.array.BYTES_PER_ELEMENT,1);
+    for(let i=0;i<armWeight.count;i++){
+      const name=mesh.skeleton.bones[skinIndex.getX(i)].name.replace('mixamorig','');
+      if(skinWeight.getX(i)<(name==="Spine" ? .55 : .99)) continue;
+      if(!['LeftForeArm','RightForeArm','Head','Spine'].includes(name)) continue;
+      assert.ok(name.endsWith('Arm') ? armWeight.getX(i)>.98 : armWeight.getX(i)<.02);
+      covered.add(name);
+    }
+  });
+  assert.equal(covered.size,4);
+  const skin=new MeshStandardMaterial(),kit=new MeshStandardMaterial();
+  coastalFinish(skin,true);
+  coastalFinish(kit);
+  assert.notEqual(skin.customProgramCacheKey(),kit.customProgramCacheKey());
 });

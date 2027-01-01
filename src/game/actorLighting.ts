@@ -1,4 +1,4 @@
-import { Vector4, type MeshStandardMaterial } from 'three';
+import { Color, Uint8BufferAttribute, SkinnedMesh, Vector4, type MeshStandardMaterial } from 'three';
 
 // Shared with pavement and pier shading. No additional scene lights or passes.
 export const nightGlow={value:0};
@@ -94,16 +94,49 @@ export function lightActor(material:MeshStandardMaterial){
 // Single-atlas coastal characters have baked facial occlusion and an authored
 // roughness map. Keep the weave and hair variation within dielectric limits.
 // Install after kit tint and before the shared street lighting hook.
-export function coastalFinish(material:MeshStandardMaterial) {
+// The sport atlas bakes angular shadows into the arms. Follow the skin weights
+// through every pose so correcting them leaves the face and kit intact.
+export function maskBareArms(mesh:unknown) {
+  if (!(mesh instanceof SkinnedMesh)) return false;
+  const g=mesh.geometry;
+  if (g.hasAttribute('armWeight')) return true;
+  const {skinIndex,skinWeight}=g.attributes;
+  if (!skinIndex || !skinWeight) return false;
+  const arms=mesh.skeleton.bones.map(b=>/(Left|Right)(ForeArm|Arm|Hand)$/.test(b.name));
+  if (!arms.some(Boolean)) return false;
+  const mask=new Uint8Array(skinIndex.count);
+  for (let i=0;i<mask.length;i++){
+    let weight=0;
+    for(let k=0;k<4;k++){
+      if(arms[skinIndex.getComponent(i,k)]) weight+=skinWeight.getComponent(i,k);
+    }
+    mask[i]=Math.round(255*Math.min(1,weight));
+  }
+  g.setAttribute('armWeight',new Uint8BufferAttribute(mask,1,true));
+  return true;
+}
+
+export function coastalFinish(material:MeshStandardMaterial, bareArms=false) {
   const prior=material.onBeforeCompile;
   const key=material.customProgramCacheKey();
-  material.customProgramCacheKey=()=>key+'-coast-satin-v1';
+  material.customProgramCacheKey=()=>key+'-coast-satin-v1'+(bareArms?'-arms':'');
   material.roughness=1;
   material.metalnessMap=null;
   material.metalness=0;
   material.envMapIntensity=.66;
   material.onBeforeCompile=function(shader,renderer){
     prior.call(this,shader,renderer);
+    if(bareArms){
+      shader.uniforms.uArmTone={value:new Color(0xba8c6f)};
+      shader.vertexShader='attribute float armWeight; varying float vArmWeight;\n'+shader.vertexShader
+        .replace('#include <project_vertex>', '#include <project_vertex>\nvArmWeight=armWeight;');
+      shader.fragmentShader='uniform vec3 uArmTone; varying float vArmWeight;\n'+shader.fragmentShader
+        .replace('#include <color_fragment>', `
+          #include <color_fragment>
+          float exposedArm=smoothstep(.08,.96,vArmWeight);
+          diffuseColor.rgb=mix(diffuseColor.rgb,uArmTone,.84*exposedArm);
+        `);
+    }
     shader.uniforms.uSkyFalloff=nightGlow;
     shader.fragmentShader='uniform float uSkyFalloff;\n'+shader.fragmentShader
       .replace('#include <roughnessmap_fragment>',`

@@ -164,8 +164,19 @@ export function makeViewHand(side:-1|1){
       for(let i=0;i<count;i++)colors.setXYZ(i,v,v*.93,v*.91);
       parts.push(g.setAttribute('color',colors));
     }
-    const palm=new T.SphereGeometry(1,24,16);
-    palm.scale(.026,.056,.05).translate(side*.045,-.004,.01);
+    // Shape the heel of the hand toward the wrist and broaden the knuckle
+    // line. A flattened cross section keeps the fingers seated on the grip.
+    const palm=new T.SphereGeometry(1,24,18);
+    const surface=palm.attributes.position;
+    for(let i=0;i<surface.count;i++){
+      const y=surface.getY(i);
+      const heel=T.MathUtils.smoothstep(-y,.08,.96);
+      const width=Math.pow(Math.max(.0001,1-y*y),-.19);
+      const x=surface.getX(i)*width*(.020+.010*heel);
+      const z=surface.getZ(i)*width*(.043-.006*heel);
+      surface.setXYZ(i,side*(.045+.006*heel)+x,.061*y-.011,z+.004+heel*(side===1 ? .056 : .022));
+    }
+    palm.computeVertexNormals();
     add(palm,.96);
     function digit(points:number[][],radius:number){
       const path=new T.CatmullRomCurve3(points.map(([x,y,z])=>new T.Vector3(side*x,y,z)));
@@ -173,7 +184,7 @@ export function makeViewHand(side:-1|1){
       const p=g.attributes.position, center=new T.Vector3(),point=new T.Vector3();
       for(let i=0;i<=20;i++){
         path.getPointAt(i/20,center);
-        const width=(1-.22*i/20+.055*Math.cos(i*.95))*(i===20?.025:i===19?.75:1);
+        const width=(1-.26*i/20+.062*Math.cos(i*.95))*(i===20?.025:i===19?.75:1);
         for(let j=0;j<=10;j++){
           const idx=i*11+j;
           point.fromBufferAttribute(p,idx).sub(center).multiplyScalar(width).add(center);
@@ -184,7 +195,7 @@ export function makeViewHand(side:-1|1){
       add(g,.93);
     }
     for(let i=0;i<4;i++){
-      const y=.033-i*.023,l=[.965,1,.95,.8][i],spread=y*open*.37;
+      const y=.033-i*.022,l=[.94,1,.91,.76][i],spread=y*open*.37;
       // The index finger reaches forward separately from the three
       // fingers around the handle. It straightens as the hand opens.
       if(side===1 && i===0){
@@ -193,10 +204,10 @@ export function makeViewHand(side:-1|1){
         continue;
       }
       digit([[.047,y,-.005],[.046,y,-.034],[.023+.02*open,y+spread,-.051*l-.013*open],
-        [-.011+.047*open,y+spread,-.048*l-.045*open],[-.032+.051*open,y+spread,-.023*l-.09*open]],i===3?.0108:.0124);
+        [-.011+.047*open,y+spread,-.048*l-.045*open],[-.032+.051*open,y+spread,-.023*l-.09*open]],i===3?.0092:.0112);
     }
     digit([[.051,.006,.024],[.034,.022,.046],[.006,.035,.052+open*.013],
-      [-.022,.041,.038+open*.035],[-.031,.046,.008+open*.044]],.018);
+      [-.022,.041,.038+open*.035],[-.031,.046,.008+open*.044]],.015);
     const merged=mergeGeometries(parts);
     parts.forEach(p=>p.dispose());
     return merged;

@@ -63,16 +63,19 @@ float contacts(){
   // Resolve short shadows from feet, tires, railings and street furniture.
   // March toward the actual sun in view space, rejecting off-screen samples.
   if(z<36. && lightView.y>0.04){
+    // Keep the sun ray footprint proportional to the framing. A metre
+    // of travel skips across entire limbs in close views.
+    float reach=mix(.12,1.,smoothstep(.7,5.,z));
     float block=0.;
     vec2 ray=(vUv-.5)/(pixel*focal);
     for(int j=1;j<=8;j++){
       float a=float(j)/8.;
-      float travel=.028+a*a*.96;
+      float travel=(.028+a*a*.96)*reach;
       float depth=z-lightView.z*travel;
       if(depth<.08) break;
       vec2 uv=.5+pixel*focal*(ray*z+lightView.xy*travel)/depth;
       if(any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.))))break;
-      float gap=depth-viewZ(uv);
+      float gap=(depth-viewZ(uv))/reach;
       block=max(block,smoothstep(.018,.055,gap)*(1.-smoothstep(.15,.47,gap))*(1.-a*.65));
     }
     shade+=block*.34*(1.-smoothstep(14.,36.,z));

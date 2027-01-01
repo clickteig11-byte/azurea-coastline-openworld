@@ -83,8 +83,11 @@ function hand(rig:HumanoidRig,side:'Left'|'Right',mount:T.Object3D,x:number,y:nu
     detail.position.addScaledVector(tangent,.072).addScaledVector(normal,.033);
     mount.worldToLocal(detail.position);
     const left=side==='Left';
-    detail.position.z+=left ? -.016 : .009;
-    detail.position.y+=left ? -.009 : -.004;
+    // Third-person hand dimensions follow the wrist rather than the
+    // enlarged first-person camera model.
+    detail.scale.setScalar(.84);
+    detail.position.z+=left ? -.013 : .005;
+    detail.position.y-=.009;
     detail.rotation.set(left ? -Math.PI/2*(1-cup) : -.24, Math.PI,
       left ? -1.37*(1-cup) : 0,'ZYX');
     if(detail.morphTargetInfluences) detail.morphTargetInfluences[0]=left ? 3*cup*(1-cup) : 0;
