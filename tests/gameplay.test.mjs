@@ -3766,3 +3766,20 @@ test('jet ski crossbar clears the speed readout in the straight-ahead view',asyn
   }
   bars.dispose();
 });
+
+test('jet ski console leaves the sight line and both sides open and clears the digital face',async()=>{
+  const {skiConsole}=await import('../src/game/driver.ts');
+  const shell=skiConsole();
+  shell.computeBoundingBox();
+  const {min,max}=shell.boundingBox;
+  assert.ok(max.x-min.x<.75 && max.y<-.18);
+  const {position}=shell.attributes;
+  for(let i=0;i<position.count;i++){
+    const x=position.getX(i),y=position.getY(i),z=position.getZ(i);
+    if(y>-.335)assert.ok(Math.abs(x)<.36,"console blocks the side view");
+    if(Math.abs(x)<.175 && Math.abs(y+.28)<.0525){
+      assert.ok(z<-.646,'trim penetrates the display');
+    }
+  }
+  shell.dispose();
+});

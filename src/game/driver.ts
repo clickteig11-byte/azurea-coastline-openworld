@@ -64,6 +64,33 @@ export function screens(){
   return geometry;
 }
 
+// A compact binnacle leaves both sides of the bow open for spotting buoys.
+export function skiConsole(){
+  const {box,put,finish}=batch();
+  // A rounded bow under the cluster ties the grips to the hull.
+  put(new T.SphereGeometry(1,36,18).scale(.373,.175,.595),0x064853,0,-.51,-.86,0,-.07);
+  for(const side of [-1,1]){
+    put(new T.SphereGeometry(1,24,12).scale(.109,.087,.445),0x1196a4,side*.252,-.439,-.862,side*.32,-.09);
+    box(0xe16a29,side*.27,-.362,-.744,.047,.014,.237,.006,side*.32);
+  }
+  box(graphite,0,-.34,-.785,.32,.15,.25,.044);
+  box(rubber,0,-.282,-.712,.428,.162,.095,.035);
+  box(0x516774,0,-.28,-.67,.398,.137,.028,.014);
+  box(rubber,0,-.28,-.655,.382,.123,.013,.006);
+  for(const side of [-1,1]){
+    const roll=side*-.54;
+    put(new RoundedBoxGeometry(.146,.095,.42,2,.036),0x087581,side*.222,-.371,-.848,roll,-.18);
+    box(0x10aab1,side*.238,-.31,-.686,.112,.189,.091,.028,side*.46);
+    box(rubber,side*.254,-.307,-.636,.054,.134,.013,.006,side*.46);
+    for(let i=-1;i<=1;i++){
+      box(0x69818c,side*(.254-.012*i),-.307+.024*i,-.628,.039,.006,.006,0,side*.46);
+    }
+    box(0xff662b,.154*side,-.208,-.692,.086,.01,.032,.004);
+    put(new T.CylinderGeometry(.006,.006,.004,8),alloy,side*.189,-.33,-.646,0,Math.PI/2);
+  }
+  return finish();
+}
+
 export function handlebars(){
   const {box,put,finish}=batch();
   box(graphite,0,-.147,0,.063,.22,.063,.02);
@@ -102,7 +129,12 @@ export function drivingGrip(side:number){
     put(new T.SphereGeometry(1,14,10).scale(w,h,d),c,x*side,y,z,roll*side);
   }
   pad(.018,-.008,.014,.036,.053,.028,graphite,-.23);
-  pad(.023,-.013,.034,.026,.037,.012,0x36404a,-.26);
+  pad(.023,-.013,.034,.026,.037,.012,0x536270,-.26);
+  // Reinforced knuckle pad and reflective piping sit above the glove shell.
+  for(let i=0;i<3;i++){
+    pad(.027-i*.003,.009-i*.012,.043,.018,.005,.004,0x1c2834,-.26);
+  }
+  box(0xc6d8da,side*.026,-.032,.042,.035,.004,.005,0,side*.34);
   for(let i=0;i<4;i++){
     const y=.032-i*.021;
     pad(.015,y,-.006,.022,.011,.024,rubber);
@@ -111,7 +143,7 @@ export function drivingGrip(side:number){
   }
   pad(-.014,.014,.023,.017,.036,.016,0x29323a,.72);
   box(rubber,side*.033,-.047,.021,.076,.032,.064,.011,side*.44);
-  box(0xbd542c,side*.033,-.047,.054,.041,.004,.003,0,side*.44);
+  box(0xff753b,side*.033,-.047,.054,.049,.008,.004,0,side*.44);
   return finish();
 }
 
@@ -126,16 +158,21 @@ export function dial(){
   const map=new T.CanvasTexture(canvas);
   map.colorSpace=T.SRGBColorSpace;
   let previous='';
-  function update(speed:number,hp:number,marine:boolean){
+  function update(speed:number,hp:number,marine:boolean,boostSeconds=0){
     const km=Math.round(Math.abs(speed)*3.6),health=Math.round(hp);
     const gear=speed<-.1?'R':speed>.1?'D':'N';
-    const key=km+gear+health+marine;
+    const boost=marine ? Math.ceil(20*T.MathUtils.clamp(boostSeconds/2.7,0,1)) : 0;
+    const key=km+gear+health+marine+boost;
     if(key===previous)return;
     previous=key;
     ctx.fillStyle='#08131c';ctx.fillRect(0,0,640,192);
     ctx.textAlign='center';
+    if(boost){
+      ctx.fillStyle='#ffab44';
+      ctx.fillRect(214,8,212*boost/20,15);
+    }
     ctx.fillStyle='#f0ffff';ctx.font='bold 124px sans-serif';ctx.fillText(String(km),320,136);
-    ctx.fillStyle='#a8c5cb';ctx.font='bold 29px sans-serif';ctx.fillText('KM/H',320,174);
+    ctx.fillStyle='#a8c5cb';ctx.font='bold 29px sans-serif';ctx.fillText(boost?'BOOST':'KM/H',320,174);
     for(const [x,value,label,color] of [[97,km/(marine?144:255),gear,'#54dfec'],[543,health/100,String(health),health<35?'#ff723e':'#72ebbb']] as const){
       ctx.lineWidth=12;
       for(const full of [true,false]){
