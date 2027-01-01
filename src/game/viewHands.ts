@@ -184,7 +184,8 @@ export function makeViewHand(side:-1|1){
       const p=g.attributes.position, center=new T.Vector3(),point=new T.Vector3();
       for(let i=0;i<=20;i++){
         path.getPointAt(i/20,center);
-        const width=(1-.26*i/20+.062*Math.cos(i*.95))*(i===20?.025:i===19?.75:1);
+        // A wider middle joint, narrower distal joint and a rounded pad.
+        const width=(1-.26*i/20+.085*Math.cos((i-7)*.83))*(i===20?.025:i===19?.68:1);
         for(let j=0;j<=10;j++){
           const idx=i*11+j;
           point.fromBufferAttribute(p,idx).sub(center).multiplyScalar(width).add(center);
@@ -193,6 +194,15 @@ export function makeViewHand(side:-1|1){
       }
       g.computeVertexNormals();
       add(g,.93);
+      const tint=g.attributes.color;
+      for(let i=0;i<21;i++){
+        const crease=i===9 || i===15;
+        const warmth=i>15 || i===7;
+        for(let j=0;j<=10;j++){
+          const v=crease ? .80 : .95;
+          tint.setXYZ(i*11+j,v,v*(warmth ? .84 : .93),v*(warmth ? .81 : .91));
+        }
+      }
     }
     for(let i=0;i<4;i++){
       const y=.033-i*.022,l=[.94,1,.91,.76][i],spread=y*open*.37;
@@ -201,6 +211,17 @@ export function makeViewHand(side:-1|1){
       if(side===1 && i===0){
         digit([[.047,y,-.005],[.044,y,-.038],[.035,y-.003,-.065],
           [.019+.02*open,y-.007,-.077-.015*open],[.001+.034*open,y-.011,-.072-.04*open]],.011);
+        continue;
+      }
+      if(side===-1){
+        // Stagger tips along the stock. The little finger curls early and
+        // the index extends forward, then spreads as the grip releases.
+        const lean=[.005,.001,-.002,-.004][i]+spread;
+        const curl=[.029,.035,.031,.018][i];
+        digit([[.044,y,-.004],[.043,y,-.029*l],
+          [.023+.021*open,y+lean*.36,-.047*l-.012*open],
+          [-.009+.044*open,y+lean,-.045*l-.044*open],
+          [-curl+.052*open,y+lean*.82,-.022*l-.088*open]], [.0108,.0115,.0105,.009][i]);
         continue;
       }
       digit([[.047,y,-.005],[.046,y,-.034],[.023+.02*open,y+spread,-.051*l-.013*open],

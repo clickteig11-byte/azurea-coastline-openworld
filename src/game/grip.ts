@@ -6,7 +6,7 @@ import type { HumanoidRig } from './humanoid';
 // support grip, muzzle. The minigun is carried lower than the shoulder arms.
 export const weaponGrips = [
   [-.245,.086,.046,.136,.49,.19],
-  [-.145,.067,.141,.112,.405,.146],
+  [-.145,.067,.131,.112,.405,.146],
   [-.185,.048,.094,.068,.47,.098],
   [-.213,.245,.066,.33,.514,.155],
   [.022,.069,.213,.127,.55,.17],
@@ -40,7 +40,8 @@ export function reach(rig:HumanoidRig, side:'Left'|'Right', goal:T.Vector3, weig
   const d=T.MathUtils.clamp(direction.length(),Math.abs(l-r)+.0001,l+r-.0001);
   direction.normalize();
   rig.wrapper.getWorldQuaternion(world);
-  pole.set(side==='Left'?.55:-.55,-1,-.18-tuck).applyQuaternion(world);
+  // Bias the trigger elbow out as the stock pulls back to clear the ribs.
+  pole.set(side==='Left' ? .55 : -.55-.19*tuck,-1,-.18-tuck).applyQuaternion(world);
   pole.addScaledVector(direction,-pole.dot(direction)).normalize();
   const along=(l*l-r*r+d*d)/(2*d);
   elbow.copy(a).addScaledVector(direction,along).addScaledVector(pole,Math.sqrt(Math.max(0,l*l-along*along)));
@@ -86,7 +87,7 @@ function hand(rig:HumanoidRig,side:'Left'|'Right',mount:T.Object3D,x:number,y:nu
     // Third-person hand dimensions follow the wrist rather than the
     // enlarged first-person camera model.
     detail.scale.setScalar(.84);
-    detail.position.z+=left ? -.013 : .005;
+    detail.position.z+=left ? -.013*cup : .005;
     detail.position.y-=.009;
     detail.rotation.set(left ? -Math.PI/2*(1-cup) : -.24, Math.PI,
       left ? -1.37*(1-cup) : 0,'ZYX');
@@ -144,8 +145,8 @@ export function holdGun(rig:HumanoidRig,mount:T.Object3D,index:number,pitch:numb
   // Bring the optic up to the cheek as aim settles. Release before the
   // magazine hand moves, keeping the pump and muzzle in weapon space.
   const sight=heavy ? 0 : ease(weight,.32,1)*(1-ready);
-  const lift=index===2 ? .086 : index===1 ? .068 : .046;
-  mount.position.set(heavy ? -.083 : -.053+.039*sight,
+  const lift=index===2 ? .065 : index===1 ? .052 : .046;
+  mount.position.set(heavy ? -.083 : -.068+.014*sight,
     anchor.y-(index===3 ? .29 : heavy ? .027 : .077)-ready*.088+lift*sight,
     anchor.z+(heavy ? .207 : .218)-.046*recoil-ready*.034+(index===2 ? .041 : .012)*sight);
   mount.position.sub(from.set(0,rearY,rearZ).applyQuaternion(mount.quaternion));

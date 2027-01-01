@@ -62,7 +62,7 @@ function prepare(rig:HumanoidRig) {
         if(skinIndex.getX(i)!==index) continue;
         p.fromBufferAttribute(position,i).applyMatrix4(node.bindMatrix).sub(origin);
         const along=p.dot(axis)/length;
-        if(along<.12 || along>1.12 || p.length()>length*1.18) continue;
+        if(along<.04 || along>1.12 || p.length()>length*1.18) continue;
         if(along>.36 && skinWeight.getX(i)>.65){
           const x=p.dot(inward),y=p.dot(across);
           xx+=x*x; xy+=x*y; yy+=y*y;
@@ -78,8 +78,8 @@ function prepare(rig:HumanoidRig) {
         // Taper the fused fingertips into the palm when a separate articulated
         // grip takes over. Keep the proximal wrist and original skin weights.
         folded ??= new Float32Array(position.count*3);
-        const fade=T.MathUtils.smoothstep(along,.12,.30);
-        diff.copy(axis).multiplyScalar(.12*length).sub(p)
+        const fade=T.MathUtils.smoothstep(along,.04,.29);
+        diff.copy(axis).multiplyScalar(.17*length).sub(p)
           .multiplyScalar(fade*skinWeight.getX(i))
           .applyMatrix3(inverseLinear.getNormalMatrix(node.bindMatrix).transpose());
         diff.toArray(folded,i*3);

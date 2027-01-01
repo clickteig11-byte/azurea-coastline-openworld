@@ -776,12 +776,14 @@ export function animateHumanoid(rig: HumanoidRig, motion: Pose) {
   );
   const glanceWeight=THREE.MathUtils.smoothstep(Math.hypot(lookYaw,lookPitch),.025,.52)
     * groundBlend * (1-rig.aim) * (1-emoteWeight);
+  rig.sightBlend=THREE.MathUtils.damp(rig.sightBlend??0,motion.sight??0,18,dt);
+  const sight=rig.sightBlend*rig.aim*groundBlend;
   const upperAimBlend = Math.max(glanceWeight*.38,baseBlend, rig.aim * 0.78, procEmoteWeight, landComp * 0.45);
   setPose(
     joints.Spine1,
     breath * 0.024 * idleStance - landComp * 0.10 - idleStance * 0.022 + rig.aim * lookPitch * 0.18,
     -sway * stride * 0.10 * (1 - rig.aim) + rig.aim * (-0.16 + lookYaw * 0.28) + glanceWeight * lookYaw * .26,
-    -idleStance * idleSway * 0.012 * (1 - rig.aim),
+    -idleStance * idleSway * 0.012 * (1 - rig.aim) + .10*sight,
     upperAimBlend
   );
   setPose(
@@ -793,8 +795,6 @@ export function animateHumanoid(rig: HumanoidRig, motion: Pose) {
   );
   // Seat the stock against the raised clavicle, incline the neck toward
   // the optic, then counter-rotate the skull to keep the gaze level.
-  rig.sightBlend=THREE.MathUtils.damp(rig.sightBlend??0,motion.sight??0,18,dt);
-  const sight=rig.sightBlend*rig.aim*groundBlend;
   setPose(joints.Neck,lookPitch*.19+.32*sight,lookYaw*.24,-lateral*.038+.22*sight,
     Math.max(glanceWeight*.86,rig.aim*.45,sight,idleStance*.22));
   const headBlend = Math.max(glanceWeight*.9,motion.pedestrian ? Math.min(.85,Math.abs(lookYaw)) : 0, baseBlend, rig.aim, rig.air, procEmoteWeight, idleStance * (animated ? 0.35 : 0.9));

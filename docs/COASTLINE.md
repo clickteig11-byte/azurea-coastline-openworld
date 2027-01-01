@@ -309,3 +309,8 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 - Chromium SwiftShader, cuffShot.py wristpass.json at 704×396. Cold downtown walk (18,26), slot 2 both sides, sunset pier (110,324). A to C world detail 6→6, arm material/light 4→5, hand articulation 4→5. These scores cover the samples only. Traffic and the passing sailboat vary.
 - B reduced palm size and corrected the Chloe arm atlas but left blocky elbow shadows and a sharp wrist. C widened the heel and scaled contact ray travel and depth bias together near the lens. 160 tests including trigger wrist distance. faceMix checked output levels, mute/resume and loop wrap. Driving, listening quality and hardware pacing ungraded.
 - Next address visible wrist seams, rigid support fingers, shirt shading and check close contact shadows in vehicle interiors. Recheck mobile landings and retries.
+
+### Shoulder clearance review after 173c6c2
+- SwiftShader 704×396, cuffShot.py knuckle.json, A/B/C. Cold walk (18,26), GunScope and GunPump, sunset GunBay (110,324). World detail 6→6, character materials 5→5, weapon poses 4→5 in these samples. Traffic and sailboat vary.
+- B cleared the chest but missed scoped alignment by 49 mm. C leaned the torso, advanced the support grip and narrowed finger spread. Pump elbow moved from 72 to 175 mm off center at .12 rad in the rotated Chloe test. 160 tests passed, including six pitches across three slots and 30/120 Hz optic recovery. Audio signal responded to gain, mute, resume and forced loop wraps. Listening quality, driving and hardware pacing ungraded.
+- Wrist seam and stiff support fingertips remain. Check first-person pump travel visually next, then NPC clearance on downtown sidewalks and vehicle interior shadows.

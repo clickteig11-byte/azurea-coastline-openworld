@@ -2403,6 +2403,13 @@ test('long guns keep the trigger wrist aligned and the support hand seated after
   root.rotation.y = -.85;
   const wrist = rig.joints.LeftHand.bone;
   for (const slot of [0, 1, 2]) {
+    // A reachable wrist alone can still leave the elbow inside the ribs.
+    // Check avatar space under a rotated parent, including steep aim.
+    for(const pitch of [-.9,-.5,0,.12,.5,.9]){
+      holdGun(rig,mount,slot,pitch,0,1);
+      const elbow=root.worldToLocal(rig.joints.RightForeArm.bone.getWorldPosition(new Vector3()));
+      assert.ok(elbow.x<-.145 && elbow.x>-.29,`slot ${slot} at ${pitch} has elbow x ${elbow.x}`);
+    }
     const pose = phase => holdGun(rig, mount, slot, .12, 0, 1, phase);
     pose(0);
     // In weapon space a bent-back wrist leaves the forearm almost vertical.
