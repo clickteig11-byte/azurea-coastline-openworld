@@ -3719,3 +3719,50 @@ test('support arm follows the pump with a fixed-size readable wrist gauge',async
     assert.ok(Math.abs(arm.scale.y-rest)<.012);
   }
 });
+
+test('driver steering converges independently of frame rate and settles on release',async()=>{
+  const {steerDriver}=await import('../src/game/driver.ts');
+  for(const hz of [20,30,60,120]){
+    let turn=0;
+    for(let frame=0;frame<hz/2;frame++)turn=steerDriver(turn,2,1/hz);
+    assert.ok(Math.abs(turn-.93*(1-Math.exp(-6.5)))<1e-6);
+    for(let frame=0;frame<hz;frame++)turn=steerDriver(turn,0,1/hz);
+    assert.ok(Math.abs(turn)<.00001);
+    assert.ok(steerDriver(0,-1,1/hz)<0);
+  }
+});
+
+test('driver trim, grips and wheel batch into finite meshes and keep the horizon clear',async()=>{
+  const {panel,wheel,drivingGrip,handlebars,screens}=await import('../src/game/driver.ts');
+  for(const marine of [true,false]){
+    const dash=panel(marine);
+    dash.computeBoundingBox();
+    assert.ok(dash.boundingBox.max.y<-.14);
+    const display=screens();
+    assert.equal(display.attributes.position.count,12);
+    assert.ok(display.attributes.uv.array.every(x=>x>=0 && x<=1));
+    display.dispose();
+    for(const geometry of [dash,handlebars(),wheel(marine),drivingGrip(1),drivingGrip(-1)]){
+      for(const attribute of ['position','normal','color']){
+        assert.ok(geometry.attributes[attribute].array.every(Number.isFinite));
+      }
+      assert.equal(geometry.groups.length,0);
+      assert.ok(geometry.attributes.position.count<30000);
+      geometry.dispose();
+    }
+  }
+});
+
+test('jet ski crossbar clears the speed readout in the straight-ahead view',async()=>{
+  const {handlebars}=await import('../src/game/driver.ts');
+  const bars=handlebars(),point=new Vector3();
+  const vertices=bars.attributes.position;
+  for(let i=0;i<vertices.count;i++){
+    point.fromBufferAttribute(vertices,i).applyAxisAngle(new Vector3(1,0,0),-.21);
+    const depth=.504-point.z;
+    if(Math.abs(point.x)/depth<.078/.646){
+      assert.ok((.274-point.y)/depth>.37/.646,'bar crosses instrument');
+    }
+  }
+  bars.dispose();
+});

@@ -1,3 +1,4 @@
+import { Driver } from './Driver';
 import {FreeRun,footSupport} from '../game/freeRun';
 import {coastalFinish,lightActor,maskBareArms} from '../game/actorLighting';
 import {fenderBrace} from '../game/skiRider';
@@ -537,6 +538,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
   const impactMeshRef = useRef<THREE.Mesh>(null);
   const impactMatRef = useRef<THREE.MeshStandardMaterial>(null);
   const mouseDownRef = useRef(false);
+  const driverInput=useRef(0);
   const cockpit = useRef<THREE.Group>(null);
   const worldHands=useRef<THREE.Group>(null);
   const gloveL = useRef<THREE.Mesh>(null), gloveR = useRef<THREE.Mesh>(null);
@@ -3290,6 +3292,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
 
     // Active GLB Hero Car Wheel Spin, Front Wheel Steering & Steering Wheel Articulation
     const targetWheelSteer = !isStartMenuOpen && simState.mode === 'CAR' ? (left - right) * 0.38 + (isDrifting ? suspension.current.slip * 0.57 : 0) : 0;
+    driverInput.current=simState.mode==="BOAT" ? helm.current.rate*.55 : targetWheelSteer*2.2;
     const activeRig = carRigsRef.current[activeCarIdxRef.current];
     if (activeRig) {
       for (const sNode of activeRig.steerNodes) {
@@ -4058,8 +4061,8 @@ export function VehicleDirector({ onHudUpdate }: Props) {
   return (
     <group>
       <group ref={cockpit} visible={false}>
-        <group name="CAR"><Cockpit mode="CAR" style={simState.activeCarIdx} /></group>
-        <group name="BOAT"><Cockpit mode="BOAT" style={simState.activeBoatIdx} /></group>
+        <group name="CAR"><Driver marine={false} input={driverInput} /></group>
+        <group name="BOAT"><Driver marine input={driverInput} /></group>
         <group name="PLANE"><Cockpit mode="PLANE" style={simState.activePlaneIdx} /></group>
       </group>
 
