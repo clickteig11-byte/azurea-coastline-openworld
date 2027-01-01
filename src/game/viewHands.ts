@@ -52,6 +52,11 @@ export function fitViewArm(hand:T.Object3D, sleeve:T.Object3D, side:-1|1, index:
       hand.position.y-=.019;
       hand.position.z-=.035;
     }
+    // The scattergun handle sweeps back from the receiver to the heel.
+    if(side===1 && index===1){
+      hand.rotation.x=-.41;
+      hand.position.set(0,.058,.133);
+    }
     // Release the fore-end, reach below the receiver, then regrip.
     if(side===-1 && index===0 && phase>0) {
       // The view weapon is rotated by pi around Y relative to the gloves.
@@ -73,9 +78,13 @@ export function fitViewArm(hand:T.Object3D, sleeve:T.Object3D, side:-1|1, index:
       hand.rotation.x += 1.35*reload;
     }
   }
-  hand.scale.setScalar(pick ? .81 : 1);
-  sleeve.position.set(.043*side,-.015,.034).applyQuaternion(hand.quaternion).add(hand.position);
-  direction.set(side*.4,-.27,.74).sub(sleeve.position);
+  hand.scale.setScalar(pick ? .81 : side===1 && index===1 ? .82 : 1);
+  sleeve.position.set(.043*side,-.015,.034).multiplyScalar(hand.scale.x).applyQuaternion(hand.quaternion).add(hand.position);
+  // Bend the support elbow down and out. Follow part of the pump stroke
+  // so the forearm does not telescope back through the camera.
+  if(side===-1 && !pick) direction.set(-.50-.035*travel,-.37,.225+travel*.82);
+  else direction.set(side*.4,-.27,.74);
+  direction.sub(sleeve.position);
   sleeve.scale.set(1,direction.length(),1);
   sleeve.quaternion.setFromUnitVectors(up,direction.normalize());
 }

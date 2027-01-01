@@ -314,3 +314,8 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 - SwiftShader 704×396, cuffShot.py knuckle.json, A/B/C. Cold walk (18,26), GunScope and GunPump, sunset GunBay (110,324). World detail 6→6, character materials 5→5, weapon poses 4→5 in these samples. Traffic and sailboat vary.
 - B cleared the chest but missed scoped alignment by 49 mm. C leaned the torso, advanced the support grip and narrowed finger spread. Pump elbow moved from 72 to 175 mm off center at .12 rad in the rotated Chloe test. 160 tests passed, including six pitches across three slots and 30/120 Hz optic recovery. Audio signal responded to gain, mute, resume and forced loop wraps. Listening quality, driving and hardware pacing ungraded.
 - Wrist seam and stiff support fingertips remain. Check first-person pump travel visually next, then NPC clearance on downtown sidewalks and vehicle interior shadows.
+
+### First-person support arm after cb7990a
+- Chromium SwiftShader 704×396, cuffShot.py flow.json A/B/C. Cold walk and slot 1 at (18,26) then sunset (110,324), yaw 0. Set 5/8, fire after frame zero, sample every five 50 ms steps. Street detail 6→6, first-person materials 4→5, support pose 3→5. Traffic varies.
+- B bent the elbow and added the gauge. C aligned the dial and scattergun hand to the sloped handle. 161 tests. dial.py checked texture revisions and low, reload and filled colors. faceMix.py checked gain, mute, resume and three forced loop wraps.
+- Still simplified fingers and forearm shading. Check clipping in heavy reloads, controller aiming, NPC sidewalk clearance and vehicle interior shadows next. Driving, listening quality and hardware frame pacing ungraded.

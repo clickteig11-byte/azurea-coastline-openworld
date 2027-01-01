@@ -8,6 +8,7 @@ import { createVortices } from '../game/airflow';
 import { EnginePlume } from './EnginePlume';
 import { createFleetDamage, serviceOrigin, serviceVehicle } from '../game/service';
 import { newMagazines, consumeRound, drawPose, equip, reloadPose, reloadProgress, startReload, tickMagazine, visibleSlot } from '../game/magazine';
+import { createGauge, seatGauge } from '../game/wristGauge';
 import { bareViewArms, makeForearm, makeViewHand, fitRodArm, fitViewArm, makeGlove, makeSleeve, viewDrop } from '../game/viewHands';
 import { finishWeapon } from '../game/weaponFinish';
 import { pumpTravel, moveForend, fishingGrip, holdRod, holdGun, moveCarbineMagazine, holdPick } from '../game/grip';
@@ -539,6 +540,9 @@ export function VehicleDirector({ onHudUpdate }: Props) {
   const cockpit = useRef<THREE.Group>(null);
   const worldHands=useRef<THREE.Group>(null);
   const gloveL = useRef<THREE.Mesh>(null), gloveR = useRef<THREE.Mesh>(null);
+  const gaugeRef=useRef<THREE.Group>(null);
+  const gauge=useMemo(createGauge,[]);
+  useEffect(()=>()=>gauge.dispose(),[gauge]);
   const armL = useRef<THREE.Group>(null), armR = useRef<THREE.Group>(null);
   const [armLook,setArmLook] = React.useState(() => simState.customization ?? DEFAULT_CUSTOMIZATION);
   const bare = bareViewArms(armLook.archetype);
@@ -3896,6 +3900,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
     if (viewRoot) {
       viewRoot.visible = !isMenuOpen && !scoped && !hanging && simState.cameraView === 1 && simState.mode === 'FOOT' && !simState.activeRide &&
         !footMotion.current.swim && !simState.parachuting && !simState.gliding && !construction.active;
+      if(gaugeRef.current) gaugeRef.current.visible=false;
       if (viewRoot.visible && rod) {
         if (viewWeapon.current) viewWeapon.current.visible = false;
         if (viewPick.current) viewPick.current.visible = false;
@@ -3935,6 +3940,11 @@ export function VehicleDirector({ onHudUpdate }: Props) {
           gloveL.current.visible = gloveR.current.visible = armL.current.visible = armR.current.visible = handsVisible;
           fitViewArm(gloveL.current,armL.current,-1,heldSlot,tool,phase,travel);
           fitViewArm(gloveR.current,armR.current,1,heldSlot,tool);
+          if(gaugeRef.current && weapon && !tool && heldSlot===simState.activeWeaponIdx){
+            gaugeRef.current.visible=true;
+            seatGauge(gaugeRef.current,armL.current);
+            gauge.update(simState.ammo,simState.maxAmmo,simState.reloadLeft>0);
+          }
         }
         const service = tool ? 0 : reload;
         const lower = tool ? 0 : draw;
@@ -4110,13 +4120,20 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       <group ref={viewModel} visible={false} scale={0.72}>
         <group ref={viewWeapon} rotation={[0, Math.PI, 0]} />
         <group ref={viewPick} rotation={[0.46, 0.2, 0.48]} scale={0.62}><Pickaxe /></group>
+        {bare && <group ref={gaugeRef} visible={false}>
+          <mesh geometry={gauge.body}><meshStandardMaterial vertexColors roughness={.47} metalness={.29}/></mesh>
+          <mesh position-z={.0572} rotation-z={.85}>
+            <circleGeometry args={[.034,48]}/>
+            <meshBasicMaterial map={gauge.texture} toneMapped={false}/>
+          </mesh>
+        </group>}
         {[gloveL, gloveR].map((hand,i) => <React.Fragment key={String(bare)+i}>
           <mesh ref={hand} args={[hands[i]]}>
-            <meshStandardMaterial vertexColors color={bare ? armLook.skinColor : "#ffffff"} roughness={bare ? .58 : .72} />
+            <meshStandardMaterial vertexColors color={bare ? gripSkin.color : "#ffffff"} roughness={bare ? .58 : .72} />
           </mesh>
           <group ref={i ? armR : armL}>
             <mesh geometry={sleeve}>
-              <meshStandardMaterial vertexColors color={bare ? armLook.skinColor : armLook.topColor} roughness={bare ? .63 : .83} />
+              <meshStandardMaterial vertexColors color={bare ? gripSkin.color : armLook.topColor} roughness={bare ? .63 : .83} />
             </mesh>
             {!bare && <mesh position-y={.035}>
               <cylinderGeometry args={[.052,.047,.082,16]} />

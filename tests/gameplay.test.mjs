@@ -1606,11 +1606,17 @@ test('first-person grips follow the five gun models and preserve the aim line', 
           const point=hand.localToWorld(new Vector3(0,along,0));
           assert.ok(point.distanceTo(new Vector3(0,y,z))<.005);
         }
+      }else if(index===1 && side===1){
+        // Handle centres measured on the imported scattergun at .85 scale.
+        for(const [along,y,z] of [[-.062,.011,.154],[0,.058,.133]]){
+          const point=hand.localToWorld(new Vector3(0,along,0));
+          assert.ok(point.distanceTo(new Vector3(0,y,z))<.004);
+        }
       }else{
         assert.equal(hand.position.z,-weaponGrips[index][i]);
         assert.equal(hand.position.y,weaponGrips[index][i+1]);
       }
-      assert.ok(sleeve.localToWorld(new Vector3(0,1,0)).distanceTo(new Vector3(side*.4,-.27,.74)) < 1e-6);
+      assert.ok(sleeve.localToWorld(new Vector3(0,1,0)).distanceTo(side===-1 ? new Vector3(-.50,-.37,.225) : new Vector3(.4,-.27,.74)) < 1e-6);
     }
   }
 });
@@ -1701,7 +1707,7 @@ test('the support hand reaches under the receiver and returns to its original gr
     fitViewArm(hand,arm,-1,i,null,i===0 ? .2 : .25);
     assert.ok(hand.position.x<-.08 && hand.position.y<rest.y);
     fitViewArm(hand,arm,-1,i,null,1);
-    assert.ok(arm.localToWorld(new Vector3(0,1,0)).distanceTo(new Vector3(-.4,-.27,.74))<1e-6);
+    assert.ok(arm.localToWorld(new Vector3(0,1,0)).distanceTo(new Vector3(-.50,-.37,.225))<1e-6);
     fitViewArm(hand,arm,-1,i,null,0);
     assert.ok(rest.distanceTo(hand.position)<1e-6);
   }
@@ -2188,7 +2194,7 @@ test('first-person carbine glove tracks the magazine through extraction, seating
     fitViewArm(hand,arm,-1,0,null,phase);
     const expected=magazine.getWorldPosition(new Vector3()).add(start);
     assert.ok(hand.position.distanceTo(expected)<1e-6,'lost contact at '+phase);
-    assert.ok(arm.localToWorld(new Vector3(0,1,0)).distanceTo(new Vector3(-.4,-.27,.74))<1e-6);
+    assert.ok(arm.localToWorld(new Vector3(0,1,0)).distanceTo(new Vector3(-.50,-.37,.225))<1e-6);
   }
   fitViewArm(hand,arm,-1,0,null,0);
   assert.ok(hand.position.distanceTo(new Vector3(0,.136,-.046))<1e-6);
@@ -3687,4 +3693,29 @@ test('sport atlas correction follows both forearms and excludes face and torso',
   coastalFinish(skin,true);
   coastalFinish(kit);
   assert.notEqual(skin.customProgramCacheKey(),kit.customProgramCacheKey());
+});
+
+test('support arm follows the pump with a fixed-size readable wrist gauge',async()=>{
+  const {fitViewArm}=await import('../src/game/viewHands.ts');
+  const {pumpTravel}=await import('../src/game/grip.ts');
+  const {makeGaugeBody,seatGauge}=await import('../src/game/wristGauge.ts');
+  const body=makeGaugeBody();
+  for(const key of ['position','normal','color']){
+    assert.ok(body.attributes[key].array.every(Number.isFinite));
+  }
+  body.dispose();
+  const hand=new Group(),arm=new Group(),dial=new Group();
+  let rest;
+  for(let tick=0;tick<=60;tick++){
+    const travel=pumpTravel(tick/120);
+    fitViewArm(hand,arm,-1,1,null,0,travel);
+    seatGauge(dial,arm);
+    const face=new Vector3(0,0,1).applyQuaternion(dial.quaternion);
+    const axis=new Vector3(0,1,0).applyQuaternion(arm.quaternion);
+    assert.ok(face.z>.65 && Math.abs(axis.dot(face))<1e-6);
+    assert.ok(Math.abs(dial.position.distanceTo(arm.position)-.106)<1e-6);
+    assert.ok(axis.x<-.5 && axis.y<-.45);
+    rest??=arm.scale.y;
+    assert.ok(Math.abs(arm.scale.y-rest)<.012);
+  }
 });
