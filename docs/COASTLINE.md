@@ -334,3 +334,8 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 - SwiftShader 704×396, cuffShot.py avenue.json A/C. Cold walk from (18,26) toward the shelter, HotelEye, PalmaEye, Stop and Clerk. Street detail 5→6, storefront materials 4→5, marina clerk pose 5→5. Driving, listening quality and hardware pacing ungraded.
 - B partly covered the hotel sign. C shortened the canopy and replaced duplicate signs with brass trim. passage.py measured 2.15 m hotel and 2.04 m Palma opening widths. 166 tests including head-on shelter encounters at 20/60/120 Hz. faceMix.py covered volume, silence, resume and forced loop wraps.
 - Next inspect clerk wrist contact and idle response, the remaining repeated retail shelves and crowded sidewalk encounters. Shelter dodge checks cover near-center approaches, not all crowd paths. Monitor the larger sign texture on mobile.
+
+### Rental desk after e62d5ff
+- SwiftShader 704×396, cuffShot.py desk.json A/C. Cold walk (18,26) with W, then kiosk from (115.3,2.96,318.5), wrist profile (114.7,2.74,317.22) and greeting from the right. Downtown detail 6→6, rental counter materials 3→4, server hand pose 3→5. Driving, hardware pacing and subjective audio ungraded.
+- B over-rotated the left forearm and sank the palm 7 mm. C limits each arm separately. 166 tests passed including palm contact, wrist rotation and wave continuity. faceMix verified level changes, mute, resume and one forced wrap.
+- Next check the wave crossing the face from off-axis, rigid fingers and glossy forearms. Inspect downtown counter staff at oblique angles and test pier arrival on mobile.

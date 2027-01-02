@@ -3327,6 +3327,10 @@ for(const detailed of [false,true]) test('counter grip and wave release on '+(de
     const right=hand('Right');
     leanOnCounter(rig,turn,wave);
     if(detailed && wave===0){
+      for(const side of ["Left","Right"]){
+        const handJoint=rig.joints[side+"Hand"];
+        assert.ok(handJoint.bone.quaternion.angleTo(handJoint.rest)<1.8,"keep pronation out of the wrist");
+      }
       root.updateMatrixWorld(true);
       model.traverse(mesh=>{
         if(!mesh.isSkinnedMesh)return;
@@ -3364,12 +3368,16 @@ for(const detailed of [false,true]) test('counter grip and wave release on '+(de
   }
   root.position.set(115.66,1.3,316.19);
   let previous,peak=0,lift=0;
+  let previousRoll;
   root.rotation.y=-.24;
   for(let frame=0;frame<145;frame++){
     const time=frame/60;
     animateHumanoid(rig,{dt:1/60,time,phase:0,speed:0,pedestrian:true,detailedHands:detailed,
       emote:Math.max(0,1.6-time),emoteStyle:'WAVE'});
     leanOnCounter(rig,-.24,rig.emoteBlend);
+    const roll=rig.joints.RightForeArm.bone.quaternion;
+    if(previousRoll)assert.ok(previousRoll.angleTo(roll)<.38,"no forearm snap during a greeting");
+    previousRoll=roll.clone();
     const wrist=hand('Right');
     if(previous)peak=Math.max(peak,wrist.distanceTo(previous));
     lift=Math.max(lift,wrist.y-2.496);

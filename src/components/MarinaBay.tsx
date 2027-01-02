@@ -106,6 +106,7 @@ function fittings() {
   light.box(cream,[x,4.105,z+1.86],[3.96,.047,.065]);
   // Recessed boathouse with glazed pegboard, counter, weatherboarding and folded standing-seam roof.
   kit.box('#163947',[x,2.81,z-2.28],[4.8,3,.12]);
+  for(const side of [-1,1]) kit.box('#123840',[x+side*2.33,2.8,z-.94],[.09,2.96,2.7]);
   for(let i=0;i<18;i++){
     const color=['#238682','#26736e','#2d8380','#267a78'][i%4];
     const h=1.40+i*.166;
@@ -123,14 +124,50 @@ function fittings() {
   }
   kit.box('#18818b',[x,5.287,z],[.21,.14,5.91]);
   kit.box('#1a544e',[x,4.24,z],[4.86,.22,4.57]);
-  kit.box('#8e5432',[x,2.38,z+2.18],[5.15,.16,.75]);
+  // Keep the contact plane at 2.46 m across the four teak boards.
+  kit.box('#512d22',[x,2.365,z+2.18],[5.15,.13,.75]);
+  ['#bf8151','#ad6941','#b97848','#cc8856'].forEach((tone,i)=>{
+    const depth=z+1.89875+i*.1875;
+    kit.box(tone,[x,2.445,depth],[5.15,.03,.184]);
+    for(let k=0;k<9;k++){
+      const seed=9*i+k;
+      kit.box(k%3?'#a66945':'#ce925e',[x+1.6*Math.sin(seed*51),2.46,depth+.018*(k-4)],
+        [.68+.48*Math.cos(seed*22),.001,.002+k%3*.001],[0,.009*Math.sin(seed),0]);
+    }
+  });
+  // Dock manifest, clip and pencil.
+  const pad=x-.78;
+  kit.box(dark,[pad,2.47,z+2.1],[.345,.02,.44]);
+  kit.box(cream,[pad,2.483,z+2.1],[.31,.006,.404]);
+  kit.box(steel,[pad,2.49,z+1.923],[.144,.012,.045]);
+  for(let k=0;k<8;k++){
+    kit.box(k?steel:teal,[pad,2.487,z+1.975+k*.038],[.275,.002,k?.004:.022]);
+    if(k>0 && k<6)kit.box(dark,[pad-.065,2.489,z+1.966+k*.038],[.06+.03*Math.sin(k),.002,.007]);
+  }
+  kit.rod('#ffae23',[pad+.205,2.469,z+2.14],.009,.19,[pi/2,0,.15]);
+  for(let i=0;i<3;i++){
+    const px=x+.61+i*.13;
+    kit.add(new THREE.TorusGeometry(.029,.004,5,14),steel,[px,2.466,z+2.16],[pi/2,0,0]);
+    kit.rod([coral,'#ffb936',teal][i],[px,2.48,z+2.074],.02,.138,[pi/2,0,0]);
+    kit.box(dark,[px,2.481,z+2.04],[.043,.04,.014]);
+  }
   kit.box('#ae7144',[x,2.4,z-1.88],[4.6,.1,.55]);
   kit.rod(steel,[x,3.77,z-1.98],.025,4.61,[0,0,pi/2]);
-  for(let i=0;i<11;i++) {
-    const j=x-1.89+i*.37;
-    kit.box([coral,'#ff9d16',teal][i%3],[j,3.19,z-1.88],[.29,.66,.27],[0,-.38,0]);
-    for (const h of [3.05,3.27]) kit.box(dark,[j,h,z-1.87],[.3,.053,.29],[0,-.38,0]);
-    kit.pipe(steel,[[j,3.5,z-1.9],[j,3.79,z-1.99],[j,3.77,z-2.05]],.011);
+  for(let i=0;i<9;i++) {
+    const j=x+(i-4)*.48, h=3.18+.034*Math.sin(i*14), tone=[coral,coral,'#ffac26','#ffac26','#17bfb9'][i%5];
+    kit.pipe(steel,[[j-.17,h+.24,z-1.9],[j,h+.346,z-1.9],[j+.17,h+.24,z-1.9]],.012);
+    kit.pipe(steel,[[j,h+.34,z-1.9],[j,3.79,z-1.99],[j,3.73,z-2.05]],.011);
+    kit.box(dark,[j,h,z-1.94],[.39,.55,.08]);
+    for(const sign of [-1,1]){
+      kit.box(tone,[j+sign*.108,h-.062,z-1.84],[.198,.46,.132]);
+      kit.box(tone,[j+sign*.118,h+.196,z-1.84],[.112,.25,.122],[0,0,-sign*.23]);
+      kit.box(cream,[j+sign*.133,h+.245,z-1.775],[.084,.052,.011],[0,0,-sign*.23]);
+    }
+    for(const level of [-.19,.008]){
+      kit.box(dark,[j,h+level,z-1.764],[.434,.044,.028]);
+      kit.box(steel,[j,h+level,z-1.744],[.08,.056,.019]);
+      kit.box(dark,[j,h+level,z-1.73],[.046,.031,.012]);
+    }
   }
   for(const side of [-1,1]) {
     const sx=x+side*2.23;
