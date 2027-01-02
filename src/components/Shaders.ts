@@ -566,21 +566,28 @@ export const waterFragmentShader = /* glsl */ `
         float stern = aft-.76*len;
         float wash = smoothstep(-.52,.1,stern);
         float width = beam*(.48+.52*smoothstep(-len,0.,aft)) + max(0.,stern)*.30;
-        float ridge = abs(side-width+(windFine-.5)*.38);
+        // Break the crest into rolling scallops as the wash spreads.
+        float churn = waterNoise(vec2(stern*2.1-uTime*4.8,side*3.4)+chop.rg);
+        float widening = smoothstep(0.,5.,stern);
+        float ridge = abs(side-width+(windFine-.5)*.38+(churn-.5)*(.15+.61*widening));
         float bow = 1.-smoothstep(.03,.22+.22*beam+.07*max(stern,0.),ridge);
         float jet = 1.-smoothstep(.12,.74*beam+.14*max(stern,0.),side);
         float fade = smoothstep(-len,-.36*len,aft)*(1.-smoothstep(1.,9.,stern));
         float power = smoothstep(1.2,21.,wakeSpeed)*fade;
-        float froth = .32+.52*foamWeb+.38*spindrift;
+        float bubbles = smoothstep(.31,.69,churn*.42+windMicro*.36+windFine*.22);
+        float froth = .14+.74*bubbles+.26*foamWeb;
+        float aerated = (1.-smoothstep(.17,width+.33,side))*wash*power;
+        vec3 suspended = mix(vec3(.018,.19,.21),uFoam,.15+.43*bubbles);
+        col=mix(col,suspended,(.24+.42*bubbles)*aerated);
         col += vec3(.015,.17,.16)*wash*jet*power*daySun;
-        wakeFoam = (bow*.80+jet*.83*wash)*power*froth;
+        wakeFoam = (bow*.88+jet*wash*mix(.79,.32,widening))*power*froth;
       }
     }
 
     vec2 wakeUV=(p-uBoatWake.xy+(chop.xy-.5)*1.65)/128.+.5;
     if (all(lessThan(abs(wakeUV-.5),vec2(.498)))) {
       float history=texture2D(uFoamTrail,wakeUV).a;
-      wakeFoam=max(wakeFoam,history*(.22+foamWeb*.68+.32*spindrift));
+      wakeFoam=max(wakeFoam,history*(.12+foamWeb*.69+.31*spindrift));
     }
     // Broken reflections from the two jet ski pontoons and their support piles.
     if (p.y>295. && p.y<399. && p.x>57. && p.x<132.) {
@@ -637,7 +644,9 @@ export const waterFragmentShader = /* glsl */ `
     float haze = smoothstep(mix(200.,32.,uRain), mix(1230.,265.,uRain), cameraDistance);
     if (!gl_FrontFacing) {
       col = mix(vec3(.008,.18,.21), uHorizonCol, smoothstep(.44,1.,abs(viewDir.y)) * .63);
-      haze = 0.;
+      // At grazing angles the coarse grid exposes distant wave backs.
+      // Preserve the submerged view but fade those facets into the same sky.
+      haze = max(haze,smoothstep(38.,165.,cameraDistance))*smoothstep(-.4,.1,cameraPosition.y-vWorldPos.y+vCrest);
     }
     col = mix(col, horizon, haze);
     float distantFade = 1.0 - smoothstep(1680.0, 3100.0, cameraDistance);

@@ -3852,3 +3852,17 @@ test('head-on walkers use the open side at every avenue shelter without entering
   }
   assert.equal(avenueClearance(20,11,0,0,0,1.8,-1),1.08);
 });
+
+test('spray phase coverage stays even on both sides at every loop boundary',async()=>{
+  const {spraySeeds}=await import('../src/components/WakeTrail.ts');
+  const seeds=spraySeeds();
+  assert.deepEqual(seeds,spraySeeds());
+  const phases=Array.from({length:4},()=>new Array(12).fill(0));
+  for(let i=0;i<seeds.length/3;i++){
+    const fan=seeds[i*3],phase=seeds[i*3+2];
+    assert.ok(Math.abs(fan)>=.119 && Math.abs(fan)<=1);
+    assert.ok(phase>=0 && phase<1);
+    phases[(fan>0?2:0)+(i%3===0?1:0)][Math.floor(phase*12)]++;
+  }
+  for(const [kind,bins] of phases.entries())assert.ok(bins.every(count=>count===(kind%2?10:20)));
+});

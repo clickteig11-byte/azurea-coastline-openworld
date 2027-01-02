@@ -48,3 +48,17 @@ export function createWake() {
   }
   return {texture,update};
 }
+
+// Each third vertex is mist. Stagger both kinds across the whole flight
+// cycle so neither side flashes when the particles wrap.
+export function spraySeeds(){
+  const seeds=new Float32Array(3*720);
+  let seed=217;
+  const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+  for(let i=0;i<720;i++){
+    seeds[3*i]=(i%2?1:-1)*(.12+.88*random());
+    seeds[3*i+1]=random();
+    seeds[3*i+2]=(Math.floor(i/6)+random())/120;
+  }
+  return seeds;
+}

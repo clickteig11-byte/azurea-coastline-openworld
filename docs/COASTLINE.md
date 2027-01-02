@@ -354,3 +354,8 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 - SwiftShader 704×396, cuffShot.py skiView.json A/C. Downtown chase (-4.5,143) detail 6→6. Ski launch (114.4,326), ramp (114.4,339) and side camera (2.5,1.55,1.2). Ski finish 4→5 and rider presentation 4→5. Three ramp samples matched position and speed. Handling, hardware pacing and listening quality ungraded.
 - B showed shirt clipping. C adds chest volume. 167 tests including hip and shoulder alignment through 42 pose cases. faceMix level, mute, resume and forced wrap passed. Capture worker logged a closed target on shutdown after saving all images.
 - Next check fit on larger outfits, grip curl and ramp landings. Vest is third-person player only, one extra mesh. Revisit the downtown gold beam and Palma glare.
+
+### Marina wake after 2ae25ea
+- SwiftShader 704×396, cuffShot.py foam.json A/D. Cold chase (-4.5,143) street detail 6→6. Launch (114.4,326), boosted left (178,495), side and sunset. Water 4→5, rider presentation 5→5. Same turn XZ and speed samples, different wave phases. Handling, listening quality and hardware pacing ungraded.
+- B left dotted spray. D distributes mist and droplets across the cycle. 168 tests and build passed. faceMix covered gain, mute/resume and forced wrap. Baseline capture reported browser shutdown after all frames saved.
+- Check underwater horizon, reverse spray and transition from airborne to afloat on hardware. Remaining issues include broad foam at speed, stiff grips and occasional downtown traffic overlap.

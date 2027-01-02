@@ -1,3 +1,4 @@
+import { spraySeeds } from './WakeTrail';
 import { memo, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
@@ -152,28 +153,42 @@ export function MarinaSpindrift() {
     return new THREE.CanvasTexture(canvas);
   },[]);
   useEffect(()=>()=>droplet.dispose(),[droplet]);
+  // Each droplet has a fixed seed. Evaluate the flight on the GPU so spray
+  // needs no per-frame buffer uploads and dissolves before hitting the sea.
   const geometry=useMemo(()=>{
     const g=new THREE.BufferGeometry();
-    g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(3*390),3).setUsage(THREE.DynamicDrawUsage));
+    const seeds=spraySeeds();
+    g.setAttribute('position',new THREE.BufferAttribute(seeds,3));
     return g;
   },[]);
+  const flight=useMemo(()=>({value:new THREE.Vector4()}),[]);
   useFrame(({clock})=>{
     const cloud=spray.current!;
     const intensity=Math.min(1,Math.abs(simState.boatSpeed)/28);
     cloud.visible=!simState.startMenuOpen && simState.mode==='BOAT' && intensity>.12 && !simState.boatOnRamp && simState.boatAirVelocity===0 && simState.boatPos.y<simState.tideOffset+1;
-    if(!cloud.visible) return;
-    const p=geometry.attributes.position;
-    for(let i=0;i<p.count;i++){
-      const age=(clock.elapsedTime*2.3+i*.618)%1;
-      const spread=(i*.754877)%1;
-      const height=(i*.3551)%1;
-      const x=(i%2?1:-1)*((simState.activeBoatIdx===JET_SKI?.48:1.1)+age*intensity*(1.6*spread+.25));
-      p.setXYZ(i,x,age*(1-age)*intensity*height*3.85-.09,-.31-age*(2+intensity*spread*5.1));
-    }
-    p.needsUpdate=true;
+    if(cloud.visible)flight.value.set(clock.elapsedTime%1024,intensity,
+      simState.activeBoatIdx===JET_SKI?.6:1.1,Math.sign(simState.boatSpeed));
   });
   return <points geometry={geometry} ref={spray} frustumCulled={false}>
-    <pointsMaterial color="#e2fcff" transparent map={droplet} opacity={.65} size={.085} depthWrite={false}/>
+    <pointsMaterial color="#e2fcff" transparent map={droplet} opacity={.74} size={.092} depthWrite={false}
+      onBeforeCompile={shader=>{
+        shader.uniforms.uFlight=flight;
+        shader.vertexShader='uniform vec4 uFlight; varying float vMist;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+          float age=fract(uFlight.x*2.25+position.z);
+          float speed=uFlight.y, fan=abs(position.x);
+          float mist=float(gl_VertexID % 3 == 0);
+          float rise=age*(1.-age)*speed;
+          vec3 transformed=vec3(
+            sign(position.x)*(uFlight.z+age*speed*(2.25*fan+.32)),
+            rise*(.82+2.6*position.y)-.04,
+            -uFlight.w*(.18+age*(2.3+speed*(2.+3.1*fan))));
+          vMist=smoothstep(.045,.27,age)*(1.-smoothstep(.45,.96,age))*speed*mix(.78,.135,mist);
+        `).replace('gl_PointSize = size;', 'gl_PointSize = size * mix(.18 + .39 * fan, 2.2 + 1.3 * fan, mist);');
+        shader.fragmentShader='varying float vMist;\n'+shader.fragmentShader.replace('#include <map_particle_fragment>',`
+          #include <map_particle_fragment>
+          diffuseColor.a*=vMist;
+        `);
+      }}/>
   </points>;
 }
 
