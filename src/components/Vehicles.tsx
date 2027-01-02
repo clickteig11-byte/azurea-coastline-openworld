@@ -18,7 +18,7 @@ import { registerBodywork } from '../game/bodywork';
 import { electricVehicle, fleet, dentPanel, restorePanels } from '../game/electricFleet';
 import { roadEVs, launches, launchModel } from '../game/extendedFleet';
 import { cab } from '../game/traffic';
-import { MarinaSki, MarinaSpindrift } from './MarinaSki';
+import { SkiVest, MarinaSki, MarinaSpindrift } from './MarinaSki';
 import { JET_SKI, fenderSpeed, dockContact, overlapsDock, steerHull, displacementSpeed, hullBank } from '../game/marina';
 import { queueSkid } from './SkidMarks';
 import { aiming, civilianTargets, targetDistance } from '../game/aim';
@@ -43,7 +43,7 @@ import { crossesRaceGate } from '../game/grandPrix';
 import { soundEngine } from '../game/soundEngine';
 import { createCarShadow, createShadowTexture, createLimestonePBR, createSkyscraperPBR } from './Textures';
 import { REPAIR_BAY_COORDS } from './World';
-import { poseSkiRider, MANTA_SEAT_Z } from '../game/skiRider';
+import { fitSkiVest, poseSkiRider, MANTA_SEAT_Z } from '../game/skiRider';
 import { animateHumanoid, humanoidYaw, createHumanoidRig, retargetMixamoClips, strideDistance, type HumanoidRig, type RigPosture } from '../game/humanoid';
 import { computeChassisWeightTransfer, computeFootWishVelocity, rearSlip, shoreReturn, steeringPolarity, surfaceStep, suspensionStep } from '../game/motion';
 import { injureBot, injurePlayer } from '../game/combat';
@@ -483,6 +483,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
   const soldierMountRef = useRef<THREE.Group>(null);
   const carRef = useRef<THREE.Group>(null);
   const carModelsMountRef = useRef<THREE.Group>(null);
+  const vestRef=useRef<THREE.Group>(null);
   const boatRef = useRef<THREE.Group>(null);
   const boatModelMountRef = useRef<THREE.Group>(null);
   const planeRef = useRef<THREE.Group>(null);
@@ -2860,6 +2861,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
     }
 
     if (simState.mode!=='PLANE') flightStick.current.pitch=flightStick.current.roll=0;
+    if(vestRef.current)vestRef.current.visible=false;
     const isSki = activeBoatIdxRef.current === JET_SKI;
     fender.current.age=isSki && simState.mode==='BOAT'?fender.current.age+dt:1;
     skiImpact.current=isSki && simState.mode==='BOAT' ? skiImpact.current*Math.exp(-8*dt) : 0;
@@ -3417,8 +3419,10 @@ export function VehicleDirector({ onHudUpdate }: Props) {
         rider.position.set(0, isSki ? .022 : activeBoatIdxRef.current===8 ? .75 : .3, isSki ? MANTA_SEAT_Z : -.38).applyQuaternion(rider.quaternion).add(simState.boatPos);
         const rig = [rpmRigRef.current, michelleRigRef.current, soldierRigRef.current, ...coastalRigs.current.values()]
           .find(character => character?.wrapper.visible);
-        if (rig && isSki) poseSkiRider(rig,boatRef.current,dt,t,simState.boatSpeed,boatRef.current.rotation.z,skiImpact.current,fenderBrace(fender.current.speed,fender.current.age));
-        else if (rig) animateHumanoid(rig, { dt, time: t, phase: 0, speed: 0, lateral: 0, ridePose: 'JET_SKI' });
+        if (rig && isSki) {
+          poseSkiRider(rig,boatRef.current,dt,t,simState.boatSpeed,boatRef.current.rotation.z,skiImpact.current,fenderBrace(fender.current.speed,fender.current.age));
+          if(vestRef.current)fitSkiVest(rig,boatRef.current,vestRef.current);
+        }else if (rig) animateHumanoid(rig, { dt, time: t, phase: 0, speed: 0, lateral: 0, ridePose: 'JET_SKI' });
       }
     }
     // Spin propellers / submarine thrusters across all 6 Boat Fleet rigs
@@ -4422,6 +4426,7 @@ export function VehicleDirector({ onHudUpdate }: Props) {
       {/* REAL 3D SWITCHABLE 6-VESSEL MARITIME & CRUISE LINER FLEET */}
       <group ref={boatRef}>
         <group ref={boatModelMountRef} />
+        <group ref={vestRef} visible={false}><SkiVest/></group>
         <group ref={skiRef} visible={false}><MarinaSki playable /></group>
         <EnginePlume boat />
         <MarinaSpindrift />

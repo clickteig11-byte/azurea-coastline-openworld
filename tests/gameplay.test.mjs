@@ -3101,7 +3101,7 @@ test('pedestrian soles follow the rendered crossing without moving vehicle physi
 for (const replay of [false,true])
 test((replay?'Replay':'Manta')+' rider plants both boots on tread through bank, pitch and landing compression',async()=>{
   const {createHumanoidRig,humanoidYaw}=await import('../src/game/humanoid.ts');
-  const {poseSkiRider,MANTA_SEAT_Z,REPLAY_SEAT_Z}=await import('../src/game/skiRider.ts');
+  const {poseSkiRider,fitSkiVest,MANTA_SEAT_Z,REPLAY_SEAT_Z}=await import('../src/game/skiRider.ts');
   const model=await loadWristAvatar(replay?"human_tourist.glb":undefined);
   model.rotation.y=humanoidYaw(model);
   if(!replay) model.scale.setScalar(1.72);
@@ -3110,10 +3110,19 @@ test((replay?'Replay':'Manta')+' rider plants both boots on tread through bank, 
   boat.position.set(182,.65,496);
   boat.add(seat);
   seat.position.set(0,.022,replay?REPLAY_SEAT_Z:MANTA_SEAT_Z);
+  const vest=new Group();
+  boat.add(vest);
   assert.equal(rig.legs.length,2);
   for(const bank of [-.42,0,.42])for(const [speed,impact,brace] of [[0,0,0],[36,0,0],[0,1,0],[0,0,1],[0,0,-1],[21,0,.5],[-12,0,-.5]]){
     boat.rotation.set(.24,1.31,bank,'YXZ');
     poseSkiRider(rig,boat,1/60,1,speed,bank,impact,brace);
+    fitSkiVest(rig,boat,vest);
+    assert.equal(vest.visible,true);
+    const jointPosition=name=>rig.joints[name].bone.getWorldPosition(new Vector3());
+    const shoulders=jointPosition('LeftArm').lerp(jointPosition('RightArm'),.5);
+    assert.ok(vest.localToWorld(new Vector3()).distanceTo(jointPosition('Hips'))<1e-5);
+    assert.ok(vest.localToWorld(new Vector3(0,.435,0)).distanceTo(shoulders)<1e-5);
+    assert.ok(Math.abs(vest.quaternion.length()-1)<1e-6);
     for(const [side,sign] of [['Left',1],['Right',-1]]){
       const wrist=boat.worldToLocal(rig.joints[side+'Hand'].bone.getWorldPosition(new Vector3()));
       assert.ok(wrist.distanceTo(new Vector3(sign*.327,1.03,.308))<.001);

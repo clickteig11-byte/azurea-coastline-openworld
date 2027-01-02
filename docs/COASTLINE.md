@@ -349,3 +349,8 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 - SwiftShader 704×396, cuffShot.py host.json A/C. Cold W walk (18,26) street detail 6→6. Hotel (28,5.04,25.3) close and Palma (-28,5.04,26.7) sunset interiors 2→4, host presentation 3→5. Marina clerk checked. Driving, listening quality and hardware pacing ungraded.
 - B still clipped hotel lettering. C moved the sign below the beam and added pendant fill and a nod. 167 tests passed. faceMix covered level, forced wrap, mute and resume.
 - Next trace the gold beam, reduce Palma counter glare, check the stiff wave from behind the shoulder and vary host faces. Remaining shops still repeat generic shelving.
+
+### Bay Sprint rider after 1ef5e05
+- SwiftShader 704×396, cuffShot.py skiView.json A/C. Downtown chase (-4.5,143) detail 6→6. Ski launch (114.4,326), ramp (114.4,339) and side camera (2.5,1.55,1.2). Ski finish 4→5 and rider presentation 4→5. Three ramp samples matched position and speed. Handling, hardware pacing and listening quality ungraded.
+- B showed shirt clipping. C adds chest volume. 167 tests including hip and shoulder alignment through 42 pose cases. faceMix level, mute, resume and forced wrap passed. Capture worker logged a closed target on shutdown after saving all images.
+- Next check fit on larger outfits, grip curl and ramp landings. Vest is third-person player only, one extra mesh. Revisit the downtown gold beam and Palma glare.

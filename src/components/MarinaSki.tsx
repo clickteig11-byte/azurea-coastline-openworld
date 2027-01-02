@@ -104,17 +104,19 @@ export function manta(paint: string, playable=false) {
     boat.pipe('#d5f7ff',[[.39*s,.48,1.28],[.465*s,.47,1.13],[.519*s,.43,.95]],.019);
     boat.box('#ff3926',[.35*s,.19,-1.596],[.19,.052,.025]);
   }
+  const enamel=new THREE.Color(paint);
   boat.pieces.forEach((g,i)=>{
     const mask=new Uint8Array(g.attributes.position.count);
     if(i>=firstLens)mask.fill(1);
     if(playable)g.setAttribute('lens',new THREE.BufferAttribute(mask,1));
     const color=g.attributes.color;
+    const painted=Math.abs(color.getX(0)-enamel.r)+Math.abs(color.getY(0)-enamel.g)+Math.abs(color.getZ(0)-enamel.b)<.0001;
     const trim=color.getX(0)>.48 && color.getY(0)>.48;
     const rubberPart=color.getX(0)<.06 && color.getZ(0)<.065;
     const finish=new Uint8Array(color.count*2);
     for(let j=0;j<finish.length;j+=2){
-      finish[j]=trim?70:rubberPart?210:65;
-      finish[j+1]=trim?188:rubberPart?4:56;
+      finish[j]=painted?107:trim?70:rubberPart?210:65;
+      finish[j+1]=painted?15:trim?188:rubberPart?4:56;
     }
     g.setAttribute('finish',new THREE.BufferAttribute(finish,2,true));
   });
@@ -174,3 +176,54 @@ export function MarinaSpindrift() {
     <pointsMaterial color="#e2fcff" transparent map={droplet} opacity={.65} size={.085} depthWrite={false}/>
   </points>;
 }
+
+// Elliptical layers keep the webbing flush around the foam even at the sides.
+function buoyancyAid(){
+  const vest=new MarinaBatch(), navy='#122533', orange='#ff5528', tape='#f2f5de';
+  function shell(color:string, rings:number[][]){
+    const points:number[]=[],indices:number[]=[];
+    const n=24;
+    rings.forEach(([y,w,d],i)=>{
+      for(let j=0;j<n;j++){
+        const a=j*2*Math.PI/n;
+        // Extra volume only on the chest side, above the lower belt.
+        const forward=Math.cos(a);
+        const padding=.064*THREE.MathUtils.smoothstep(y,.15,.31);
+        points.push(w*Math.sin(a),y,(d+(forward>0?padding:0))*forward);
+        const p=i*n+j,q=i*n+(j+1)%n;
+        if(i)indices.push(p-n,q-n,p,p,q-n,q);
+      }
+    });
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
+    g.setIndex(indices);
+    g.computeVertexNormals();
+    vest.add(g,color,[0,0,0]);
+  }
+  shell(orange,[[.09,.127,.10],[.104,.175,.143],[.19,.17,.143],[.31,.188,.166],[.361,.174,.159],[.389,.138,.109]]);
+  shell(navy,[[.095,.169,.14],[.114,.179,.147]]);
+  for(const [y,w,d] of [[.164,.177,.15],[.254,.186,.162]]){
+    shell(navy,[[y-.016,w-.002,d-.002],[y+.016,w+.002,d+.003]]);
+    const face=d+.064*THREE.MathUtils.smoothstep(y,.15,.31);
+    vest.box('#303944',[0,y,face],[.075,.041,.018]);
+    vest.box('#95a5a8',[0,y,face+.011],[.036,.02,.006]);
+  }
+  vest.pipe(navy,[[0,.115,.144],[0,.175,.147],[0,.26,.206],[0,.31,.23],[0,.359,.224]],.011);
+  for(const s of [-1,1]){
+    vest.pipe(orange,[[s*.102,.314,-.102],[s*.105,.417,-.075],[s*.117,.448,.002],
+      [s*.111,.426,.096],[s*.105,.353,.165]],.047);
+    vest.box(tape,[s*.104,.389,-.13],[.054,.073,.01],[.35,0,0]);
+    vest.box(tape,[s*.11,.394,.186],[.05,.068,.01],[-.34,0,0]);
+    vest.box(tape,[s*.186,.307,0],[.009,.05,.075]);
+    vest.box(navy,[s*.047,.311,-.161],[.092,.043,.008],[0,-s*.21,0]);
+    vest.box(tape,[s*.047,.31,-.166],[.076,.012,.005],[0,-s*.21,0]);
+  }
+  return vest.finish();
+}
+
+export const SkiVest=memo(function SkiVest(){
+  const foam=useMemo(buoyancyAid,[]);
+  return <mesh geometry={foam} castShadow receiveShadow>
+    <meshStandardMaterial vertexColors roughness={.82} side={THREE.DoubleSide}/>
+  </mesh>;
+});
