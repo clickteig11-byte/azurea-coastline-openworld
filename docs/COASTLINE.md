@@ -344,3 +344,8 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 - SwiftShader 704×396, cuffShot.py desk.json helloA/C. Cold downtown W walk (18,26) street detail 6→6. Marina greeting from visitor (117.5,318) 3→5, skin surface 3→4. B looked flat. C restores some highlights and delays the wrist beat by 51 ms.
 - 166 tests including >16 cm horizontal head-to-wrist clearance during raised waves at .33 rad on both server rigs. faceMix verified volume, mute/resume and one forced wrap. Driving, listening quality and hardware pacing ungraded.
 - Next check warm clothing and darker complexions under night lighting. Test the rotated downtown hosts from both sides and replace rigid open fingers with articulated motion.
+
+### Grand Central counters after 1ca8e7a
+- SwiftShader 704×396, cuffShot.py host.json A/C. Cold W walk (18,26) street detail 6→6. Hotel (28,5.04,25.3) close and Palma (-28,5.04,26.7) sunset interiors 2→4, host presentation 3→5. Marina clerk checked. Driving, listening quality and hardware pacing ungraded.
+- B still clipped hotel lettering. C moved the sign below the beam and added pendant fill and a nod. 167 tests passed. faceMix covered level, forced wrap, mute and resume.
+- Next trace the gold beam, reduce Palma counter glare, check the stiff wave from behind the shoulder and vary host faces. Remaining shops still repeat generic shelving.

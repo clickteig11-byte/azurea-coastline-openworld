@@ -2,10 +2,10 @@ import { Color, type MeshStandardMaterial } from 'three';
 
 // Detailed residents have a single textured mesh. Restrict the dye to
 // cool or neutral fabric in the torso band of their unit-height bind pose.
-export function dressResident(material:MeshStandardMaterial, color:string) {
+export function dressResident(material:MeshStandardMaterial, color:string|Color) {
   const previous=material.onBeforeCompile;
   const key=material.customProgramCacheKey();
-  const dye=new Color(color);
+  const dye=typeof color==='string'?new Color(color):color;
   material.customProgramCacheKey=()=>key+'-resident-fabric-v2';
   material.onBeforeCompile=function(shader,renderer){
     previous.call(this,shader,renderer);

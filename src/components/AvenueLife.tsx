@@ -1,3 +1,4 @@
+import { dressResident } from '../game/wardrobe';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {useGLTF} from '@react-three/drei';
 import {clone} from 'three/addons/utils/SkeletonUtils.js';
@@ -132,6 +133,7 @@ export function AvenueHUD(){
 // The host shares the pier's loaded asset, but has a separate skeleton and gesture state.
 function Concierge(){
   const {scene,animations}=useGLTF(COASTAL_CHARACTERS.MARCUS_VANCE.url,false);
+  const uniform=useMemo(()=>new THREE.Color(),[]);
   const rig=useMemo(()=>{
     const model=clone(scene);
     model.rotation.y+=humanoidYaw(model);
@@ -139,9 +141,19 @@ function Concierge(){
     const scale=1.83/(box.max.y-box.min.y);
     model.scale.multiplyScalar(scale);
     model.position.y-=box.min.y*scale;
-    model.traverse(n=>{if(n instanceof THREE.Mesh)n.castShadow=true;});
+    model.traverse(n=>{
+      if(!(n instanceof THREE.Mesh))return;
+      n.castShadow=true;
+      if(n.material instanceof THREE.MeshStandardMaterial){
+        n.material=n.material.clone();
+        dressResident(n.material,uniform);
+      }
+    });
     return createHumanoidRig(new THREE.Group().add(model),model,animations);
-  },[scene,animations]);
+  },[scene,animations,uniform]);
+  useEffect(()=>()=>rig.model.traverse(n=>{
+    if(n instanceof THREE.Mesh && n.material instanceof THREE.MeshStandardMaterial)n.material.dispose();
+  }),[rig]);
   const root=useRef<THREE.Group>(null);
   const greeting=useRef({room:'',armed:true,left:0,look:0});
   useFrame(({clock},dt)=>{
@@ -152,8 +164,9 @@ function Concierge(){
     const ahead=31.65-side*s.playerPos.x;
     const state=greeting.current;
     if(state.room!==parent.name){
+      uniform.set(parent.name==='PALMA'?'#fc7449':parent.name==='AZUREA'?'#16777e':'#423654');
       Object.assign(state,{room:parent.name,armed:true,left:0,look:0});
-      rig.emoteElapsed=rig.emoteBlend=0;
+      rig.gazeYaw=rig.gazePitch=rig.emoteElapsed=rig.emoteBlend=0;
     }
     const step=Math.min(.05,dt);
     const visitor=s.mode==='FOOT'&&!s.startMenuOpen&&Math.abs(s.playerPos.y-parent.position.y)<1.6;
@@ -167,7 +180,9 @@ function Concierge(){
     state.look=THREE.MathUtils.damp(state.look,attention*THREE.MathUtils.clamp(Math.atan2(across,ahead),-1,1),6,step);
     anchor.rotation.y=state.look*.21;
     animateHumanoid(rig,{dt:step,time:clock.elapsedTime,phase:0,speed:0,pedestrian:true,
-      detailedHands:true,lookYaw:state.look*.77,counterGreeting:true,emote:state.left,emoteStyle:'WAVE'});
+      detailedHands:true,lookYaw:state.look*.77,
+      lookPitch:.18*Math.sin(Math.PI*THREE.MathUtils.smoothstep(state.left,.87,1.52)),
+      counterGreeting:true,emote:state.left,emoteStyle:'WAVE'});
     leanOnCounter(rig,anchor.rotation.y,rig.emoteBlend,side*31.30,parent.position.y+1.126,
       parent.position.z,-side*Math.PI/2);
   },-1);

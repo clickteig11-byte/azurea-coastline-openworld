@@ -80,6 +80,10 @@ export function lightActor(material:MeshStandardMaterial){
           vLocalFill+=vec3(.90,.72,.54)*lamp(p,n,vec3(115.3,3.24,318.1),3.6);
           vLocalFill+=vec3(.19,.32,.42)*lamp(p,n,vec3(117.4,3.8,315.4),3.);
         }
+        // Pendants above the two facing Grand Central reception desks.
+        if(abs(abs(p.x)-31.65)<1.5 && abs(p.z-26.)<2.5){
+          vLocalFill+=vec3(1.25,.92,.66)*lamp(p,n,vec3(sign(p.x)*30.72,6.18,26.),3.15);
+        }
         vLocalFill*=1.-smoothstep(42.,60.,length(mvPosition.xyz));
       }
     `);

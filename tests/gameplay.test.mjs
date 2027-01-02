@@ -2696,6 +2696,23 @@ test('resident fabrics preserve actor lighting and share shader code without sha
   assert.equal(source.version,0);
 });
 
+test('reused shop host changes uniform without tinting the shared model',async()=>{
+  const {Color,MeshStandardMaterial,ShaderLib}=await import('three');
+  const {dressResident}=await import('../src/game/wardrobe.ts');
+  const {lightActor}=await import('../src/game/actorLighting.ts');
+  const source=new MeshStandardMaterial(),host=source.clone(),uniform=new Color('#16777e');
+  dressResident(host,uniform);
+  lightActor(host);
+  const shader={...ShaderLib.standard,uniforms:{}};
+  host.onBeforeCompile(shader);
+  const key=host.customProgramCacheKey();
+  uniform.set('#fc7449');
+  assert.equal(shader.uniforms.uFabric.value.getHexString(),'fc7449');
+  assert.equal(host.customProgramCacheKey(),key);
+  assert.equal(source.version,0);
+  assert.ok(shader.vertexShader.includes('sign(p.x)*30.72'));
+});
+
 test('rental detail warms before both display ranges and holds through camera jitter', async ()=>{
   const {rentalDetail}=await import('../src/game/marina.ts');
   for(const performance of [true,false]){

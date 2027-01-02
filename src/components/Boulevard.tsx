@@ -109,7 +109,61 @@ export function makeBoulevard() {
     }
     putLocal('trim',0,.13,-4.25,counter,.044,.065,brass);
     putLocal('timber',0,.069,-4.27,counter,.09,.064,iron);
-    signs.push({position:at(0,2.75,-6.45),width:3.8,height:.94,yaw:-side*Math.PI/2,sign:index});
+    if(hotel || boutique){
+      const frame=hotel?'#173735':'#582d32';
+      const signY=hotel?2.185:2.41, signW=hotel?2.21:3.13, signH=signW/4;
+      putLocal('timber',0,signY,-6.18,3.3,signH+.1,.64,frame);
+      putLocal('trim',0,signY,-5.847,signW+.05,signH+.04,.022,brass);
+      signs.push({position:at(0,signY,-5.83),width:signW,height:signH,yaw:-side*half,sign:index});
+      // Keep the central bay clear behind the host.
+      putLocal('timber',0,1.17,-6.39,3.31,1.67,.22,frame);
+      for(let i=-7;i<=7;i++){
+        putLocal('trim',i*.2,1.46,-6.27,.018,.76-.042*Math.abs(i),.033,brass);
+      }
+      for(const dir of [-1,1]){
+        const u=dir*2.94;
+        putLocal('timber',u,1.55,-6.46,2.56,2.31,.1,hotel?'#45261b':'#673642');
+        for(const y of [.56,1.04,1.52,2,2.48]){
+          putLocal('timber',u,y,-6.23,2.56,.056,.45,'#925b37');
+          putLocal('neon',u,y-.022,-5.999,2.55,.009,.012,'#ffc785');
+        }
+        if(hotel){
+          // Bronze-framed pigeonholes with hanging fobs and vacant hooks.
+          for(let col=0;col<=6;col++){
+            const slot=u+(col-3)*.42;
+            putLocal('trim',slot,1.52,-6.22,.028,1.96,.45,brass);
+            if(col===6)continue;
+            for(let row=0;row<4;row++){
+              const y=.56+row*.48, key=slot+.21;
+              putLocal('trim',key,y+.32,-6.34,.028,.027,.16,brass);
+              if((row*7+col+dir)%4===0)continue;
+              putLocal('trim',key,y+.266,-6.25,.014,.112,.016,brass);
+              putLocal('timber',key,y+.163,-6.25,.095,.124,.022,row%2?'#d98454':cream);
+              putLocal('trim',key,y+.166,-6.235,.053,.017,.009,iron);
+            }
+          }
+          putLocal('pot',dir*.85,1.13,-4.63,.21,.04,.21,iron);
+          putLocal('boards',dir*.85,1.15,-4.63,.177,.132,.177,'#eeb960');
+          putLocal('pot',dir*.85,1.219,-4.63,.032,.027,.032,brass);
+        }else{
+          const cloth=['#ff8561','#49ccc5',cream,'#344458','#ffd36e'];
+          for(let col=0;col<4;col++){
+            const slot=u+(col-1.5)*.6;
+            for(let row=0;row<4;row++){
+              for(let k=0;k<2+(row+col)%3;k++){
+                putLocal('timber',slot+.014*Math.sin(k*4+row),.64+row*.48+k*.099,-6.19,
+                  .49,.097,.35,cloth[(k+col+2*row)%5]);
+              }
+            }
+          }
+          for(let i=0;i<2;i++){
+            const board=dir*(1.1+.46*i);
+            putLocal('boards',board,1.19,-6.13,.42,1.98,.15,cloth[i]);
+            putLocal('boards',board,1.19,-6.117,.034,1.98,.15,cream);
+          }
+        }
+      }
+    }else signs.push({position:at(0,2.75,-6.45),width:3.8,height:.94,yaw:-side*Math.PI/2,sign:index});
     for(let k=-2;k<=2;k++){
       const u=k*counter/5;
       putLocal('trim',u,3.17,-4.42,.024,.75,.024,brass);
@@ -124,7 +178,7 @@ export function makeBoulevard() {
         putLocal('pot',u,1.18,-4.54,.19,.14,.19,cream);
       }
     }
-    for(const y of [.67,1.32,1.97]){
+    if(!hotel && !boutique)for(const y of [.67,1.32,1.97]){
       putLocal('timber',0,y,-6.25,counter,.055,.46,brass);
       for(let i=0;i<14;i++){
         const u=counter*((i+.5)/14-.5);
