@@ -387,7 +387,7 @@ function Local({model, at, yaw, size=1}:{model:string;at:Point;yaw:number;size?:
       state.look=THREE.MathUtils.damp(state.look,attention*THREE.MathUtils.clamp(turn,-1.45,1.45),6,step);
       root.current!.rotation.y=THREE.MathUtils.damp(root.current!.rotation.y,yaw+state.look*.58,4,step);
       animateHumanoid(resident,{dt:step,time:clock.elapsedTime+at[0],phase:at[2],speed:0,
-        pedestrian:true,detailedHands:!!detail && distance<12,lookYaw:state.look*.68,emote:state.remaining,emoteStyle:'WAVE'});
+        pedestrian:true,detailedHands:!!detail && distance<12,lookYaw:state.look*.68,counterGreeting:true,emote:state.remaining,emoteStyle:'WAVE'});
       if(model==='human_server'){
         leanOnCounter(resident,root.current!.rotation.y,resident.emoteBlend);
       }

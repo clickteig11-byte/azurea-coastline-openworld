@@ -167,7 +167,7 @@ function Concierge(){
     state.look=THREE.MathUtils.damp(state.look,attention*THREE.MathUtils.clamp(Math.atan2(across,ahead),-1,1),6,step);
     anchor.rotation.y=state.look*.21;
     animateHumanoid(rig,{dt:step,time:clock.elapsedTime,phase:0,speed:0,pedestrian:true,
-      detailedHands:true,lookYaw:state.look*.77,emote:state.left,emoteStyle:'WAVE'});
+      detailedHands:true,lookYaw:state.look*.77,counterGreeting:true,emote:state.left,emoteStyle:'WAVE'});
     leanOnCounter(rig,anchor.rotation.y,rig.emoteBlend,side*31.30,parent.position.y+1.126,
       parent.position.z,-side*Math.PI/2);
   },-1);

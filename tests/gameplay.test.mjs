@@ -2685,6 +2685,9 @@ test('resident fabrics preserve actor lighting and share shader code without sha
     const shader={...ShaderLib.standard,uniforms:{}};
     material.onBeforeCompile(shader);
     assert.equal(shader.uniforms.uActorNight,nightGlow);
+    const frag=shader.fragmentShader;
+    assert.ok(frag.includes('float skinWeight='));
+    assert.ok(frag.indexOf('roughnessFactor=mix(')>frag.indexOf('#include <metalnessmap_fragment>'));
     assert.equal('#'+shader.uniforms.uFabric.value.getHexString(),color);
     assert.ok(shader.vertexShader.indexOf('vCoat=')<shader.vertexShader.indexOf('#include <skinning_vertex>'));
     return material.customProgramCacheKey();
@@ -3373,7 +3376,7 @@ for(const detailed of [false,true]) test('counter grip and wave release on '+(de
   for(let frame=0;frame<145;frame++){
     const time=frame/60;
     animateHumanoid(rig,{dt:1/60,time,phase:0,speed:0,pedestrian:true,detailedHands:detailed,
-      emote:Math.max(0,1.6-time),emoteStyle:'WAVE'});
+      counterGreeting:true,emote:Math.max(0,1.6-time),emoteStyle:'WAVE'});
     leanOnCounter(rig,-.24,rig.emoteBlend);
     const roll=rig.joints.RightForeArm.bone.quaternion;
     if(previousRoll)assert.ok(previousRoll.angleTo(roll)<.38,"no forearm snap during a greeting");
@@ -3386,6 +3389,20 @@ for(const detailed of [false,true]) test('counter grip and wave release on '+(de
   assert.ok(peak<.07,"no wrist jump above 7 cm at 60 Hz");
   assert.ok(lift>.35,"wave must clear the counter");
   assert.ok(Math.abs(previous.y-2.496)<.002,"return to rest after greeting");
+  // Screen-space clearance in the kiosk front elevation when the visitor
+  // approaches from the right. Include the inward part of both sweeps.
+  root.rotation.y=.33;
+  for(let frame=0;frame<96;frame++){
+    const time=frame/60;
+    animateHumanoid(rig,{dt:1/60,time,phase:0,speed:0,pedestrian:true,detailedHands:detailed,
+      counterGreeting:true,lookYaw:.67,emote:1.6-time,emoteStyle:'WAVE'});
+    leanOnCounter(rig,.33,rig.emoteBlend);
+    if(rig.emoteBlend>.9){
+      const head=rig.joints.Head.bone.getWorldPosition(new Vector3());
+      const clearance=head.x-hand('Right').x;
+      assert.ok(clearance>.16,`wave crosses face at ${time}s with ${clearance}m clearance`);
+    }
+  }
 });
 
 test('street finish preserves the rain shader and adds aggregate before wetness',async()=>{

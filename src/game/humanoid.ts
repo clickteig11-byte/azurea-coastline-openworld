@@ -64,6 +64,7 @@ export interface Pose {
   recoil?: number;
   harvest?: number;
   emote?: number;
+  counterGreeting?: boolean;
   emoteStyle?: 'WAVE' | 'DANCE' | 'SPIN' | 'FLEX' | 'SHUFFLE' | 'APPLAUSE';
   brace?: number;
   ridePose?: AmusementRideId | 'ZIPLINE' | 'JET_SKI';
@@ -995,7 +996,11 @@ export function animateHumanoid(rig: HumanoidRig, motion: Pose) {
       setPose(joints.Hips, -0.045 * bounce, groove * 0.14, groove * 0.068, procEmoteWeight);
       setPose(joints.Spine, -0.11 - 0.04 * bounce, -groove * 0.12, -groove * 0.06, procEmoteWeight);
       setPose(joints.Spine1, -0.08, groove * 0.10, 0.04 * wave, procEmoteWeight);
-      setPose(joints.Head, -0.06 + 0.045 * bounce, -0.12 + groove * 0.10, 0.08 + wave * 0.06, procEmoteWeight);
+      // Keep the host looking at the visitor and wave beside the face.
+      const host=motion.counterGreeting;
+      const sweep=host ? -.84+.42*wave : wave;
+      setPose(joints.Head, -0.06 + 0.045 * bounce, host ? lookYaw*.41 : -0.12 + groove * 0.10,
+        host ? .035*wave : 0.08 + wave * 0.06, procEmoteWeight);
 
       for (const [side, sign] of [['Left', 1], ['Right', -1]] as const) {
         setPose(joints[side + 'UpLeg'], -0.15 * bounce, sign * 0.055, sign * 0.085, procEmoteWeight);
@@ -1004,9 +1009,10 @@ export function animateHumanoid(rig: HumanoidRig, motion: Pose) {
       }
 
       setPose(joints.RightShoulder, -0.08, 0, -0.18, procEmoteWeight);
-      setPose(joints.RightArm, (motion.pedestrian ? -1.14 : -2.38) + wave * 0.14, 0.18, -0.58 + wave * 0.26, procEmoteWeight);
-      setPose(joints.RightForeArm, (motion.pedestrian ? -1.39 : -0.48) - wave * 0.42, 0.12, 0.28 * wave, procEmoteWeight);
-      setPose(joints.RightHand, wave * 0.28, 0, 0.18 * wave, procEmoteWeight);
+      setPose(joints.RightArm, (motion.pedestrian ? -1.14 : -2.38) + sweep * 0.14, 0.18, -0.58 + sweep * 0.26, procEmoteWeight);
+      setPose(joints.RightForeArm, (motion.pedestrian ? -1.39 : -0.48) - sweep * 0.42, 0.12, 0.28 * sweep, procEmoteWeight);
+      const wristBeat=host ? Math.sin(tEmote*8.2-.42) : wave;
+      setPose(joints.RightHand, wristBeat * 0.28, 0, (host ? .32 : .18) * wristBeat, procEmoteWeight);
       setPose(joints.LeftShoulder, 0, 0, 0.02, procEmoteWeight);
       setPose(joints.LeftArm, -0.12 + groove * 0.05, 0.16, 0.22, procEmoteWeight);
       setPose(joints.LeftForeArm, -0.94 - bounce * 0.06, -0.35, -0.32, procEmoteWeight);

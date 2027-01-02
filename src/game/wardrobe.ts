@@ -6,7 +6,7 @@ export function dressResident(material:MeshStandardMaterial, color:string) {
   const previous=material.onBeforeCompile;
   const key=material.customProgramCacheKey();
   const dye=new Color(color);
-  material.customProgramCacheKey=()=>key+'-resident-fabric-v1';
+  material.customProgramCacheKey=()=>key+'-resident-fabric-v2';
   material.onBeforeCompile=function(shader,renderer){
     previous.call(this,shader,renderer);
     shader.uniforms.uFabric={value:dye};
@@ -22,6 +22,14 @@ export function dressResident(material:MeshStandardMaterial, color:string) {
       float mask=vCoat*cool*(1.-smoothstep(.27,.60,value))*smoothstep(.002,.012,value);
       vec3 tinted=uFabric*(.115+2.95*value)+cloth*.22;
       diffuseColor.rgb=mix(cloth,tinted,.74*mask);
+      // Suppress baked plastic highlights on warm exposed skin while
+      // retaining the normal and roughness detail of the source mesh.
+      float skinWeight=smoothstep(.08,.33,(cloth.r-cloth.b)/max(.01,value))
+        * smoothstep(.045,.18,value)*(1.-mask);
+    `).replace('#include <metalnessmap_fragment>',`
+      #include <metalnessmap_fragment>
+      metalnessFactor*=1.-skinWeight;
+      roughnessFactor=mix(roughnessFactor,.45+.39*roughnessFactor,skinWeight);
     `);
   };
   material.needsUpdate=true;

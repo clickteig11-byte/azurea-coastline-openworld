@@ -339,3 +339,8 @@ Balanced and High use depth contact shading and soft glow where supported. Perfo
 - SwiftShader 704×396, cuffShot.py desk.json A/C. Cold walk (18,26) with W, then kiosk from (115.3,2.96,318.5), wrist profile (114.7,2.74,317.22) and greeting from the right. Downtown detail 6→6, rental counter materials 3→4, server hand pose 3→5. Driving, hardware pacing and subjective audio ungraded.
 - B over-rotated the left forearm and sank the palm 7 mm. C limits each arm separately. 166 tests passed including palm contact, wrist rotation and wave continuity. faceMix verified level changes, mute, resume and one forced wrap.
 - Next check the wave crossing the face from off-axis, rigid fingers and glossy forearms. Inspect downtown counter staff at oblique angles and test pier arrival on mobile.
+
+### Host greeting after da77dac
+- SwiftShader 704×396, cuffShot.py desk.json helloA/C. Cold downtown W walk (18,26) street detail 6→6. Marina greeting from visitor (117.5,318) 3→5, skin surface 3→4. B looked flat. C restores some highlights and delays the wrist beat by 51 ms.
+- 166 tests including >16 cm horizontal head-to-wrist clearance during raised waves at .33 rad on both server rigs. faceMix verified volume, mute/resume and one forced wrap. Driving, listening quality and hardware pacing ungraded.
+- Next check warm clothing and darker complexions under night lighting. Test the rotated downtown hosts from both sides and replace rigid open fingers with articulated motion.
